@@ -1,3 +1,4 @@
+//@ pragma AppId ryotunes
 pragma ComponentBehavior: Bound
 import QtQuick
 import Quickshell
