@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net"
 	"slices"
 	"time"
 
@@ -12,7 +13,19 @@ import (
 	"github.com/ryoku-dev/ryotunes/internal/provider"
 )
 
+// networkRetryDelay is the first wait before a resolve that failed on the network is retried;
+// each further retry doubles it.
+var networkRetryDelay = 400 * time.Millisecond
+
+const networkRetries = 3
+
+const (
+	botBlockedMessage = "YouTube is refusing playback from this connection for now. Press play to try again later."
+	offlineMessage    = "Network interrupted playback. Press play to try again once you're back online."
+)
+
 func (q *Queue) playIndex(ctx context.Context, index int, paused bool) error {
+	retries := 0
 	for {
 		q.mu.Lock()
 		if index < 0 || index >= len(q.state.items) {
@@ -29,6 +42,30 @@ func (q *Queue) playIndex(ctx context.Context, index int, paused bool) error {
 			if errors.Is(err, provider.ErrSignInRequired) {
 				q.bus.Emit(protocol.EventPlaybackError, protocol.MessageEvent{Message: signInMessage(model.ProviderOf(item.VideoID))})
 				_ = q.player.Pause()
+				return err
+			}
+			// A bot block fails every row the same way, so skipping would only burn the queue.
+			if errors.Is(err, provider.ErrBotGated) {
+				q.holdOn(index, gen, botBlockedMessage)
+				return err
+			}
+			if transientNetwork(err) {
+				if retries < networkRetries {
+					select {
+					case <-ctx.Done():
+						return ctx.Err()
+					case <-time.After(networkRetryDelay << retries):
+					}
+					retries++
+					q.mu.Lock()
+					moved := q.generation != gen
+					q.mu.Unlock()
+					if moved {
+						return nil
+					}
+					continue
+				}
+				q.holdOn(index, gen, offlineMessage)
 				return err
 			}
 			if model.ProviderOf(item.VideoID) == model.ProviderLocal {
@@ -63,6 +100,7 @@ func (q *Queue) playIndex(ctx context.Context, index int, paused bool) error {
 				return err
 			}
 			index++
+			retries = 0
 			q.mu.Unlock()
 			continue
 		}
@@ -176,6 +214,40 @@ func (q *Queue) resolveFresh(ctx context.Context, track model.Track) (model.Stre
 	return stream, false, nil
 }
 
+// transientNetwork reports a failure that says nothing about the track: a dial, DNS or TLS
+// error, or a timeout. Any one client failing that way counts, since a dropped connection fails
+// them all at once.
+func transientNetwork(err error) bool {
+	var netErr net.Error
+	if errors.Is(err, context.Canceled) {
+		return false
+	}
+	return errors.Is(err, context.DeadlineExceeded) || errors.As(err, &netErr)
+}
+
+// holdOn keeps a track that could not start selected and stops, so Play retries that track
+// instead of the queue moving on without it.
+func (q *Queue) holdOn(index int, gen uint64, message string) {
+	q.mu.Lock()
+	if q.generation != gen || index < 0 || index >= len(q.state.items) {
+		q.mu.Unlock()
+		return
+	}
+	q.state.current = index
+	q.position = 0
+	q.duration = 0
+	q.playing = false
+	now := q.nowPlayingLocked()
+	queueIndex := q.indexLocked()
+	q.mu.Unlock()
+	_ = q.player.Stop()
+	q.bus.Emit(protocol.EventPlaybackError, protocol.MessageEvent{Message: message})
+	q.bus.Emit(protocol.EventNowPlaying, now)
+	q.bus.Emit(protocol.EventQueueIndex, queueIndex)
+	q.bus.Emit(protocol.EventPlaybackState, protocol.PlaybackStatePaused)
+	q.persistState()
+}
+
 func cacheAlive(stream model.Stream, now time.Time) bool {
 	return stream.URL != "" && (stream.ExpiresAt == nil || *stream.ExpiresAt > now.Add(time.Minute).Unix())
 }
@@ -239,7 +311,8 @@ func (q *Queue) prime(ctx context.Context, generation uint64) {
 			}
 			return
 		}
-		if errors.Is(err, provider.ErrSignInRequired) {
+		// Only an unplayable row leaves the queue; a bot block or a network drop is not the track's fault.
+		if errors.Is(err, provider.ErrSignInRequired) || errors.Is(err, provider.ErrBotGated) || transientNetwork(err) {
 			return
 		}
 		q.bus.Emit(protocol.EventPlaybackNotice, protocol.MessageEvent{Message: "Skipped (unavailable): " + item.Title})

@@ -4,8 +4,11 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
 	"math/rand/v2"
+	"net"
+	"net/url"
 	"reflect"
 	"sync/atomic"
 	"testing"
@@ -687,5 +690,54 @@ func TestRestoreDropsTracksWithoutAnID(t *testing.T) {
 				t.Fatalf("pending seek on %q, want %q", q.pendingSeekID, test.wantSeekFrom)
 			}
 		})
+	}
+}
+
+// A bot block or a dropped connection fails every row alike: the queue keeps every row, holds
+// on the track it was starting, and says why instead of skipping through the rest.
+func TestBotBlockAndNetworkDropHoldTheQueue(t *testing.T) {
+	delay := networkRetryDelay
+	networkRetryDelay = 0
+	t.Cleanup(func() { networkRetryDelay = delay })
+	dial := &net.OpError{Op: "dial", Net: "tcp", Err: errors.New("network is unreachable")}
+	for name, resolveErr := range map[string]error{
+		"bot block":    fmt.Errorf("%w: every client refused", provider.ErrBotGated),
+		"network drop": errors.Join(errors.New("WEB_REMIX: no formats"), &url.Error{Op: "Post", URL: "https://music.youtube.com", Err: dial}),
+	} {
+		t.Run(name, func(t *testing.T) {
+			p := &fakeProvider{resolveErr: resolveErr}
+			q, transport := testQueue(t, p, &fakeHooks{})
+			q.state.items = tracks("a", "b", "c")
+			var message string
+			q.bus = bus.SinkFunc(func(event string, data any) {
+				if event == protocol.EventPlaybackError {
+					message = data.(protocol.MessageEvent).Message
+				}
+			})
+			if err := q.PlayIndex(context.Background(), 1); err == nil {
+				t.Fatal("PlayIndex succeeded")
+			}
+			snapshot := q.Snapshot()
+			if got := ids(snapshot.Items); !reflect.DeepEqual(got, []string{"a", "b", "c"}) || snapshot.CurrentIndex != 1 {
+				t.Fatalf("queue = %v at %d, want every row kept and b held", got, snapshot.CurrentIndex)
+			}
+			if message == "" || !transport.idle {
+				t.Fatalf("message = %q, idle = %v", message, transport.idle)
+			}
+			q.prime(context.Background(), q.generation)
+			if got := ids(q.Snapshot().Items); len(got) != 3 {
+				t.Fatalf("lookahead dropped rows: %v", got)
+			}
+		})
+	}
+}
+
+func TestTransientNetworkIgnoresCancellationAndRealRefusals(t *testing.T) {
+	cancelled := &url.Error{Op: "Get", URL: "https://x", Err: context.Canceled}
+	if transientNetwork(cancelled) || transientNetwork(provider.ErrUnavailable) {
+		t.Fatal("a cancellation or an unavailable track counted as a network drop")
+	}
+	if !transientNetwork(fmt.Errorf("resolve: %w", context.DeadlineExceeded)) {
+		t.Fatal("a timeout did not count as a network drop")
 	}
 }

@@ -191,6 +191,14 @@ func (q *Queue) recoverPlayerFailure(ctx context.Context, message string) {
 			q.bus.Emit(protocol.EventPlaybackError, protocol.MessageEvent{Message: signInMessage(model.ProviderOf(track.VideoID))})
 			return
 		}
+		if errors.Is(err, provider.ErrBotGated) {
+			q.holdOn(index, generation, botBlockedMessage)
+			return
+		}
+		if transientNetwork(err) {
+			q.holdOn(index, generation, offlineMessage)
+			return
+		}
 		if err == nil {
 			q.mu.Lock()
 			valid := generation == q.generation && index == q.state.current
