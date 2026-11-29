@@ -3642,8 +3642,8 @@ impl AppState {
         self.enqueue(items, true, from, None).await;
     }
 
-    /// "Add to queue": the tracks go at the end of the queued context, before generated autoplay
-    /// tracks (see [`enqueue_at`]). `continuation` is the next-page token —
+    /// "Add to queue": the tracks go at the back of the manual block, ahead of the playing context
+    /// and anything the app generated (see [`enqueue_at`]). `continuation` is the next-page token —
     /// the rest of a long playlist is walked in the background instead of adding only page one.
     pub async fn add_to_queue(
         self: &std::sync::Arc<Self>,
@@ -3710,9 +3710,11 @@ impl AppState {
     /// Splice a block of manually-queued tracks into the queue, then emit/persist/re-prime and (as
     /// host) broadcast. Shared by "Play next", "Add to queue" and approved guest suggestions.
     ///
-    /// "Play next" goes right behind the playing track. "Add to queue" goes after the queued
-    /// context and any earlier manual adds, before generated autoplay tracks. `from` names the
-    /// album/playlist they came from, for the block's heading.
+    /// Both land in the same place — the "Next in queue" block right behind the playing track,
+    /// ahead of the context and of anything the app generated. `next` ("Play next") marks them
+    /// `queued` and puts them at the front of that block; "Add to queue" marks them `queued_end`
+    /// and puts them at its back, so a play-next always plays before an add-to-queue. `from` names
+    /// the album/playlist they came from, for the block's heading.
     async fn insert_queued(
         self: &std::sync::Arc<Self>,
         mut items: Vec<SongItem>,
@@ -4004,18 +4006,13 @@ fn track_to_song(t: &Track) -> SongItem {
     }
 }
 
-/// Where "Add to queue" lands: after the current queued context and earlier manual adds, before
-/// generated autoplay filler. This lets an album or playlist finish before the new collection.
+/// Where an "Add to queue" lands: at the back of the manual block, so it plays after everything
+/// already queued by hand and before the playing context, its radio, and autoplay's filler. The
+/// tail of a playlist is not where "add to queue" belongs — a radio has no end at all, so a track
+/// queued behind one is never heard, and a 50-track playlist buries it just as effectively.
 fn enqueue_at(q: &QueueState) -> usize {
     let mut at = (q.current + 1).min(q.items.len());
-    // A radio is effectively endless; a manual add must interrupt it to be reachable.
-    if q.radio {
-        while q.items.get(at).map(|i| i.queued || i.queued_end).unwrap_or(false) {
-            at += 1;
-        }
-        return at;
-    }
-    while q.items.get(at).is_some_and(|i| !i.autoplay) {
+    while q.items.get(at).map(|i| i.queued || i.queued_end).unwrap_or(false) {
         at += 1;
     }
     at
@@ -4302,8 +4299,8 @@ fn shuffle_upcoming(items: &mut [SongItem], current: usize) {
 /// track is already loaded into mpv, so moving it would desync what mpv plays next from what the
 /// queue says is next. It was drawn from the same random tail anyway. A page walked in for
 /// "Add to queue" passes `playing: false` — those tracks join the manual block their first page is
-/// in and keep their own order, since shuffle is about the playlist that's playing, not about what
-/// the user lined up behind it.
+/// in (not the tail of the queue) and keep their own order, since shuffle is about the playlist
+/// that's playing, not about what the user lined up behind it.
 fn append_page(q: &mut QueueState, page: Vec<SongItem>, playing: bool) {
     if let Some(orig) = q.shuffle_orig.as_mut() {
         orig.extend(page.iter().cloned());
@@ -5106,16 +5103,13 @@ mod tests {
         assert!(q.shuffle_orig.is_none());
     }
 
-    // The rest of an added playlist joins the block its first page went into. Order is kept even
-    // under shuffle: the user queued that album, shuffle belongs to what's playing.
+    // The rest of an added playlist joins the block its first page went into — not the tail of the
+    // queue, which is a different place entirely now that "Add to queue" inserts up front. Order
+    // kept even under shuffle: the user queued that album, shuffle belongs to what's playing.
     #[test]
     fn appended_page_joins_the_add_to_queue_block_it_belongs_to() {
-        let added = |id: &str| innertube::SongItem {
-            queued_end: true,
-            queued_from: Some("X".into()),
-            ..song(id, None)
-        };
-        let items = vec![song("a", None), song("b", None), added("x1")];
+        let added = |id: &str| innertube::SongItem { queued_end: true, ..song(id, None) };
+        let items = vec![song("a", None), added("x1"), song("b", None)];
         let mut q = QueueState {
             shuffle_orig: Some(items.clone()),
             items,
@@ -5124,7 +5118,7 @@ mod tests {
         };
         append_page(&mut q, vec![added("x2"), added("x3")], false);
         let ids: Vec<_> = q.items.iter().map(|i| i.video_id.as_str()).collect();
-        assert_eq!(ids, ["a", "b", "x1", "x2", "x3"]);
+        assert_eq!(ids, ["a", "x1", "x2", "x3", "b"]);
         // Still on the snapshot, so un-shuffle keeps them.
         assert_eq!(q.shuffle_orig.as_ref().unwrap().len(), 5);
     }
@@ -5217,29 +5211,30 @@ mod tests {
         assert_eq!(items.len(), 2);
     }
 
-    // "Add to queue" follows the current context; radio is the exception because it has no end.
+    // "Add to queue" lands at the back of the manual block, ahead of the context — the bug in #26
+    // was it landing at the very end, where a radio or a long playlist buries it forever.
     #[test]
-    fn add_to_queue_follows_the_context_but_interrupts_radio() {
+    fn add_to_queue_goes_behind_the_manual_block_but_ahead_of_the_context() {
         let queued = |id: &str| innertube::SongItem { queued: true, ..song(id, None) };
         let added = |id: &str| innertube::SongItem { queued_end: true, ..song(id, None) };
 
-        // Plain playlist queue → after the rest of the album/playlist.
+        // Plain playlist queue → straight behind the playing track.
         let q = QueueState {
             items: vec![song("a", None), song("b", None), song("c", None)],
             current: 0,
             ..QueueState::default()
         };
-        assert_eq!(enqueue_at(&q), 3);
+        assert_eq!(enqueue_at(&q), 1);
 
-        // After the context and any earlier manual items.
+        // Behind a waiting "Play next" block and behind earlier adds, never inside either.
         let q = QueueState {
             items: vec![song("a", None), queued("mine"), added("x1"), song("b", None)],
             current: 0,
             ..QueueState::default()
         };
-        assert_eq!(enqueue_at(&q), 4);
+        assert_eq!(enqueue_at(&q), 3);
 
-        // A radio has no natural end, so the add is placed right after existing manual items.
+        // A radio is no different: the add is heard next instead of after an endless feed.
         let q = QueueState {
             items: vec![song("r1", None), song("r2", None), song("r3", None)],
             current: 0,
