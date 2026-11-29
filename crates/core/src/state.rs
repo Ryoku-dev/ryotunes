@@ -4572,7 +4572,10 @@ mod tests {
         backfill_metadata(&mut it, None, None, Some("https://img.test/art.jpg"), None);
         assert_eq!(it.thumbnail.as_deref(), Some("https://img.test/art.jpg"));
         // A thumbnail the row already carried wins.
-        let mut it = innertube::SongItem { thumbnail: Some("https://existing.test/art.jpg".into()), ..song("v", None) };
+        let mut it = innertube::SongItem {
+            thumbnail: Some("https://existing.test/art.jpg".into()),
+            ..song("v", None)
+        };
         backfill_metadata(&mut it, None, None, Some("https://img.test/art.jpg"), None);
         assert_eq!(it.thumbnail.as_deref(), Some("https://existing.test/art.jpg"));
         // Empty string / whitespace can't blank an existing one or create a bogus thumbnail.
