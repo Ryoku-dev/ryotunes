@@ -9,4 +9,4 @@ Terminal=false
 Categories=AudioVideo;Audio;Player;
 Keywords=music;youtube;player;ryoku;lyrics;quickshell;
 StartupNotify=true
-StartupWMClass=org.quickshell
+StartupWMClass=ryotunes
