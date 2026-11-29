@@ -2,6 +2,7 @@ package youtube
 
 import (
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -586,13 +587,64 @@ func findHeaderText(root any, key string) string {
 		if result != "" {
 			return
 		}
-		for _, rendererKey := range []string{"musicDetailHeaderRenderer", "musicEditablePlaylistDetailHeaderRenderer", "musicImmersiveHeaderRenderer", "musicVisualHeaderRenderer"} {
+		for _, rendererKey := range []string{"musicDetailHeaderRenderer", "musicEditablePlaylistDetailHeaderRenderer", "musicImmersiveHeaderRenderer", "musicVisualHeaderRenderer", "musicResponsiveHeaderRenderer"} {
 			if renderer, ok := m[rendererKey].(map[string]any); ok {
 				result = deepText(renderer[key])
 			}
 		}
 	})
 	return result
+}
+
+// applyAlbumHeader gives album rows what only the header carries. Rows ship no art, and on a
+// single-artist album no artist either, so a playing track showed neither. A compilation names
+// its artists per row; those stay. The cover comes from the header's own thumbnail, never the
+// artist avatar under straplineThumbnail.
+func applyAlbumHeader(root any, page *model.AlbumPage) {
+	var header map[string]any
+	walkMaps(root, func(m map[string]any) {
+		for _, key := range []string{"musicResponsiveHeaderRenderer", "musicDetailHeaderRenderer"} {
+			if h, ok := m[key].(map[string]any); ok && header == nil {
+				header = h
+			}
+		}
+	})
+	if header == nil {
+		return
+	}
+	cover := ""
+	for _, key := range []string{"thumbnail", "thumbnailRenderer", "foregroundThumbnail"} {
+		if cover = deepThumbnail(header[key]); cover != "" {
+			break
+		}
+	}
+	if cover != "" {
+		page.Thumbnail, page.Cover = &cover, &cover
+	}
+	title := deepText(header["title"])
+	artist := deepText(header["straplineTextOne"])
+	var runs []model.Artist
+	for _, run := range textRuns(header["straplineTextOne"]) {
+		if _, browseID, _ := endpointIDs(run); strings.HasPrefix(browseID, "UC") {
+			runs = append(runs, model.Artist{Text: firstString(run, "text"), ID: &browseID})
+		}
+	}
+	for i := range page.Items {
+		track := &page.Items[i]
+		if track.Thumbnail == nil {
+			setStringPtr(&track.Thumbnail, cover)
+		}
+		if track.Artists == "" && artist != "" {
+			track.Artists = artist
+			track.ArtistRuns = slices.Clone(runs)
+			if len(runs) != 0 {
+				track.ArtistID = runs[0].ID
+			}
+		}
+		if track.Album == nil {
+			setStringPtr(&track.Album, title)
+		}
+	}
 }
 
 func parsePlaylistSort(value string) model.PlaylistSort {

@@ -281,6 +281,7 @@ func (c *Client) Album(ctx context.Context, id string) (model.AlbumPage, error) 
 		return model.AlbumPage{}, err
 	}
 	page := parsePlaylistPage(root)
+	applyAlbumHeader(root, &page)
 	audioPlaylistID := ""
 	walkMaps(root, func(m map[string]any) {
 		if audioPlaylistID == "" {

@@ -48,3 +48,47 @@ func TestPlaylistPageKeepsARealEmptyPlaylist(t *testing.T) {
 		t.Fatalf("cover-only header: err %v, thumbnail %v", err, page.Thumbnail)
 	}
 }
+
+// Album rows carry no art and, on a single-artist album, no artist: they take the header's cover,
+// artist and title, while a compilation row keeps its own artist and the avatar is never the cover.
+func TestAlbumRowsTakeTheHeaderCoverArtistAndTitle(t *testing.T) {
+	root := browseRoot(t, `{"contents":{"twoColumnBrowseResultsRenderer":{
+		"tabs":[{"tabRenderer":{"content":{"sectionListRenderer":{"contents":[{"musicResponsiveHeaderRenderer":{
+			"title":{"runs":[{"text":"Blue Hour"}]},
+			"straplineTextOne":{"runs":[{"text":"Mika Sato","navigationEndpoint":{"browseEndpoint":{"browseId":"UCmika"}}}]},
+			"straplineThumbnail":{"musicThumbnailRenderer":{"thumbnail":{"thumbnails":[{"url":"https://avatar"}]}}},
+			"thumbnail":{"musicThumbnailRenderer":{"thumbnail":{"thumbnails":[{"url":"https://cover-small"},{"url":"https://cover"}]}}}}}]}}}}],
+		"secondaryContents":{"sectionListRenderer":{"contents":[{"musicShelfRenderer":{"contents":[
+			{"musicResponsiveListItemRenderer":{"playlistItemData":{"videoId":"v1"},"flexColumns":[
+				{"musicResponsiveListItemFlexColumnRenderer":{"text":{"runs":[{"text":"Opening"}]}}},
+				{"musicResponsiveListItemFlexColumnRenderer":{"text":{}}}]}},
+			{"musicResponsiveListItemRenderer":{"playlistItemData":{"videoId":"v2"},"flexColumns":[
+				{"musicResponsiveListItemFlexColumnRenderer":{"text":{"runs":[{"text":"Duet"}]}}},
+				{"musicResponsiveListItemFlexColumnRenderer":{"text":{"runs":[{"text":"Guest","navigationEndpoint":{"browseEndpoint":{"browseId":"UCguest"}}}]}}}]}}]}}]}}}}}`)
+	page := parsePlaylistPage(root)
+	applyAlbumHeader(root, &page)
+	if page.Title == nil || *page.Title != "Blue Hour" {
+		t.Fatalf("title = %v", page.Title)
+	}
+	if page.Cover == nil || *page.Cover != "https://cover" {
+		t.Fatalf("cover = %v", page.Cover)
+	}
+	if len(page.Items) != 2 {
+		t.Fatalf("items = %+v", page.Items)
+	}
+	for _, track := range page.Items {
+		if track.Thumbnail == nil || *track.Thumbnail != "https://cover" {
+			t.Errorf("%s thumbnail = %v", track.VideoID, track.Thumbnail)
+		}
+		if track.Album == nil || *track.Album != "Blue Hour" {
+			t.Errorf("%s album = %v", track.VideoID, track.Album)
+		}
+	}
+	first, second := page.Items[0], page.Items[1]
+	if first.Artists != "Mika Sato" || first.ArtistID == nil || *first.ArtistID != "UCmika" || len(first.ArtistRuns) != 1 {
+		t.Errorf("first artist = %q %v %+v", first.Artists, first.ArtistID, first.ArtistRuns)
+	}
+	if second.Artists != "Guest" {
+		t.Errorf("compilation row artist = %q, want its own", second.Artists)
+	}
+}
