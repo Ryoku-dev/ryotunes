@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Japanese lyrics now get a romaji reading too, from a dictionary shipped with the package (mecab-ipadic, under its own license).
+- Local multi-disc albums play in disc order instead of interleaving the discs. The next library scan picks up the disc numbers.
+- Radio now starts from Spotify, SoundCloud and TIDAL songs by matching them to a YouTube Music song.
+- Playback rides out short network drops: the track is retried and kept in the queue instead of being skipped or removed.
+- When YouTube refuses every stream (a rate limit or IP block), playback backs off and stops after a few failures instead of skipping through and emptying the whole queue.
+- A new playlist opens straight away and created or deleted playlists show at once in the sidebar and Library. Any navigation closes Now Playing, a page opened from another page of the same type no longer loads forever, and lyrics opened mid-song land on the current line.
+- The window now reports the `ryotunes` app id, so docks show its icon and pin the right launcher.
 - Fixed track artwork failing to render in the player bar and now-playing views: thumbnail requests are now quantized to standard CDN dimensions to avoid image provider errors, missing track thumbnails are backfilled from playback metadata, and layout sizing for player artwork is preserved.
 - Fixed Library ▸ Songs and playlists jumping back to the top each time the next batch of tracks loaded, which made the end of a long list unreachable. The list now keeps its place while more tracks are added below.
 - Lyrics can now be romanized from Settings ▸ Appearance, including pinyin readings for Chinese and transliterations for Japanese and Korean.
