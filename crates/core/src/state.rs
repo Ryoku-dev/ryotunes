@@ -1944,9 +1944,14 @@ impl AppState {
             // against an entry mpv no longer holds, and the next track end finds nothing to
             // advance into.
             self.queue.lock().await.lookahead_loaded = None;
-            if self.start_current(gen).await {
-                self.prime_lookahead(gen).await;
-            }
+            // Off the pump, like the gapless branch below: a failing resolve now backs off for
+            // seconds, and position, pause and the next track-end would queue up behind it.
+            let me = self.clone();
+            tokio::spawn(async move {
+                if me.start_current(gen).await {
+                    me.prime_lookahead(gen).await;
+                }
+            });
             return;
         }
         // mpv already advanced into the primed lookahead. Sync pointer + UI, prime the next.
@@ -2143,6 +2148,16 @@ impl AppState {
                         return false; // user moved on during the backoff
                     }
                     let mut q = self.queue.lock().await;
+                    // A queue edit during the backoff does not bump the generation: re-check
+                    // under the lock, or a removed tail row sends `current` past the end.
+                    if q.items.get(q.current).map(|i| i.video_id != item.video_id).unwrap_or(true) {
+                        continue;
+                    }
+                    if q.current + 1 >= q.items.len() {
+                        drop(q);
+                        self.emit_error(&item.video_id, &e.to_string());
+                        return false;
+                    }
                     q.current += 1;
                     q.lookahead_loaded = None;
                     drop(q);
