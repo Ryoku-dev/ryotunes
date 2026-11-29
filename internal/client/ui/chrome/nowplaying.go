@@ -459,7 +459,7 @@ func (playing *NowPlaying) layoutActs(gtx layout.Context, e *env.Env, track mode
 	provider := model.ProviderOf(track.VideoID)
 	canRate := provider != model.ProviderLocal && provider != model.ProviderRadio
 	canDownload := canRate
-	canRadio := provider != model.ProviderLocal && provider != model.ProviderRadio
+	canRadio := act.CanStartRadio(provider, "track")
 
 	children := make([]layout.FlexChild, 0, 9)
 	appendAction := func(widget layout.Widget) {

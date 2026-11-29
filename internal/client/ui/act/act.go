@@ -192,6 +192,19 @@ func PlayNext(e *env.Env, items []model.Track, from string) {
 	Call[protocol.Null](e, protocol.MethodPlayNext, protocol.PlayNextParams{Items: items, From: queueContext(from)}, resultToast(e, "Playing next"))
 }
 
+// CanStartRadio reports whether the daemon has a radio for this seed: YouTube Music for any
+// seed, Spotify for a track only, SoundCloud and TIDAL none at all.
+func CanStartRadio(provider model.Provider, kind string) bool {
+	switch provider {
+	case model.ProviderYouTube:
+		return true
+	case model.ProviderSpotify:
+		return kind == "song" || kind == "track"
+	default:
+		return false
+	}
+}
+
 // StartRadio starts provider radio from an entity.
 func StartRadio(e *env.Env, kind, id, name string) {
 	params := protocol.StartRadioParams{Kind: kind, ID: id}

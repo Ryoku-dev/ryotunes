@@ -224,7 +224,7 @@ func trackEntries(m *ItemMenu, e *env.Env, target env.MenuTarget) []menuEntry {
 		menuItem(look.Icon.Next, "Play next", func() { act.PlayNext(e, []model.Track{track}, target.Context) }),
 		menuItem(look.Icon.Queue, "Add to queue", func() { act.AddToQueue(e, []model.Track{track}, target.Context) }),
 	}
-	if provider != model.ProviderLocal && provider != model.ProviderRadio {
+	if act.CanStartRadio(provider, "song") {
 		entries = append(entries, menuItem(look.Icon.Radio, "Start radio", func() {
 			act.StartRadio(e, "song", track.VideoID, track.Title)
 		}))
@@ -390,7 +390,7 @@ func collectionEntries(e *env.Env, card model.BrowseItem) []menuEntry {
 			withCollection(e, card, func(items []model.Track) { act.AddToQueue(e, items, card.Title) })
 		}),
 	}
-	if provider != model.ProviderLocal && provider != model.ProviderRadio {
+	if act.CanStartRadio(provider, kind) {
 		entries = append(entries, menuItem(look.Icon.Radio, "Start radio", func() { act.StartRadio(e, kind, card.ID, card.Title) }))
 	}
 	if (kind == "album" || kind == "playlist" || kind == "mix") && provider != model.ProviderLocal && provider != model.ProviderRadio {

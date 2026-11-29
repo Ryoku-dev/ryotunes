@@ -127,7 +127,8 @@ func millis(value string) (uint64, bool) {
 
 // StartRadio implements provider.Radio for Spotify track seeds.
 func (p *Spotify) StartRadio(ctx context.Context, kind, id string) ([]model.Track, string, error) {
-	if kind != "" && kind != "track" {
+	// The track menus send "song", Now Playing sends "track".
+	if kind != "" && kind != "track" && kind != "song" {
 		return nil, "", fmt.Errorf("Spotify radio supports track seeds only")
 	}
 	bare, err := bareID(id, "track")
