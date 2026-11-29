@@ -345,6 +345,8 @@ Ryotunes is independently developed and is **not affiliated with, authorized by,
 
 Distributed under **[GPL-3.0-or-later](LICENSE)**.
 
+The Japanese lyrics-romanization dictionary (mecab-ipadic 2.7.0, compiled for vibrato) is package data, not part of the binary, and keeps NAIST's own permissive license. The package installs it as `/usr/share/licenses/ryotunes/IPADIC-COPYING` and `IPADIC-NOTICE`. See **[UPSTREAM.md](UPSTREAM.md)**.
+
 ---
 
 <div align="center">
