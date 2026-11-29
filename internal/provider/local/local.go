@@ -28,7 +28,7 @@ const (
 	// ArtistPrefix prefixes local artist IDs.
 	ArtistPrefix = "LOCALARTIST:"
 	// ScanVersion is bumped when persisted scanner output changes shape or meaning.
-	ScanVersion = "5"
+	ScanVersion = "6"
 	// UnknownArtist is used when neither tags nor a filename identify an artist.
 	UnknownArtist = "Unknown artist"
 )
@@ -40,6 +40,7 @@ type LocalTrack struct {
 	Artist       string
 	Album        string
 	AlbumKey     string
+	DiscNo       int64
 	TrackNo      int64
 	DurationSecs int64
 	Cover        string
@@ -337,19 +338,7 @@ func (p *Provider) Next(ctx context.Context, seed model.Track, played []string) 
 	if err != nil {
 		return nil, err
 	}
-	sort.SliceStable(group, func(i, j int) bool {
-		left, right := group[i], group[j]
-		if left.TrackNo > 0 && right.TrackNo > 0 && left.TrackNo != right.TrackNo {
-			return left.TrackNo < right.TrackNo
-		}
-		if left.TrackNo > 0 && right.TrackNo == 0 {
-			return true
-		}
-		if left.TrackNo == 0 && right.TrackNo > 0 {
-			return false
-		}
-		return strings.ToLower(left.Path) < strings.ToLower(right.Path)
-	})
+	sort.SliceStable(group, func(i, j int) bool { return albumOrderLess(group[i], group[j]) })
 	seen := make(map[string]struct{}, len(played)+1)
 	for _, id := range played {
 		seen[id] = struct{}{}

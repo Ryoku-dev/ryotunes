@@ -15,13 +15,13 @@ var _ providerlocal.Index = (*Store)(nil)
 // UpsertLocalTrack inserts or replaces scanner metadata for one path.
 func (s *Store) UpsertLocalTrack(track providerlocal.LocalTrack) error {
 	_, err := s.db.Exec(`INSERT INTO local_tracks
-		(path,title,artist,album,album_key,track_no,duration_secs,cover,mtime)
-		VALUES(?,?,?,?,?,?,?,?,?) ON CONFLICT(path) DO UPDATE SET
+		(path,title,artist,album,album_key,disc_no,track_no,duration_secs,cover,mtime)
+		VALUES(?,?,?,?,?,?,?,?,?,?) ON CONFLICT(path) DO UPDATE SET
 		title=excluded.title,artist=excluded.artist,album=excluded.album,
-		album_key=excluded.album_key,track_no=excluded.track_no,
+		album_key=excluded.album_key,disc_no=excluded.disc_no,track_no=excluded.track_no,
 		duration_secs=excluded.duration_secs,cover=excluded.cover,mtime=excluded.mtime`,
 		track.Path, track.Title, track.Artist, track.Album, track.AlbumKey,
-		track.TrackNo, track.DurationSecs, nullableString(track.Cover), track.MTime)
+		track.DiscNo, track.TrackNo, track.DurationSecs, nullableString(track.Cover), track.MTime)
 	if err != nil {
 		return fmt.Errorf("upsert local track: %w", err)
 	}
@@ -311,8 +311,8 @@ func (s *Store) LocalPlaylistMemberships() (model.PlaylistIndex, error) {
 }
 
 func (s *Store) queryLocalTracks(where string, args []any) ([]providerlocal.LocalTrack, error) {
-	rows, err := s.db.Query(`SELECT path,title,artist,album,album_key,track_no,duration_secs,COALESCE(cover,''),mtime
-		FROM local_tracks`+where+` ORDER BY album COLLATE NOCASE,track_no,title COLLATE NOCASE`, args...)
+	rows, err := s.db.Query(`SELECT path,title,artist,album,album_key,disc_no,track_no,duration_secs,COALESCE(cover,''),mtime
+		FROM local_tracks`+where+` ORDER BY album COLLATE NOCASE,MAX(disc_no,1),track_no,title COLLATE NOCASE`, args...)
 	if err != nil {
 		return nil, fmt.Errorf("query local tracks: %w", err)
 	}
@@ -321,7 +321,7 @@ func (s *Store) queryLocalTracks(where string, args []any) ([]providerlocal.Loca
 	for rows.Next() {
 		var track providerlocal.LocalTrack
 		if err := rows.Scan(&track.Path, &track.Title, &track.Artist, &track.Album, &track.AlbumKey,
-			&track.TrackNo, &track.DurationSecs, &track.Cover, &track.MTime); err != nil {
+			&track.DiscNo, &track.TrackNo, &track.DurationSecs, &track.Cover, &track.MTime); err != nil {
 			return nil, fmt.Errorf("scan local track: %w", err)
 		}
 		out = append(out, track)

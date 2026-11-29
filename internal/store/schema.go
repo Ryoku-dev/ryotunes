@@ -40,6 +40,7 @@ var schemaStatements = []string{
 		artist TEXT NOT NULL,
 		album TEXT NOT NULL,
 		album_key TEXT NOT NULL,
+		disc_no INTEGER NOT NULL DEFAULT 0,
 		track_no INTEGER NOT NULL DEFAULT 0,
 		duration_secs INTEGER NOT NULL DEFAULT 0,
 		cover TEXT,
@@ -97,6 +98,7 @@ func migrate(db *sql.DB) error {
 		{"stream_url_cache", "is_video", "INTEGER NOT NULL DEFAULT 0"},
 		{"stream_url_cache", "ping_url", "TEXT"},
 		{"stream_url_cache", "ping_client", "TEXT"},
+		{"local_tracks", "disc_no", "INTEGER NOT NULL DEFAULT 0"},
 	} {
 		exists, err := columnExists(tx, column.table, column.name)
 		if err != nil {

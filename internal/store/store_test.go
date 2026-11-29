@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/ryoku-dev/ryotunes/internal/model"
+	providerlocal "github.com/ryoku-dev/ryotunes/internal/provider/local"
 )
 
 func TestOpenMigratesEmptyDatabase(t *testing.T) {
@@ -282,5 +283,56 @@ func insertPlay(t *testing.T, store *Store, track model.Track, at time.Time) {
 	}
 	if _, err := store.db.Exec("INSERT INTO plays(video_id,played_at,song_json) VALUES(?,?,?)", track.VideoID, at.Unix(), string(raw)); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// A library from before disc numbers gains the column, and a two-disc album lists disc by disc
+// instead of interleaving 1-01, 2-01, 1-02.
+func TestLocalTracksGainDiscNumbersAndListDiscByDisc(t *testing.T) {
+	dirs := testDirs(t)
+	if err := os.MkdirAll(dirs.Data, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	db, err := sql.Open("sqlite", filepath.Join(dirs.Data, databaseName))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`CREATE TABLE local_tracks(path TEXT PRIMARY KEY,title TEXT NOT NULL,artist TEXT NOT NULL,
+		album TEXT NOT NULL,album_key TEXT NOT NULL,track_no INTEGER NOT NULL DEFAULT 0,
+		duration_secs INTEGER NOT NULL DEFAULT 0,cover TEXT,mtime INTEGER NOT NULL);
+		INSERT INTO local_tracks VALUES('/old.flac','Old','A','Two discs','k',9,0,NULL,1)`); err != nil {
+		db.Close()
+		t.Fatal(err)
+	}
+	if err := db.Close(); err != nil {
+		t.Fatal(err)
+	}
+	store, err := Open(dirs, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	for _, track := range []providerlocal.LocalTrack{
+		{Path: "/2-01.flac", DiscNo: 2, TrackNo: 1},
+		{Path: "/1-02.flac", DiscNo: 1, TrackNo: 2},
+		{Path: "/2-02.flac", DiscNo: 2, TrackNo: 2},
+		{Path: "/1-01.flac", DiscNo: 1, TrackNo: 1},
+	} {
+		track.Title, track.Artist, track.Album, track.AlbumKey = track.Path, "A", "Two discs", "k"
+		if err := store.UpsertLocalTrack(track); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got, err := store.LocalTracksByAlbum("k")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var paths []string
+	for _, track := range got {
+		paths = append(paths, track.Path)
+	}
+	// The old row has no disc yet and reads as disc 1 until the next scan.
+	if want := []string{"/1-01.flac", "/1-02.flac", "/old.flac", "/2-01.flac", "/2-02.flac"}; !reflect.DeepEqual(paths, want) {
+		t.Fatalf("order = %v, want %v", paths, want)
 	}
 }

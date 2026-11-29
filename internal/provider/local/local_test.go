@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"testing"
 )
@@ -111,5 +112,20 @@ func TestFilenameAndAlbumKeys(t *testing.T) {
 	}
 	if folderKey("/a/Downloads", "Downloads") == folderKey("/b/Downloads", "Downloads") {
 		t.Fatal("same-named folders must have distinct album keys")
+	}
+}
+
+func TestAlbumOrderGoesDiscByDisc(t *testing.T) {
+	tracks := []LocalTrack{
+		{Path: "/b", DiscNo: 2, TrackNo: 1}, {Path: "/none", DiscNo: 1}, {Path: "/c", DiscNo: 1, TrackNo: 2},
+		{Path: "/a", TrackNo: 1}, {Path: "/d", DiscNo: 2, TrackNo: 2},
+	}
+	sort.SliceStable(tracks, func(i, j int) bool { return albumOrderLess(tracks[i], tracks[j]) })
+	var got []string
+	for _, track := range tracks {
+		got = append(got, track.Path)
+	}
+	if want := []string{"/a", "/c", "/none", "/b", "/d"}; !slices.Equal(got, want) {
+		t.Fatalf("order = %v, want %v", got, want)
 	}
 }

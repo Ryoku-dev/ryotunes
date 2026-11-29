@@ -243,13 +243,13 @@ func (s *Scanner) readTrack(ctx context.Context, path string, mtime int64) Local
 	}
 	return LocalTrack{
 		Path: path, Title: title, Artist: artist, Album: album, AlbumKey: key,
-		TrackNo: int64(metadata.track), DurationSecs: duration, Cover: cover, MTime: mtime,
+		DiscNo: int64(metadata.disc), TrackNo: int64(metadata.track), DurationSecs: duration, Cover: cover, MTime: mtime,
 	}
 }
 
 type tagData struct {
 	title, artist, album, albumArtist string
-	track                             int
+	disc, track                       int
 	duration                          int64
 	picture                           *tag.Picture
 }
@@ -265,9 +265,10 @@ func readTags(path string) tagData {
 		return tagData{}
 	}
 	track, _ := metadata.Track()
+	disc, _ := metadata.Disc()
 	return tagData{
 		title: metadata.Title(), artist: metadata.Artist(), album: metadata.Album(),
-		albumArtist: metadata.AlbumArtist(), track: track, duration: rawDuration(metadata.Raw()),
+		albumArtist: metadata.AlbumArtist(), disc: disc, track: track, duration: rawDuration(metadata.Raw()),
 		picture: metadata.Picture(),
 	}
 }

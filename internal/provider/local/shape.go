@@ -104,19 +104,23 @@ func artistsOf(tracks []LocalTrack) []model.BrowseItem {
 	return artists
 }
 
-func albumPage(tracks []LocalTrack) model.AlbumPage {
-	sort.SliceStable(tracks, func(i, j int) bool {
-		if tracks[i].TrackNo != tracks[j].TrackNo {
-			if tracks[i].TrackNo == 0 {
-				return false
-			}
-			if tracks[j].TrackNo == 0 {
-				return true
-			}
-			return tracks[i].TrackNo < tracks[j].TrackNo
+// albumOrderLess orders one album disc by disc, since track numbers restart on every disc. An
+// untagged disc reads as disc 1, tracks without a number go last, and the path breaks ties.
+func albumOrderLess(left, right LocalTrack) bool {
+	if leftDisc, rightDisc := max(left.DiscNo, 1), max(right.DiscNo, 1); leftDisc != rightDisc {
+		return leftDisc < rightDisc
+	}
+	if left.TrackNo != right.TrackNo {
+		if left.TrackNo == 0 || right.TrackNo == 0 {
+			return right.TrackNo == 0
 		}
-		return strings.ToLower(tracks[i].Path) < strings.ToLower(tracks[j].Path)
-	})
+		return left.TrackNo < right.TrackNo
+	}
+	return strings.ToLower(left.Path) < strings.ToLower(right.Path)
+}
+
+func albumPage(tracks []LocalTrack) model.AlbumPage {
+	sort.SliceStable(tracks, func(i, j int) bool { return albumOrderLess(tracks[i], tracks[j]) })
 	title := tracks[0].Album
 	subtitle := fmt.Sprintf("%s · On this device", albumArtist(tracks))
 	var thumbnail *string
