@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Tracks played from a YouTube Music album show its cover, artist and album name.
+- A YouTube bot block or a dropped connection no longer skips through or empties the queue. Playback stops on the track it was starting and says why; Play tries that track again. A short network drop is retried on its own first.
+- Local multi-disc albums play disc by disc. The next library scan picks up the disc numbers.
+- Start radio works on Spotify songs and is no longer offered where no radio exists (SoundCloud, TIDAL, and Spotify albums, playlists and artists).
+
 ## v2.0.0 - 2026-11-16
 
 - Ryotunes now uses the Lithic look in one native main window.
