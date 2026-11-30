@@ -226,7 +226,10 @@ func (d *AddToPlaylistDialog) body(gtx layout.Context, e *env.Env) layout.Dimens
 	}
 	d.create.Kind, d.create.Icon, d.create.Label = kit.PlaqueGold, look.Icon.Add, "Create playlist"
 	children := []layout.FlexChild{
-		layout.Rigid(func(gtx layout.Context) layout.Dimensions { return d.newTitle.Layout(gtx, e.Th.Theme) }),
+		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+			look.EditKeys(gtx, &d.newTitle.Editor)
+			return d.newTitle.Layout(gtx, e.Th.Theme)
+		}),
 		layout.Rigid(layout.Spacer{Height: unit.Dp(8)}.Layout),
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions { return d.create.Layout(gtx, e.Th.Theme) }),
 	}
@@ -463,9 +466,15 @@ func (d *EditPlaylistDialog) body(gtx layout.Context, e *env.Env) layout.Dimensi
 	d.description.Label, d.description.Placeholder = "Description", "Describe this playlist"
 	d.public.Label = "Public playlist"
 	return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
-		layout.Rigid(func(gtx layout.Context) layout.Dimensions { return d.title.Layout(gtx, e.Th.Theme) }),
+		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+			look.EditKeys(gtx, &d.title.Editor)
+			return d.title.Layout(gtx, e.Th.Theme)
+		}),
 		layout.Rigid(layout.Spacer{Height: unit.Dp(21)}.Layout),
-		layout.Rigid(func(gtx layout.Context) layout.Dimensions { return d.description.Layout(gtx, e.Th.Theme) }),
+		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+			look.EditKeys(gtx, &d.description.Editor)
+			return d.description.Layout(gtx, e.Th.Theme)
+		}),
 		layout.Rigid(layout.Spacer{Height: unit.Dp(21)}.Layout),
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions { return d.public.Layout(gtx, e.Th.Theme) }),
 	)

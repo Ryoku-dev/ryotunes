@@ -10,6 +10,7 @@ import (
 	"github.com/ryoku-dev/ryotunes/internal/client/state"
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/act"
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/env"
+	"github.com/ryoku-dev/ryotunes/internal/client/ui/look"
 	"github.com/ryoku-dev/ryotunes/internal/model"
 	"github.com/ryoku-dev/ryotunes/internal/protocol"
 )
@@ -59,7 +60,10 @@ func (p *page) layoutPlaylists(gtx layout.Context, e *env.Env, snapshot state.St
 
 func transferControl(gtx layout.Context, e *env.Env, field *kit.TextField, button *kit.Plaque) layout.Dimensions {
 	return layout.Flex{Axis: layout.Vertical, Alignment: layout.End}.Layout(gtx,
-		layout.Rigid(func(gtx layout.Context) layout.Dimensions { return field.Layout(gtx, e.Th.Theme) }),
+		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+			look.EditKeys(gtx, &field.Editor)
+			return field.Layout(gtx, e.Th.Theme)
+		}),
 		layout.Rigid(layout.Spacer{Height: unit.Dp(8)}.Layout),
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions { return button.Layout(gtx, e.Th.Theme) }),
 	)

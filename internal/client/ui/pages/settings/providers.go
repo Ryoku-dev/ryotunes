@@ -11,6 +11,7 @@ import (
 	"github.com/ryoku-dev/ryotunes/internal/client/state"
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/act"
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/env"
+	"github.com/ryoku-dev/ryotunes/internal/client/ui/look"
 	"github.com/ryoku-dev/ryotunes/internal/model"
 	"github.com/ryoku-dev/ryotunes/internal/protocol"
 )
@@ -224,14 +225,17 @@ func (p *page) tidalCredentialsRow(e *env.Env) layout.Widget {
 		}
 		return layout.Flex{Axis: layout.Vertical, Alignment: layout.End}.Layout(gtx,
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+				look.EditKeys(gtx, &p.accounts.tidalDeviceID.field.Editor)
 				return p.accounts.tidalDeviceID.field.Layout(gtx, e.Th.Theme)
 			}),
 			layout.Rigid(layout.Spacer{Height: unit.Dp(8)}.Layout),
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+				look.EditKeys(gtx, &p.accounts.tidalDeviceSecret.field.Editor)
 				return p.accounts.tidalDeviceSecret.field.Layout(gtx, e.Th.Theme)
 			}),
 			layout.Rigid(layout.Spacer{Height: unit.Dp(8)}.Layout),
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+				look.EditKeys(gtx, &p.accounts.tidalPKCEID.field.Editor)
 				return p.accounts.tidalPKCEID.field.Layout(gtx, e.Th.Theme)
 			}),
 			layout.Rigid(layout.Spacer{Height: unit.Dp(8)}.Layout),

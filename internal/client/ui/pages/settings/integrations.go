@@ -10,6 +10,7 @@ import (
 	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/palette"
 	"github.com/ryoku-dev/ryotunes/internal/client/state"
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/env"
+	"github.com/ryoku-dev/ryotunes/internal/client/ui/look"
 	"github.com/ryoku-dev/ryotunes/internal/model"
 	"github.com/ryoku-dev/ryotunes/internal/protocol"
 )
@@ -70,6 +71,7 @@ func (p *page) discordTitleRow(e *env.Env) layout.Widget {
 		}
 		return layout.Flex{Axis: layout.Vertical, Alignment: layout.End}.Layout(gtx,
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+				look.EditKeys(gtx, &p.integrations.presence.field.Editor)
 				return p.integrations.presence.field.Layout(gtx, e.Th.Theme)
 			}),
 			layout.Rigid(layout.Spacer{Height: unit.Dp(8)}.Layout),
@@ -137,6 +139,7 @@ func (p *page) listenTogetherRow(e *env.Env) layout.Widget {
 		}
 		return layout.Flex{Axis: layout.Vertical, Alignment: layout.End}.Layout(gtx,
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+				look.EditKeys(gtx, &p.integrations.listenURL.field.Editor)
 				return p.integrations.listenURL.field.Layout(gtx, e.Th.Theme)
 			}),
 			layout.Rigid(layout.Spacer{Height: unit.Dp(8)}.Layout),

@@ -9,6 +9,7 @@ import (
 	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/kit"
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/act"
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/env"
+	"github.com/ryoku-dev/ryotunes/internal/client/ui/look"
 	"github.com/ryoku-dev/ryotunes/internal/model"
 	"github.com/ryoku-dev/ryotunes/internal/protocol"
 )
@@ -87,7 +88,10 @@ func (p *page) proxyRow(e *env.Env) layout.Widget {
 			p.write(e, model.SettingProxy, strings.TrimSpace(p.data.proxy.field.Text()), "Proxy saved. Restart Ryotunes to use it.", nil)
 		}
 		return layout.Flex{Axis: layout.Vertical, Alignment: layout.End}.Layout(gtx,
-			layout.Rigid(func(gtx layout.Context) layout.Dimensions { return p.data.proxy.field.Layout(gtx, e.Th.Theme) }),
+			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+				look.EditKeys(gtx, &p.data.proxy.field.Editor)
+				return p.data.proxy.field.Layout(gtx, e.Th.Theme)
+			}),
 			layout.Rigid(layout.Spacer{Height: unit.Dp(8)}.Layout),
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions { return p.data.saveProxy.Layout(gtx, e.Th.Theme) }),
 		)

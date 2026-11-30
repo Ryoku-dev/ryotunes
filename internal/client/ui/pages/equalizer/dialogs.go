@@ -17,6 +17,7 @@ import (
 	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/tokens"
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/act"
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/env"
+	"github.com/ryoku-dev/ryotunes/internal/client/ui/look"
 	"github.com/ryoku-dev/ryotunes/internal/model"
 	"github.com/ryoku-dev/ryotunes/internal/protocol"
 )
@@ -88,7 +89,10 @@ func (dialog *savePresetDialog) Layout(gtx layout.Context, e *env.Env, page *Pag
 			return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 				layout.Rigid(kit.Text(e.Th.Theme, e.Th.T.Body, e.Th.R.Fg2, "Keep this curve in the preset list, under a name you choose.")),
 				layout.Rigid(layout.Spacer{Height: unit.Dp(13)}.Layout),
-				layout.Rigid(func(gtx layout.Context) layout.Dimensions { return dialog.name.Layout(gtx, e.Th.Theme) }),
+				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+					look.EditKeys(gtx, &dialog.name.Editor)
+					return dialog.name.Layout(gtx, e.Th.Theme)
+				}),
 			)
 		},
 		func(gtx layout.Context) layout.Dimensions { return dialog.cancel.Layout(gtx, e.Th.Theme) },
@@ -188,6 +192,7 @@ func (editor *profileEditor) Layout(gtx layout.Context, e *env.Env) layout.Dimen
 	paint.ColorOp{Color: e.Th.R.Select()}.Add(gtx.Ops)
 	selectionCall := record.Stop()
 	offset := op.Offset(image.Pt(inset, inset)).Push(gtx.Ops)
+	look.EditKeys(gtx, &editor.Editor)
 	editor.Editor.Layout(textGTX, e.Th.Shaper, e.Th.T.Mono.Face, e.Th.T.Mono.Size, textCall, selectionCall)
 	offset.Pop()
 	if editor.Len() == 0 {
@@ -259,7 +264,10 @@ func (dialog *importProfileDialog) Layout(gtx layout.Context, e *env.Env, page *
 				layout.Rigid(func(gtx layout.Context) layout.Dimensions { return dialog.profile.Layout(gtx, e) }),
 				layout.Rigid(dialogError(e, dialog.err)),
 				layout.Rigid(layout.Spacer{Height: unit.Dp(13)}.Layout),
-				layout.Rigid(func(gtx layout.Context) layout.Dimensions { return dialog.name.Layout(gtx, e.Th.Theme) }),
+				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+					look.EditKeys(gtx, &dialog.name.Editor)
+					return dialog.name.Layout(gtx, e.Th.Theme)
+				}),
 			)
 		},
 		func(gtx layout.Context) layout.Dimensions { return dialog.cancel.Layout(gtx, e.Th.Theme) },
