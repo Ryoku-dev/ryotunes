@@ -70,7 +70,10 @@ func (d *exportDialog) Layout(gtx layout.Context, e *env.Env, p *Page) layout.Di
 	d.export.Busy = d.busy
 	d.dialog.Width = 520
 	dims := d.dialog.Layout(gtx, e.Th.Theme, "Export playlist",
-		func(gtx layout.Context) layout.Dimensions { return d.path.Layout(gtx, e.Th.Theme) },
+		func(gtx layout.Context) layout.Dimensions {
+			look.EditKeys(gtx, &d.path.Editor)
+			return d.path.Layout(gtx, e.Th.Theme)
+		},
 		func(gtx layout.Context) layout.Dimensions { return d.cancel.Layout(gtx, e.Th.Theme) },
 		func(gtx layout.Context) layout.Dimensions { return d.export.Layout(gtx, e.Th.Theme) },
 	)

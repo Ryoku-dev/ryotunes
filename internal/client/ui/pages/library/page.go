@@ -432,6 +432,7 @@ func (p *Page) layoutTabs(gtx layout.Context, e *env.Env) layout.Dimensions {
 		search := layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 			gtx.Constraints.Min.X = min(gtx.Constraints.Max.X, gtx.Dp(280))
 			gtx.Constraints.Max.X = min(gtx.Constraints.Max.X, gtx.Dp(280))
+			look.EditKeys(gtx, &p.filter.Editor)
 			return p.filter.Layout(gtx, e.Th.Theme)
 		})
 		filter := layout.Rigid(func(gtx layout.Context) layout.Dimensions { return p.filterButton.Layout(gtx, e.Th.Theme) })

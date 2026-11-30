@@ -6,6 +6,7 @@
 - A YouTube bot block or a dropped connection no longer skips through or empties the queue. Playback stops on the track it was starting and says why; Play tries that track again. A short network drop is retried on its own first.
 - Local multi-disc albums play disc by disc. The next library scan picks up the disc numbers.
 - Start radio works on Spotify songs and is no longer offered where no radio exists (SoundCloud, TIDAL, and Spotify albums, playlists and artists).
+- Ctrl+Backspace and Ctrl+Delete delete the word before or after the cursor in search and every other text field, and with Shift they delete to the start or end of the line.
 
 ## v2.0.0 - 2026-11-16
 

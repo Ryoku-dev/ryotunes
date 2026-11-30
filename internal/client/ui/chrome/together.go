@@ -109,9 +109,15 @@ func (together *Together) layoutIdentity(gtx layout.Context, e *env.Env) layout.
 		together.server.Help = "Use a ws:// or wss:// relay address."
 		together.server.Mono = true
 		return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
-			layout.Rigid(func(gtx layout.Context) layout.Dimensions { return together.username.Layout(gtx, e.Th.Theme) }),
+			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+				look.EditKeys(gtx, &together.username.Editor)
+				return together.username.Layout(gtx, e.Th.Theme)
+			}),
 			layout.Rigid(layout.Spacer{Height: 13}.Layout),
-			layout.Rigid(func(gtx layout.Context) layout.Dimensions { return together.server.Layout(gtx, e.Th.Theme) }),
+			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+				look.EditKeys(gtx, &together.server.Editor)
+				return together.server.Layout(gtx, e.Th.Theme)
+			}),
 		)
 	})
 }
@@ -149,7 +155,10 @@ func (together *Together) layoutJoin(gtx layout.Context, e *env.Env, lt model.LT
 		return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 			layout.Rigid(kit.Text(e.Th.Theme, e.Th.T.Section, e.Th.R.Fg, "Join a room")),
 			layout.Rigid(layout.Spacer{Height: 13}.Layout),
-			layout.Rigid(func(gtx layout.Context) layout.Dimensions { return together.roomCode.Layout(gtx, e.Th.Theme) }),
+			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+				look.EditKeys(gtx, &together.roomCode.Editor)
+				return together.roomCode.Layout(gtx, e.Th.Theme)
+			}),
 			layout.Rigid(layout.Spacer{Height: 13}.Layout),
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 				dims := together.join.Layout(gtx, e.Th.Theme)

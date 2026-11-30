@@ -248,6 +248,7 @@ func (search *topSearch) beginSuggestions(e *env.Env, query string, provider mod
 
 func (search *topSearch) update(gtx layout.Context, e *env.Env) (escaped, blurred bool) {
 	entries := search.entries()
+	look.EditKeys(gtx, &search.field.Editor)
 	for {
 		raw, ok := gtx.Event(
 			key.Filter{Focus: &search.field.Editor, Name: key.NameEscape},

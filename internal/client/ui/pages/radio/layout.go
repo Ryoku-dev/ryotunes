@@ -113,6 +113,7 @@ func (p *Page) controls(e *env.Env) layout.Widget {
 		field := func(gtx layout.Context) layout.Dimensions {
 			gtx.Constraints.Min.X = min(gtx.Constraints.Max.X, gtx.Dp(260))
 			gtx.Constraints.Max.X = min(gtx.Constraints.Max.X, gtx.Dp(320))
+			look.EditKeys(gtx, &p.filter.Editor)
 			return p.filter.Layout(gtx, e.Th.Theme)
 		}
 		if gtx.Metric.PxToDp(gtx.Constraints.Max.X) >= 1000 {

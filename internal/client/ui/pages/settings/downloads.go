@@ -8,6 +8,7 @@ import (
 	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/kit"
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/act"
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/env"
+	"github.com/ryoku-dev/ryotunes/internal/client/ui/look"
 	"github.com/ryoku-dev/ryotunes/internal/model"
 	"github.com/ryoku-dev/ryotunes/internal/protocol"
 )
@@ -23,6 +24,7 @@ func (p *page) layoutDownloads(gtx layout.Context, e *env.Env) layout.Dimensions
 		p.settingRow(e.Th, "Destination", "An absolute path, or ~/ for your home folder. Missing folders are created when needed.", func(gtx layout.Context) layout.Dimensions {
 			p.download.path.field.Mono = true
 			p.download.path.field.Placeholder = "/home/you/Music"
+			look.EditKeys(gtx, &p.download.path.field.Editor)
 			return p.download.path.field.Layout(gtx, e.Th.Theme)
 		}),
 		p.settingRow(e.Th, "Format", "Keep the original stream, or transcode it to MP3, Opus or FLAC.", func(gtx layout.Context) layout.Dimensions {

@@ -35,6 +35,7 @@ func (p *Page) Layout(gtx layout.Context, e *env.Env) layout.Dimensions {
 	if index, ok := p.sourceFilters.Changed(); ok && index != p.sourceIndex {
 		p.sourceIndex, changed = index, true
 	}
+	look.EditKeys(gtx, &p.search.Editor)
 	for {
 		event, ok := p.search.Update(gtx)
 		if !ok {

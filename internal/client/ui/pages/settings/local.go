@@ -92,7 +92,10 @@ func (p *page) layoutLocal(gtx layout.Context, e *env.Env) layout.Dimensions {
 				}
 			}
 			return layout.Flex{Axis: layout.Vertical, Alignment: layout.End}.Layout(gtx,
-				layout.Rigid(func(gtx layout.Context) layout.Dimensions { return p.local.path.field.Layout(gtx, e.Th.Theme) }),
+				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+					look.EditKeys(gtx, &p.local.path.field.Editor)
+					return p.local.path.field.Layout(gtx, e.Th.Theme)
+				}),
 				layout.Rigid(layout.Spacer{Height: unit.Dp(8)}.Layout),
 				layout.Rigid(func(gtx layout.Context) layout.Dimensions { return p.local.add.Layout(gtx, e.Th.Theme) }),
 			)
