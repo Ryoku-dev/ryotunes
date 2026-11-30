@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## v1.2.8 - 2026-11-29
+
 - Japanese lyrics now get a romaji reading too, from a dictionary shipped with the package (mecab-ipadic, under its own license).
 - Local multi-disc albums play in disc order instead of interleaving the discs. The next library scan picks up the disc numbers.
 - Radio now starts from Spotify, SoundCloud and TIDAL songs by matching them to a YouTube Music song.
