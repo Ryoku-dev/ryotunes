@@ -30,6 +30,7 @@ func init() {
 	register(protocol.MethodPlayCounts, typed(playCounts))
 	register(protocol.MethodListeningStats, typed(listeningStats))
 	register(protocol.MethodListeningDays, typed(listeningDays))
+	register(protocol.MethodWeekRecap, typed(weekRecap))
 	register(protocol.MethodCreatePlaylist, typed(createPlaylist))
 	register(protocol.MethodEditPlaylistDetails, typed(editPlaylistDetails))
 	register(protocol.MethodDeletePlaylist, typed(deletePlaylist))
@@ -463,4 +464,8 @@ func truncateRunes(value string, max int) string {
 		r = r[:max]
 	}
 	return string(r)
+}
+
+func weekRecap(_ context.Context, a *App, p protocol.Null) (model.WeekRecap, error) {
+	return a.Store.WeekRecap(time.Now())
 }

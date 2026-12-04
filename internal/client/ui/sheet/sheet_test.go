@@ -147,7 +147,7 @@ func TestMastheadReadsThePageAndTicksOnlyWhenAmbient(t *testing.T) {
 	if head.Number != "01" || head.Where != "Library  /  Songs" || head.Gloss != "書庫・曲" || !head.Clock {
 		t.Fatalf("masthead = %q %q %q clock %v", head.Number, head.Where, head.Gloss, head.Clock)
 	}
-	if len(head.Facts) != 2 || head.Facts[0] != "P 02/10" || head.Facts[1] != "YOUTUBE MUSIC" {
+	if len(head.Facts) != 2 || head.Facts[0] != "P 02/11" || head.Facts[1] != "YOUTUBE MUSIC" {
 		t.Fatalf("facts = %q", head.Facts)
 	}
 	h.now = h.now.Add(time.Second)

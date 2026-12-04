@@ -228,6 +228,8 @@ func (s *demoServer) result(method string, params json.RawMessage) any {
 		days := s.data.days.Days
 		count := max(1, min(request.Days, len(days)))
 		return model.ListeningDays{Days: append([]model.DailyListening(nil), days[len(days)-count:]...)}
+	case protocol.MethodWeekRecap:
+		return s.data.recap
 	case protocol.MethodPlayCounts:
 		counts := make(model.PlayCounts, len(s.data.tracks))
 		for index, track := range s.data.tracks {

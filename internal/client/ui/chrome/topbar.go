@@ -266,16 +266,24 @@ func (top *TopBar) Layout(gtx layout.Context, e *env.Env, frame Frame) layout.Di
 		leading = gtx.Dp(50)
 	}
 	navigationEnd := top.layoutNavigation(gtx, e, frame, leading)
-	searchX := navigationEnd + gtx.Dp(13)
+	spanStart := navigationEnd + gtx.Dp(13)
+	spanEnd := discordX - gtx.Dp(13)
+	var searchX, searchRight int
 	if frame.Class == look.Compact {
 		searchX = leading
+		searchRight = spanEnd
+	} else {
+		// the field stands centred in the free span of the bar, capped
+		// slim: a search bar is a target, not a headline
+		field := min(gtx.Dp(460), max(0, spanEnd-spanStart))
+		searchX = spanStart + (spanEnd-spanStart-field)/2
+		searchRight = searchX + field
 	}
-	searchRight := min(searchX+gtx.Dp(520), discordX-gtx.Dp(13))
 	if frame.Class == look.Compact && !top.compactSearch {
 		searchRight = searchX
 	}
 	if searchRight > searchX {
-		anchor := image.Rect(searchX, gtx.Dp(6), searchRight, gtx.Dp(50))
+		anchor := image.Rect(searchX, gtx.Dp(8), searchRight, gtx.Dp(48))
 		topBarAt(gtx, anchor, func(gtx layout.Context) layout.Dimensions {
 			return top.search.layout(gtx, e, anchor)
 		})

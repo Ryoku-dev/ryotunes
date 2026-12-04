@@ -192,6 +192,11 @@ func New(ctx context.Context, bootstrapLog *slog.Logger) (_ *App, err error) {
 		a.restoreBrowserSessions(appCtx)
 		a.followLikes(appCtx)
 	}()
+	a.background.Add(1)
+	go func() {
+		defer a.background.Done()
+		a.trackListening(appCtx)
+	}()
 	if folders, foldersErr := a.Store.LocalFolders(); foldersErr != nil {
 		log.Warn("reading local music folders", "error", foldersErr)
 	} else if len(folders) != 0 {

@@ -42,8 +42,8 @@ func TestListeningDaysAnswersRecordedPlays(t *testing.T) {
 		t.Fatalf("days = %d, want 7", len(series.Days))
 	}
 	today := series.Days[6]
-	if today.Date != time.Now().Format(time.DateOnly) || today.Plays != 2 || today.KnownDurationSeconds != 300 {
-		t.Fatalf("today = %#v (local plays are not history)", today)
+	if today.Date != time.Now().Format(time.DateOnly) || today.Plays != 3 || today.KnownDurationSeconds != 450 {
+		t.Fatalf("today = %#v (the ledger counts what the machine heard, local files included)", today)
 	}
 	for _, day := range series.Days[:6] {
 		if day.Plays != 0 {

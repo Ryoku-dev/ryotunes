@@ -8,6 +8,7 @@ import (
 	"image/png"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"time"
 
@@ -50,6 +51,7 @@ type fixtures struct {
 	logs             model.LogsResult
 	stats            model.ListeningStats
 	days             model.ListeningDays
+	recap            model.WeekRecap
 	downloadSettings model.DownloadSettings
 	equalizerPresets []model.EQPreset
 }
@@ -280,6 +282,7 @@ func makeFixtures(directory string, playing, empty bool) (fixtures, error) {
 		TopTracks:  []model.TrackPlayCount{{Title: tracks[0].Title, Artists: tracks[0].Artists, Plays: 6}},
 	}
 	days := demoListeningDays(time.Now(), false)
+	recap := demoWeekRecap(time.Now(), tracks)
 
 	manual := true
 	personalState := state.EmptyPersonal()
@@ -341,6 +344,7 @@ func makeFixtures(directory string, playing, empty bool) (fixtures, error) {
 		logs.Total, logs.Errors, logs.Warnings = 0, 0, 0
 		stats = model.ListeningStats{Period: model.ListeningWeek}
 		days = demoListeningDays(time.Now(), true)
+		recap = model.WeekRecap{}
 		personal, err = state.MarshalPersonal(state.EmptyPersonal())
 		if err != nil {
 			return fixtures{}, err
@@ -357,7 +361,7 @@ func makeFixtures(directory string, playing, empty bool) (fixtures, error) {
 	}
 	return fixtures{
 		snapshot: snapshot, tracks: tracks, cards: cards, library: library, feed: feed, focusFeed: focusFeed,
-		playlist: playlist, album: album, artist: artist, lyrics: lyrics, radio: radio, logs: logs, stats: stats, days: days,
+		playlist: playlist, album: album, artist: artist, lyrics: lyrics, radio: radio, logs: logs, stats: stats, days: days, recap: recap,
 		equalizerPresets: equalizerPresets, downloadSettings: downloadSettings,
 	}, nil
 }
@@ -437,4 +441,35 @@ func derivedPlaylists(artwork []string) []model.BrowseItem {
 		{Kind: "playlist", ID: model.OnRepeatPlaylistID, Title: "On Repeat", Subtitle: &repeatSubtitle, Thumbnail: &cover},
 		{Kind: "playlist", ID: model.LocalPlaylistPrefix + "demo-empty", Title: "Road trip", Subtitle: &emptySubtitle},
 	}
+}
+
+// demoWeekRecap is the week the demo was heard: the same 42 plays and 9820
+// seconds the stats carry, told as the recap page reads them.
+func demoWeekRecap(now time.Time, tracks []model.Track) model.WeekRecap {
+	midnight := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location())
+	weekStart := midnight.AddDate(0, 0, -6)
+	recap := model.WeekRecap{
+		Have: true, FirstDate: weekStart.Format(time.DateOnly), LastDate: midnight.Format(time.DateOnly),
+		Days:    []int64{1_200_000, 900_000, 2_100_000, 640_000, 1_500_000, 2_680_000, 800_000},
+		TotalMs: 9_820_000, Plays: 42, PreviousMs: 7_400_000,
+		SongCount: 12, ArtistCount: 4, NewSongs: 2, BusiestDay: 5, PeakHour: 21,
+	}
+	hours := make([]int64, 24)
+	hours[9], hours[13], hours[18], hours[21], hours[23] = 600_000, 1_200_000, 2_300_000, 3_400_000, 500_000
+	recap.Hours = hours
+	shapes := []int64{2_400_000, 1_800_000, 1_300_000, 900_000, 600_000}
+	plays := []int{8, 6, 5, 3, 2}
+	seen := make(map[string]bool)
+	for index := range min(len(shapes), len(tracks)) {
+		track := tracks[index]
+		recap.Songs = append(recap.Songs, model.RecapTrack{Track: track, Ms: shapes[index], Plays: plays[index], New: index >= 3})
+		if !seen[track.Artists] {
+			seen[track.Artists] = true
+		}
+	}
+	for name := range seen {
+		recap.Artists = append(recap.Artists, model.RecapArtist{Name: name, Ms: 2_000_000, Plays: 9, Songs: 3})
+	}
+	sort.Slice(recap.Artists, func(i, j int) bool { return recap.Artists[i].Name < recap.Artists[j].Name })
+	return recap
 }

@@ -11,6 +11,7 @@ import (
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/pages/library"
 	listpage "github.com/ryoku-dev/ryotunes/internal/client/ui/pages/list"
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/pages/playlist"
+	"github.com/ryoku-dev/ryotunes/internal/client/ui/pages/recap"
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/pages/radio"
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/pages/search"
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/pages/settings"
@@ -33,6 +34,8 @@ func (s *uiShell) page(route env.Route) env.Page {
 		page = radio.New(route)
 	case env.RouteDownloads:
 		page = downloads.New(route)
+	case env.RouteRecap:
+		page = recap.New(route)
 	case env.RouteSettings:
 		page = settings.New(route)
 	case env.RouteDiagnostics:

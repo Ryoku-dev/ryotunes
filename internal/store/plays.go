@@ -1,6 +1,7 @@
 package store
 
 import (
+	"database/sql"
 	"encoding/json"
 	"fmt"
 	"sort"
@@ -275,8 +276,10 @@ func uniqueTracks(rows []playRow, limit int) []model.Track {
 }
 
 func playEligible(id string) bool {
-	return id != "" && !strings.HasPrefix(id, "LOCAL:") && !strings.HasPrefix(id, "RYOTUNES_RADIO:") &&
-		!strings.HasPrefix(id, "spotify:") && !strings.HasPrefix(id, "sc:")
+	// Radio streams have no song identity to count; everything the user
+	// actually hears - YouTube, Spotify, SoundCloud, local files - belongs
+	// in the local ledger.
+	return id != "" && !strings.HasPrefix(id, "RYOTUNES_RADIO:")
 }
 
 func parseDuration(value *string) int64 {
@@ -296,4 +299,202 @@ func parseDuration(value *string) int64 {
 		seconds = seconds*60 + n
 	}
 	return seconds
+}
+
+// AddListenMs accrues heard milliseconds onto the newest ledger row of a
+// track. The daemon's listening clock calls it in seconds-long steps while
+// a song plays; nothing leaves the machine.
+func (s *Store) AddListenMs(videoID string, ms int64) error {
+	if ms <= 0 || !playEligible(videoID) {
+		return nil
+	}
+	if _, err := s.db.Exec("UPDATE plays SET listened_ms = listened_ms + ? WHERE id = (SELECT id FROM plays WHERE video_id = ? ORDER BY played_at DESC, id DESC LIMIT 1)", ms, videoID); err != nil {
+		return fmt.Errorf("accrue listened time: %w", err)
+	}
+	return nil
+}
+
+// The recap's bars: a week under five minutes is not a story, and the
+// hours histogram waits until twenty minutes were counted.
+const (
+	recapMinMs      = 5 * 60_000
+	recapHoursMinMs = 20 * 60_000
+	recapTopSongs   = 10
+	recapTopArtists = 5
+)
+
+// WeekRecap sums the last seven local days from the play ledger: time
+// heard, starts, the day bars, the week before, top songs and artists,
+// first-heard songs and the hour of day the listening fell in. Everything
+// is counted here, locally.
+func (s *Store) WeekRecap(now time.Time) (model.WeekRecap, error) {
+	midnight := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location())
+	weekStart := midnight.AddDate(0, 0, -6)
+	prevStart := weekStart.AddDate(0, 0, -7)
+	recap := model.WeekRecap{
+		FirstDate:  weekStart.Format(time.DateOnly),
+		LastDate:   midnight.Format(time.DateOnly),
+		Days:       make([]int64, 7),
+		Hours:      make([]int64, 24),
+		PreviousMs: -1,
+		PeakHour:   -1,
+		Songs:      []model.RecapTrack{},
+		Artists:    []model.RecapArtist{},
+	}
+	var countedSince int64
+	if err := s.db.QueryRow("SELECT MIN(played_at) FROM plays").Scan(&countedSince); err != nil && err != sql.ErrNoRows {
+		return model.WeekRecap{}, fmt.Errorf("read ledger start: %w", err)
+	}
+	// The pool holds one connection: drain the ledger and close it before
+	// the first-heard pass, or the two reads deadlock against each other.
+	rows, err := s.db.Query("SELECT video_id,played_at,song_json,listened_ms FROM plays WHERE played_at>=?", prevStart.Unix())
+	if err != nil {
+		return model.WeekRecap{}, fmt.Errorf("query recap plays: %w", err)
+	}
+	type recapPlay struct {
+		videoID  string
+		playedAt int64
+		songJSON string
+		ms       int64
+	}
+	var plays []recapPlay
+	for rows.Next() {
+		var play recapPlay
+		if err := rows.Scan(&play.videoID, &play.playedAt, &play.songJSON, &play.ms); err != nil {
+			rows.Close()
+			return model.WeekRecap{}, fmt.Errorf("scan recap play: %w", err)
+		}
+		plays = append(plays, play)
+	}
+	err = rows.Err()
+	rows.Close()
+	if err != nil {
+		return model.WeekRecap{}, fmt.Errorf("read recap plays: %w", err)
+	}
+	type songAgg struct {
+		track model.Track
+		ms    int64
+		plays int
+	}
+	songs := make(map[string]*songAgg)
+	artists := make(map[string]*model.RecapArtist)
+	for _, play := range plays {
+		when := time.Unix(play.playedAt, 0)
+		if play.playedAt < weekStart.Unix() {
+			if recap.PreviousMs < 0 {
+				recap.PreviousMs = 0
+			}
+			recap.PreviousMs += play.ms
+			continue
+		}
+		recap.Plays++
+		recap.TotalMs += play.ms
+		day := int(when.Sub(weekStart).Hours()) / 24
+		if day >= 0 && day < 7 {
+			recap.Days[day] += play.ms
+		}
+		recap.Hours[when.Hour()] += play.ms
+		agg := songs[play.videoID]
+		if agg == nil {
+			var track model.Track
+			if err := json.Unmarshal([]byte(play.songJSON), &track); err != nil {
+				continue
+			}
+			agg = &songAgg{track: track}
+			songs[play.videoID] = agg
+		}
+		agg.ms += play.ms
+		agg.plays++
+	}
+	historyBefore := false
+	if countedSince > 0 {
+		historyBefore = countedSince < weekStart.Unix()
+	}
+	for _, agg := range songs {
+		recap.SongCount++
+		if agg.ms >= 1000 || agg.plays > 0 {
+			recap.Songs = append(recap.Songs, model.RecapTrack{Track: agg.track, Ms: agg.ms, Plays: agg.plays})
+		}
+		artist := artists[agg.track.Artists]
+		if artist == nil {
+			artist = &model.RecapArtist{Name: agg.track.Artists}
+			artists[agg.track.Artists] = artist
+		}
+		artist.Ms += agg.ms
+		artist.Plays += agg.plays
+		artist.Songs++
+	}
+	firstHeard, err := s.firstHeard()
+	if err != nil {
+		return model.WeekRecap{}, err
+	}
+	if historyBefore {
+		for index := range recap.Songs {
+			if at, known := firstHeard[recap.Songs[index].Track.VideoID]; known && at >= weekStart.Unix() {
+				recap.Songs[index].New = true
+				recap.NewSongs++
+			}
+		}
+	}
+	for _, artist := range artists {
+		recap.ArtistCount++
+		recap.Artists = append(recap.Artists, *artist)
+	}
+	sort.Slice(recap.Songs, func(i, j int) bool {
+		if recap.Songs[i].Ms != recap.Songs[j].Ms {
+			return recap.Songs[i].Ms > recap.Songs[j].Ms
+		}
+		return recap.Songs[i].Plays > recap.Songs[j].Plays
+	})
+	sort.Slice(recap.Artists, func(i, j int) bool {
+		if recap.Artists[i].Ms != recap.Artists[j].Ms {
+			return recap.Artists[i].Ms > recap.Artists[j].Ms
+		}
+		return recap.Artists[i].Name < recap.Artists[j].Name
+	})
+	if len(recap.Songs) > recapTopSongs {
+		recap.Songs = recap.Songs[:recapTopSongs]
+	}
+	if len(recap.Artists) > recapTopArtists {
+		recap.Artists = recap.Artists[:recapTopArtists]
+	}
+	busiest := 0
+	for day, ms := range recap.Days {
+		if ms > recap.Days[busiest] {
+			busiest = day
+		}
+	}
+	recap.BusiestDay = busiest
+	if recap.TotalMs >= recapHoursMinMs {
+		peak := 0
+		for hour, ms := range recap.Hours {
+			if ms > recap.Hours[peak] {
+				peak = hour
+			}
+		}
+		recap.PeakHour = peak
+	} else {
+		recap.Hours = nil
+	}
+	recap.Have = recap.TotalMs >= recapMinMs
+	return recap, nil
+}
+
+// firstHeard maps each ledger track to its earliest play.
+func (s *Store) firstHeard() (map[string]int64, error) {
+	rows, err := s.db.Query("SELECT video_id,MIN(played_at) FROM plays GROUP BY video_id")
+	if err != nil {
+		return nil, fmt.Errorf("query first heard: %w", err)
+	}
+	defer rows.Close()
+	out := make(map[string]int64)
+	for rows.Next() {
+		var videoID string
+		var at int64
+		if err := rows.Scan(&videoID, &at); err != nil {
+			return nil, fmt.Errorf("scan first heard: %w", err)
+		}
+		out[videoID] = at
+	}
+	return out, rows.Err()
 }

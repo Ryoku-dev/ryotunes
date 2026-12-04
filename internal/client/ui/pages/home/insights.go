@@ -52,6 +52,8 @@ type insightsView struct {
 	quiet    bool
 
 	up look.CountUp
+
+	recapLink kit.Plaque
 }
 
 type readingFact struct {
@@ -185,7 +187,16 @@ func (v *insightsView) draw(gtx layout.Context, e *env.Env, charted bool) layout
 	}
 	children := [4]layout.FlexChild{
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-			return widgets.RuledHead(gtx, e, "Your listening", mark, nil)
+			v.recapLink.Kind = kit.PlaqueQuiet
+			v.recapLink.Small = true
+			v.recapLink.Label = "Whole week"
+			trailing := layout.Widget(func(gtx layout.Context) layout.Dimensions {
+				return v.recapLink.Layout(gtx, th.Theme)
+			})
+			if v.recapLink.Clicked(gtx) {
+				e.Nav.Push(env.Route{Kind: env.RouteRecap, Title: "Recap"})
+			}
+			return widgets.RuledHead(gtx, e, "Your listening", mark, trailing)
 		}),
 		layout.Rigid(layout.Spacer{Height: th.Sp.S3}.Layout),
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions { return v.datasheet(gtx, e) }),

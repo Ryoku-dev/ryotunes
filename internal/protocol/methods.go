@@ -113,6 +113,9 @@ const (
 	MethodListEqualizerPresets = "list_equalizer_presets"
 	// MethodListeningDays returns the per-day local listening series.
 	MethodListeningDays = "listening_days"
+
+	// MethodWeekRecap returns the local seven-day listening story.
+	MethodWeekRecap = "week_recap"
 	// MethodListeningStats returns period listening aggregates.
 	MethodListeningStats = "listening_stats"
 	// MethodLogClientError records one client diagnostic.
@@ -341,6 +344,7 @@ var Methods = []Method{
 	def[Null, []model.EQPreset](MethodListEqualizerPresets, "Return the built-in and saved equalizer presets."),
 	def[ListeningDaysParams, model.ListeningDays](MethodListeningDays, "Return per-day listening history, oldest day first."),
 	def[ListeningStatsParams, model.ListeningStats](MethodListeningStats, "Return period listening aggregates."),
+	def[Null, model.WeekRecap](MethodWeekRecap, "Return the last seven local days of listening, counted from the local play ledger alone."),
 	def[LogClientErrorParams, Null](MethodLogClientError, "Record one client diagnostic."),
 	def[LTUserParams, Null](MethodLTApproveJoin, "Approve a pending room join."),
 	def[LTSuggestionParams, Null](MethodLTApproveSuggestion, "Approve a track suggestion."),

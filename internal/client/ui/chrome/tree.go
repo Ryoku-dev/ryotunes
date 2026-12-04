@@ -105,7 +105,7 @@ type outlineLine struct {
 
 // tree is the sidebar's navigation tree and its motion.
 type tree struct {
-	places   [4]treePlace
+	places   [5]treePlace
 	settings treePlace
 	folder   treeRow
 	add      treeRow
@@ -138,11 +138,12 @@ func (t *tree) initialize() {
 	if t.places[0].icon != nil {
 		return
 	}
-	t.places = [4]treePlace{
+	t.places = [5]treePlace{
 		{place: sheet.Home, kind: env.RouteHome, icon: look.Icon.Home},
 		{place: sheet.Library, kind: env.RouteLibrary, icon: look.Icon.Library},
 		{place: sheet.Radio, kind: env.RouteRadio, icon: look.Icon.Radio},
 		{place: sheet.Downloads, kind: env.RouteDownloads, icon: look.Icon.Downloads},
+		{place: sheet.Recap, kind: env.RouteRecap, icon: look.Icon.Sparkle},
 	}
 	t.settings = treePlace{place: sheet.Settings, kind: env.RouteSettings, icon: look.Icon.Settings}
 	if !t.openSet {
@@ -209,6 +210,8 @@ func treeSelected(current env.Route, collections []sidebarCollection) treeSelect
 		selection.place = 2
 	case env.RouteDownloads:
 		selection.place = 3
+	case env.RouteRecap:
+		selection.place = 4
 	case env.RouteSettings:
 		selection.footer = true
 	}

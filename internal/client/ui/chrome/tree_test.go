@@ -142,13 +142,13 @@ func TestPlaylistsFolderUnfoldsWithStaggeredLeaves(t *testing.T) {
 		t.Fatal("the Playlists folder should start open")
 	}
 	// fold it, then unfold it again
-	h.click(f32.Pt(100, lineY(4)))
+	h.click(f32.Pt(100, lineY(5)))
 	h.frame(time.Millisecond)
 	h.settle(2 * time.Second)
 	if h.sidebar.tree.open || h.sidebar.tree.unfold.Value(layout.Context{Now: h.now}) != 0 {
 		t.Fatal("pressing the folder did not fold it")
 	}
-	h.click(f32.Pt(100, lineY(4)))
+	h.click(f32.Pt(100, lineY(5)))
 	h.frame(time.Millisecond)
 	if !h.sidebar.tree.open || h.sidebar.tree.entered.IsZero() {
 		t.Fatal("pressing the folder again did not unfold it with its leaves entering")
@@ -176,7 +176,7 @@ func TestReducedMotionFoldsAtOnce(t *testing.T) {
 	h.frame(0)
 	h.settle(time.Second)
 	anim.SetReduce(true)
-	h.click(f32.Pt(100, lineY(4)))
+	h.click(f32.Pt(100, lineY(5)))
 	h.frame(time.Millisecond)
 	if h.frame(time.Millisecond) {
 		t.Fatal("under reduced motion the folder still asked for frames")
@@ -184,7 +184,7 @@ func TestReducedMotionFoldsAtOnce(t *testing.T) {
 	if v := h.sidebar.tree.unfold.Value(layout.Context{Now: h.now}); v != 0 {
 		t.Fatalf("under reduced motion the folder stands at %.2f, want 0", v)
 	}
-	h.click(f32.Pt(100, lineY(4)))
+	h.click(f32.Pt(100, lineY(5)))
 	h.frame(time.Millisecond)
 	if x, alpha := h.sidebar.tree.leafEntry(layout.Context{Now: h.now}, h.e, 3); x != 0 || alpha != 1 {
 		t.Fatalf("under reduced motion leaf 3 enters at (%d, %.2f), want (0, 1)", x, alpha)
@@ -327,8 +327,8 @@ func TestSettingsOutlineLeavesThePlaylistsInView(t *testing.T) {
 	if len(tree.leafTops) < 5 {
 		t.Fatalf("the folder holds %d leaves", len(tree.leafTops))
 	}
-	if bottom := tree.leafTops[4] + gtx.Dp(treeCoverLeaf); bottom > tree.bodyRect.Dy() {
-		t.Fatalf("the third playlist ends at %d px, under the tree's %d", bottom, tree.bodyRect.Dy())
+	if bottom := tree.leafTops[3] + gtx.Dp(treeCoverLeaf); bottom > tree.bodyRect.Dy() {
+		t.Fatalf("the second playlist ends at %d px, under the tree's %d", bottom, tree.bodyRect.Dy())
 	}
 }
 

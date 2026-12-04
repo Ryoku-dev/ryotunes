@@ -31,7 +31,8 @@ var schemaStatements = []string{
 		id INTEGER PRIMARY KEY,
 		video_id TEXT NOT NULL,
 		played_at INTEGER NOT NULL,
-		song_json TEXT NOT NULL
+		song_json TEXT NOT NULL,
+		listened_ms INTEGER NOT NULL DEFAULT 0
 	)`,
 	`CREATE INDEX IF NOT EXISTS plays_played_at ON plays(played_at)`,
 	`CREATE TABLE IF NOT EXISTS local_tracks (
@@ -99,6 +100,7 @@ func migrate(db *sql.DB) error {
 		{"stream_url_cache", "ping_url", "TEXT"},
 		{"stream_url_cache", "ping_client", "TEXT"},
 		{"local_tracks", "disc_no", "INTEGER NOT NULL DEFAULT 0"},
+		{"plays", "listened_ms", "INTEGER NOT NULL DEFAULT 0"},
 	} {
 		exists, err := columnExists(tx, column.table, column.name)
 		if err != nil {
