@@ -74,9 +74,7 @@ func (d *exportDialog) Layout(gtx layout.Context, e *env.Env, p *Page) layout.Di
 			look.EditKeys(gtx, &d.path.Editor)
 			return d.path.Layout(gtx, e.Th.Theme)
 		},
-		func(gtx layout.Context) layout.Dimensions { return d.cancel.Layout(gtx, e.Th.Theme) },
-		func(gtx layout.Context) layout.Dimensions { return d.export.Layout(gtx, e.Th.Theme) },
-	)
+		func(gtx layout.Context) layout.Dimensions { return d.cancel.Layout(gtx, e.Th.Theme) }, look.DialogActions(func(gtx layout.Context) layout.Dimensions { return d.export.Layout(gtx, e.Th.Theme) }))
 	return dims
 }
 

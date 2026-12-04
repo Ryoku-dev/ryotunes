@@ -76,7 +76,7 @@ type uiShell struct {
 	overlays           look.Overlays
 	placards           kit.Placard
 	notices            noticeLog
-	confirm            kit.Confirm
+	confirm            look.Confirm
 	confirmReq         *confirmRequest
 	itemMenu           widgets.ItemMenu
 	soundTag           struct{}

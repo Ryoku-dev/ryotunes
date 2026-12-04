@@ -95,9 +95,7 @@ func (dialog *savePresetDialog) Layout(gtx layout.Context, e *env.Env, page *Pag
 				}),
 			)
 		},
-		func(gtx layout.Context) layout.Dimensions { return dialog.cancel.Layout(gtx, e.Th.Theme) },
-		func(gtx layout.Context) layout.Dimensions { return dialog.save.Layout(gtx, e.Th.Theme) },
-	)
+		func(gtx layout.Context) layout.Dimensions { return dialog.cancel.Layout(gtx, e.Th.Theme) }, look.DialogActions(func(gtx layout.Context) layout.Dimensions { return dialog.save.Layout(gtx, e.Th.Theme) }))
 }
 
 type deletePresetDialog struct {
@@ -148,9 +146,7 @@ func (dialog *deletePresetDialog) Layout(gtx layout.Context, e *env.Env, page *P
 				layout.Rigid(dialogError(e, dialog.err)),
 			)
 		},
-		func(gtx layout.Context) layout.Dimensions { return dialog.cancel.Layout(gtx, e.Th.Theme) },
-		func(gtx layout.Context) layout.Dimensions { return dialog.remove.Layout(gtx, e.Th.Theme) },
-	)
+		func(gtx layout.Context) layout.Dimensions { return dialog.cancel.Layout(gtx, e.Th.Theme) }, look.DialogActions(func(gtx layout.Context) layout.Dimensions { return dialog.remove.Layout(gtx, e.Th.Theme) }))
 }
 
 // profileEditor is the pasted profile's field, a many-line text field as the
@@ -270,9 +266,7 @@ func (dialog *importProfileDialog) Layout(gtx layout.Context, e *env.Env, page *
 				}),
 			)
 		},
-		func(gtx layout.Context) layout.Dimensions { return dialog.cancel.Layout(gtx, e.Th.Theme) },
-		func(gtx layout.Context) layout.Dimensions { return dialog.importButton.Layout(gtx, e.Th.Theme) },
-	)
+		func(gtx layout.Context) layout.Dimensions { return dialog.cancel.Layout(gtx, e.Th.Theme) }, look.DialogActions(func(gtx layout.Context) layout.Dimensions { return dialog.importButton.Layout(gtx, e.Th.Theme) }))
 }
 
 func countWord(count int, noun string) string {

@@ -48,9 +48,13 @@ Measured in the hidden harness (`~/Work/ryotunes-rebuild-spec/13-defects.md`):
   overlay is squeezed to the slot and cannot flip or clamp to the real window.
   Ryotunes never uses these three; it uses `look.Overlays`, `look.Tip` and
   `look.Choice`, which place in window coordinates. `kit.Menu` is fine as the
-  content of a `look.Overlays` entry. `kit.Dialog`, `kit.Confirm` and
-  `kit.Placard` are laid out by the shell with full-window constraints and are
-  used as is.
+  content of a `look.Overlays` entry. `kit.Dialog` and `kit.Placard`
+  are laid out by the shell with full-window constraints and are used as is.
+  `look.Confirm` replaces `kit.Confirm`: the library's confirmation stands 520
+  wide with the library's title, 21 and 34 gaps and bottom-left actions, which
+  reads as two thirds dead space for a question and two buttons; the app's own
+  keeps the Dialog frame, draws its title inside the body at a tightened 13/24
+  rhythm, 480 wide, and puts the actions bottom-right the Material 3 way.
 - `kit.RowList`'s scroller treats any delta within 0.5 of a multiple of 150 as
   a wheel notch and eases it. Gio does not expose the Wayland axis source, so a
   trackpad stream that happens to send 150 glides behind the fingers. Ryotunes

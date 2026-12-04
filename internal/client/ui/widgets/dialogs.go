@@ -303,8 +303,7 @@ func (d *AddToPlaylistDialog) Layout(gtx layout.Context, e *env.Env) layout.Dime
 	}
 	dims := d.dialog.Layout(gtx, e.Th.Theme, title,
 		func(gtx layout.Context) layout.Dimensions { return d.body(gtx, e) },
-		func(gtx layout.Context) layout.Dimensions { return d.cancel.Layout(gtx, e.Th.Theme) },
-	)
+		func(gtx layout.Context) layout.Dimensions { return d.cancel.Layout(gtx, e.Th.Theme) }, look.DialogActions())
 	if d.dialog.Closed() {
 		d.Open = false
 	}
@@ -505,11 +504,7 @@ func (d *EditPlaylistDialog) Layout(gtx layout.Context, e *env.Env) layout.Dimen
 	d.dialog.Width = dialogEditorWidth
 	dims := d.dialog.Layout(gtx, e.Th.Theme, "Edit playlist",
 		func(gtx layout.Context) layout.Dimensions { return d.body(gtx, e) },
-		func(gtx layout.Context) layout.Dimensions { return d.delete.Layout(gtx, e.Th.Theme) },
-		func(gtx layout.Context) layout.Dimensions { return d.cover.Layout(gtx, e.Th.Theme) },
-		func(gtx layout.Context) layout.Dimensions { return d.cancel.Layout(gtx, e.Th.Theme) },
-		func(gtx layout.Context) layout.Dimensions { return d.save.Layout(gtx, e.Th.Theme) },
-	)
+		func(gtx layout.Context) layout.Dimensions { return d.delete.Layout(gtx, e.Th.Theme) }, look.DialogActions(func(gtx layout.Context) layout.Dimensions { return d.cover.Layout(gtx, e.Th.Theme) }, func(gtx layout.Context) layout.Dimensions { return d.cancel.Layout(gtx, e.Th.Theme) }, func(gtx layout.Context) layout.Dimensions { return d.save.Layout(gtx, e.Th.Theme) }))
 	if d.dialog.Closed() {
 		d.Open = false
 	}
