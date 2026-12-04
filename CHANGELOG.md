@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## v2.6.2 - 2026-12-04
+
+- Dialogs place their buttons bottom-right the Material 3 way, cancel first, and confirmations are tighter: the question, its answer buttons, and no field of dead space between.
+- Album art on the now playing view, heroes and large tiles loads at full resolution from YouTube and Spotify: big covers arrive sharp instead of a blurry small one that looks like it is still loading.
+
 ## v2.6.1 - 2026-12-03
 
 - Ryotunes moves on Material 3's motion rules now that Lithic's own: hover and press feedback ride springs, things leaving the screen accelerate out while things arriving decelerate in, and the heart pops with a small expressive overshoot. Nothing about the look changed; the feel did.
