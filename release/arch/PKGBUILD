@@ -1,6 +1,6 @@
 # Local-source PKGBUILD for the Ryotunes release archive.
 pkgname=ryotunes
-pkgver=2.6.2
+pkgver=2.6.3
 pkgrel=1
 # This epoch is permanent so the rebuilt line upgrades every legacy package.
 epoch=1

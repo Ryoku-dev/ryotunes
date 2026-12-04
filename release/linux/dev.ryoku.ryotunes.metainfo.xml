@@ -21,6 +21,7 @@
     <category>Audio</category>
   </categories>
   <releases>
+    <release version="2.6.3" date="2026-12-04"/>
     <release version="2.6.2" date="2026-12-04"/>
     <release version="2.6.1" date="2026-12-03"/>
     <release version="2.6.0" date="2026-12-03"/>

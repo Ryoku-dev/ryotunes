@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## v2.6.3 - 2026-12-04
+
+- Dialog buttons stand together: Cancel first, the action last, one row at the dialog's foot. The playlist dialogs no longer leave their Create button floating alone in the middle, and the box shrinks to its content instead of a field of dead space.
+
 ## v2.6.2 - 2026-12-04
 
 - Dialogs place their buttons bottom-right the Material 3 way, cancel first, and confirmations are tighter: the question, its answer buttons, and no field of dead space between.
