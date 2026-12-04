@@ -68,7 +68,6 @@ func TestWeekRecapCountsLocalTime(t *testing.T) {
 		t.Fatal(err)
 	}
 
-
 	recap, err := store.WeekRecap(fixed)
 	if err != nil {
 		t.Fatal(err)

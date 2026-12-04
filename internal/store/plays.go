@@ -428,10 +428,18 @@ func (s *Store) WeekRecap(now time.Time) (model.WeekRecap, error) {
 		}
 		recap.SongCount++
 		recap.Songs = append(recap.Songs, model.RecapTrack{Track: agg.track, Ms: agg.ms, Plays: agg.plays})
-		artist := artists[agg.track.Artists]
+		var artistID string
+		if agg.track.ArtistID != nil {
+			artistID = *agg.track.ArtistID
+		}
+		key := artistID
+		if key == "" {
+			key = agg.track.Artists
+		}
+		artist := artists[key]
 		if artist == nil {
-			artist = &model.RecapArtist{Name: agg.track.Artists}
-			artists[agg.track.Artists] = artist
+			artist = &model.RecapArtist{Name: agg.track.Artists, ArtistID: artistID}
+			artists[key] = artist
 		}
 		artist.Ms += agg.ms
 		artist.Plays += agg.plays

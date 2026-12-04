@@ -173,17 +173,18 @@ type LogsResult struct {
 // counted locally, and how often it was started.
 type RecapTrack struct {
 	Track Track `json:"track"`
-	Ms    int64  `json:"ms"`
-	Plays int    `json:"plays"`
-	New   bool   `json:"new"`
+	Ms    int64 `json:"ms"`
+	Plays int   `json:"plays"`
+	New   bool  `json:"new"`
 }
 
 // RecapArtist is an artist of the week with the time heard and song count.
 type RecapArtist struct {
-	Name  string `json:"name"`
-	Ms    int64  `json:"ms"`
-	Plays int    `json:"plays"`
-	Songs int    `json:"songs"`
+	Name     string `json:"name"`
+	ArtistID string `json:"artistId,omitempty"`
+	Ms       int64  `json:"ms"`
+	Plays    int    `json:"plays"`
+	Songs    int    `json:"songs"`
 }
 
 // WeekRecap is the last seven local days of listening, counted by the
@@ -191,19 +192,19 @@ type RecapArtist struct {
 // what the player actually spent on each song, and a week under the minimum
 // is not a story yet (Have is false then).
 type WeekRecap struct {
-	Have       bool   `json:"have"`
-	FirstDate  string `json:"firstDate"`
-	LastDate   string `json:"lastDate"`
-	TotalMs    int64  `json:"totalMs"`
-	Plays      int    `json:"plays"`
-	Days       []int64 `json:"days"`
-	PreviousMs int64  `json:"previousMs"`
-	Songs      []RecapTrack  `json:"songs"`
-	SongCount  int    `json:"songCount"`
-	Artists    []RecapArtist `json:"artists"`
-	ArtistCount int   `json:"artistCount"`
-	NewSongs   int    `json:"newSongs"`
-	Hours      []int64 `json:"hours"`
-	PeakHour   int    `json:"peakHour"`
-	BusiestDay int    `json:"busiestDay"`
+	Have        bool          `json:"have"`
+	FirstDate   string        `json:"firstDate"`
+	LastDate    string        `json:"lastDate"`
+	TotalMs     int64         `json:"totalMs"`
+	Plays       int           `json:"plays"`
+	Days        []int64       `json:"days"`
+	PreviousMs  int64         `json:"previousMs"`
+	Songs       []RecapTrack  `json:"songs"`
+	SongCount   int           `json:"songCount"`
+	Artists     []RecapArtist `json:"artists"`
+	ArtistCount int           `json:"artistCount"`
+	NewSongs    int           `json:"newSongs"`
+	Hours       []int64       `json:"hours"`
+	PeakHour    int           `json:"peakHour"`
+	BusiestDay  int           `json:"busiestDay"`
 }

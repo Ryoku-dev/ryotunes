@@ -465,10 +465,12 @@ func demoWeekRecap(now time.Time, tracks []model.Track) model.WeekRecap {
 		recap.Songs = append(recap.Songs, model.RecapTrack{Track: track, Ms: shapes[index], Plays: plays[index], New: index >= 3})
 		if !seen[track.Artists] {
 			seen[track.Artists] = true
+			var artistID string
+			if track.ArtistID != nil {
+				artistID = *track.ArtistID
+			}
+			recap.Artists = append(recap.Artists, model.RecapArtist{Name: track.Artists, ArtistID: artistID, Ms: 2_000_000, Plays: 9, Songs: 3})
 		}
-	}
-	for name := range seen {
-		recap.Artists = append(recap.Artists, model.RecapArtist{Name: name, Ms: 2_000_000, Plays: 9, Songs: 3})
 	}
 	sort.Slice(recap.Artists, func(i, j int) bool { return recap.Artists[i].Name < recap.Artists[j].Name })
 	return recap

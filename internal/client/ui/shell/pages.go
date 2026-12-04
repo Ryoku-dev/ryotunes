@@ -11,8 +11,8 @@ import (
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/pages/library"
 	listpage "github.com/ryoku-dev/ryotunes/internal/client/ui/pages/list"
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/pages/playlist"
-	"github.com/ryoku-dev/ryotunes/internal/client/ui/pages/recap"
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/pages/radio"
+	"github.com/ryoku-dev/ryotunes/internal/client/ui/pages/recap"
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/pages/search"
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/pages/settings"
 )

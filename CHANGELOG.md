@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Recap rebuilt in the house's own language: the week's minutes count up, the days and hours draw as engraved charts like Home's readings, the delta against last week reads in one sentence, and a gold Play my week button queues the week's songs and plays them, turning to Pause while they run. Artist rows and first-heard rows wash under the pointer and open what they name; the dead space and crowded labels are gone.
+
 - Songs heard for no seconds at all, with no length to fall back on, stay out of the recap's rankings: they count as plays, not as songs that stayed. The zero-second rows are gone.
 
 - The recap counts a week's older plays by their known duration, the same reading Home's charts give them: the two surfaces no longer disagree about minutes before the second counter existed.

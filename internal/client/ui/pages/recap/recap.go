@@ -3,18 +3,16 @@ package recap
 
 import (
 	"image"
+	"math"
 	"strconv"
 	"time"
 
 	"gioui.org/layout"
 	"gioui.org/op"
-	"gioui.org/op/clip"
-	"gioui.org/op/paint"
 	"gioui.org/unit"
 
-	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/anim"
 	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/kit"
-	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/palette"
+	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/tokens"
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/act"
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/env"
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/look"
@@ -25,6 +23,9 @@ import (
 	"github.com/ryoku-dev/ryotunes/internal/protocol"
 )
 
+// weekSource names the queue this page plays, so the plaque knows it.
+const weekSource = "Your week"
+
 // Page is the week's story: what the machine heard, counted on the machine.
 type Page struct {
 	scroll  look.Scroller
@@ -32,7 +33,8 @@ type Page struct {
 	strip   pagesheet.Strip
 	reveal  sheet.Reveal
 	retry   kit.Plaque
-	bars    [7]anim.Spring
+	play    kit.Plaque
+	up      look.CountUp
 	recap   model.WeekRecap
 	loaded  bool
 	loading bool
@@ -41,7 +43,7 @@ type Page struct {
 	rows    map[string]*recapRow
 }
 
-// recapRow retains one top song's hover and press.
+// recapRow retains one row's hover and press.
 type recapRow struct {
 	click kit.Click
 	wash  look.RowWash
@@ -73,32 +75,8 @@ func (p *Page) load(e *env.Env, force bool) {
 		if request == p.request {
 			p.loading = false
 			p.loaded = true
-			p.armBars()
 		}
 	})
-}
-
-// armBars points the seven day bars at their fractions once, when the
-// story lands: they spring up on arrival and then stand still.
-func (p *Page) armBars() {
-	if !p.recap.Have {
-		return
-	}
-	maxMs := int64(1)
-	for _, ms := range p.recap.Days {
-		if ms > maxMs {
-			maxMs = ms
-		}
-	}
-	for day, ms := range p.recap.Days {
-		p.bars[day].Omega = 12
-		p.bars[day].Snap(0)
-		fraction := float32(ms) / float32(maxMs)
-		if ms > 0 {
-			fraction = max(fraction, .04)
-		}
-		p.bars[day].Set(fraction)
-	}
 }
 
 func (p *Page) Layout(gtx layout.Context, e *env.Env) layout.Dimensions {
@@ -153,65 +131,144 @@ func (p *Page) Layout(gtx layout.Context, e *env.Env) layout.Dimensions {
 	})
 }
 
-// weekShape draws the seven day bars: the week's silhouette, busiest day lit.
+// weekShape is the week as the house draws a series: a figure that counts
+// up, the delta against last week in one sentence, and the days engraved
+// the way Home's readings are. Its head carries the way to play the week.
 func (p *Page) weekShape(e *env.Env) layout.Widget {
 	return func(gtx layout.Context) layout.Dimensions {
+		th := e.Th
+		fraction := p.up.Fraction(gtx, th, true)
+		minutes := int(float32(p.recap.TotalMs/60_000) * fraction)
 		return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-				return widgets.RuledHead(gtx, e, "The week's shape", dayRange(p.recap.FirstDate), nil)
+				return widgets.RuledHead(gtx, e, "The week's shape", dayRange(p.recap.FirstDate), p.playWeek(e))
 			}),
-			layout.Rigid(p.barsRow(e)),
+			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+				return layout.UniformInset(th.Sp.S3).Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+					return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
+						layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+							return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+								layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+									label := strconv.Itoa(minutes)
+									return kit.Label{Style: th.T.Section, Color: th.R.Fg, MaxLines: 1}.Layout(gtx, th.Theme, label)
+								}),
+								layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+									return layout.Inset{Left: th.Sp.S2}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+										return kit.Label{Style: th.T.Caption, Color: th.R.Fg2, MaxLines: 1}.Layout(gtx, th.Theme, "minutes heard")
+									})
+								}),
+							)
+						}),
+						layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+							return layout.Inset{Top: th.Sp.S1}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+								return kit.Label{Style: th.T.Detail, Color: th.R.Fg3, MaxLines: 1}.Layout(gtx, th.Theme, p.delta())
+							})
+						}),
+						layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+							return layout.Inset{Top: th.Sp.S3}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+								return kit.EngravedChart{
+									Values: dayValues(p.recap.Days),
+									Min:    0,
+									Max:    math.NaN(),
+									Height: tokens.SizeSearchHeight,
+									Ticks:  dayTicks(p.recap.FirstDate),
+								}.Layout(gtx, th.Theme)
+							})
+						}),
+					)
+				})
+			}),
 		)
 	}
 }
 
-func (p *Page) barsRow(e *env.Env) layout.Widget {
-	return func(gtx layout.Context) layout.Dimensions {
-		th := e.Th
-		lane := gtx.Dp(88)
-		height := lane + gtx.Dp(20)
-		size := image.Pt(gtx.Constraints.Max.X, height)
-		gtx.Constraints = layout.Exact(size)
-		width := size.X / 7
-		peak := 0
-		for day, ms := range p.recap.Days {
-			if ms > p.recap.Days[peak] {
-				peak = day
-			}
+// delta compares the week with the one before, or says there was none.
+func (p *Page) delta() string {
+	switch {
+	case p.recap.Plays == 1:
+		return "One play so far."
+	case p.recap.PreviousMs < 0:
+		return "The ledger began with this week."
+	case p.recap.PreviousMs == 0:
+		return "A new week: nothing counted before it."
+	default:
+		percent := int(float64(p.recap.TotalMs-p.recap.PreviousMs) / float64(p.recap.PreviousMs) * 100)
+		switch {
+		case percent == 0:
+			return "As much as last week."
+		case percent > 0:
+			return "+" + strconv.Itoa(percent) + "% than last week"
+		default:
+			return strconv.Itoa(percent) + "% than last week"
 		}
-		for day := range 7 {
-			stack := op.Offset(image.Pt(day*width, 0)).Push(gtx.Ops)
-			cell := gtx
-			cell.Constraints = layout.Exact(image.Pt(width, height))
-			p.drawBar(cell, th, day, width, lane, peak)
-			stack.Pop()
-		}
-		return layout.Dimensions{Size: size}
 	}
 }
 
-func (p *Page) drawBar(gtx layout.Context, th *look.Theme, day, width, lane, peak int) {
-	fraction := p.bars[day].Value(gtx)
-	tall := int(float32(lane) * fraction)
-	if tall < 2 && p.recap.Days[day] > 0 {
-		tall = 2
+func dayValues(days []int64) []float64 {
+	out := make([]float64, len(days))
+	for index, ms := range days {
+		out[index] = float64(ms) / 60_000
 	}
-	barWidth := max(width-gtx.Dp(14), gtx.Dp(6))
-	x := (width - barWidth) / 2
-	ink := palette.WithAlpha(th.R.Fg3, .55)
-	if day == peak && p.recap.Days[day] > 0 {
-		ink = th.Accent.Ink
+	return out
+}
+
+func dayTicks(first string) []string {
+	out := make([]string, 7)
+	for day := range out {
+		out[day] = weekdayOf(first, day)
 	}
-	bounds := image.Rect(x, lane-tall, x+barWidth, lane)
-	cut := gtx.Dp(th.Cut.Token)
-	path := kit.Shape(gtx, th.Theme, bounds, cut, cut, cut, cut)
-	paint.FillShape(gtx.Ops, ink, clip.Outline{Path: path}.Op())
-	label := weekdayOf(p.recap.FirstDate, day)
-	cell := gtx
-	cell.Constraints = layout.Constraints{Max: image.Pt(gtx.Dp(28), gtx.Dp(16))}
-	stack := op.Offset(image.Pt((width-gtx.Dp(28))/2, lane+gtx.Dp(4))).Push(gtx.Ops)
-	kit.Label{Style: th.T.MonoSm, Color: th.R.Fg3, MaxLines: 1}.Layout(cell, th.Theme, label)
-	stack.Pop()
+	return out
+}
+
+// playWeek is the plaque in the head: gold while the week waits, pause
+// while it plays, the house's own play bar for a collection.
+func (p *Page) playWeek(e *env.Env) layout.Widget {
+	tracks := p.weekTracks()
+	if len(tracks) == 0 {
+		return nil
+	}
+	playing := p.weekPlaying(e)
+	p.play.Kind, p.play.Icon = kit.PlaqueGold, look.Icon.Play
+	p.play.Label = "Play my week"
+	if playing {
+		p.play.Icon, p.play.Label = look.Icon.Pause, "Pause"
+	}
+	return func(gtx layout.Context) layout.Dimensions {
+		size := p.play.Layout(gtx, e.Th.Theme)
+		if p.play.Clicked(gtx) {
+			p.toggleWeek(e)
+		}
+		return size
+	}
+}
+
+func (p *Page) weekTracks() []model.Track {
+	var out []model.Track
+	for _, song := range p.recap.Songs {
+		out = append(out, song.Track)
+	}
+	return out
+}
+
+func (p *Page) weekPlaying(e *env.Env) bool {
+	snapshot := e.Store.Snapshot()
+	return !snapshot.Playback.Paused && snapshot.Playback.Now != nil &&
+		snapshot.Queue.SourceName != nil && *snapshot.Queue.SourceName == weekSource
+}
+
+func (p *Page) toggleWeek(e *env.Env) {
+	if len(p.recap.Songs) == 0 {
+		return
+	}
+	if p.weekPlaying(e) {
+		act.Call[protocol.Null](e, protocol.MethodTogglePause, protocol.Null{}, func(_ protocol.Null, err error) {
+			if err != nil && e.Toast != nil {
+				e.Toast(err.Error(), env.ToastError)
+			}
+		})
+		return
+	}
+	act.PlayCollection(e, p.weekTracks(), 0, "recap", weekSource, false, nil)
 }
 
 // songs lists what the week kept playing; a row plays its song.
@@ -295,7 +352,7 @@ func (p *Page) drawSong(gtx layout.Context, e *env.Env, row *recapRow, ordinal i
 	return dims
 }
 
-// artists lists the week's voices, by time heard.
+// artists lists the week's voices; a row opens the artist.
 func (p *Page) artists(e *env.Env) layout.Widget {
 	return func(gtx layout.Context) layout.Dimensions {
 		if len(p.recap.Artists) == 0 {
@@ -309,38 +366,55 @@ func (p *Page) artists(e *env.Env) layout.Widget {
 		for _, artist := range p.recap.Artists {
 			line := artist
 			children = append(children, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-				th := e.Th
-				height := gtx.Dp(34)
-				size := image.Pt(gtx.Constraints.Max.X, height)
-				gtx.Constraints = layout.Exact(size)
-				nameCell := gtx
-				nameCell.Constraints = layout.Constraints{Max: image.Pt(size.X/2, height)}
-				nameStack := op.Offset(image.Pt(gtx.Dp(13), 0)).Push(gtx.Ops)
-				layout.Center.Layout(nameCell, func(gtx layout.Context) layout.Dimensions {
-					return kit.Label{Style: th.T.Label, Color: th.R.Fg, MaxLines: 1}.Layout(gtx, th.Theme, line.Name)
-				})
-				nameStack.Pop()
-				trailing := listenTime(line.Ms) + " · " + strconv.Itoa(line.Songs) + " songs"
-				timeCell := gtx
-				timeCell.Constraints = layout.Constraints{Max: image.Pt(size.X/2, height)}
-				timeStack := op.Offset(image.Pt(size.X/2, 0)).Push(gtx.Ops)
-				layout.E.Layout(timeCell, func(gtx layout.Context) layout.Dimensions {
-					return kit.Label{Style: th.T.Mono, Color: th.R.Fg2, MaxLines: 1}.Layout(gtx, th.Theme, trailing)
-				})
-				timeStack.Pop()
-				return layout.Dimensions{Size: size}
+				return p.drawArtist(gtx, e, line)
 			}))
 		}
 		return layout.Flex{Axis: layout.Vertical}.Layout(gtx, children...)
 	}
 }
 
-// firstHeard names the songs the week introduced.
+func (p *Page) drawArtist(gtx layout.Context, e *env.Env, line model.RecapArtist) layout.Dimensions {
+	th := e.Th
+	row := p.rowFor("artist:" + line.Name)
+	height := gtx.Dp(44)
+	size := image.Pt(gtx.Constraints.Max.X, height)
+	row.wash.Update(gtx, th, row.click.Hovered(), row.click.Pressed())
+	dims := row.click.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+		bounds := image.Rectangle{Max: size}
+		row.wash.Paint(gtx, th, bounds, gtx.Dp(th.Cut.Small))
+		lean := op.Offset(image.Pt(int(row.wash.Lean(gtx)), 0)).Push(gtx.Ops)
+		defer lean.Pop()
+		nameCell := gtx
+		nameCell.Constraints = layout.Constraints{Max: image.Pt(size.X/2, height)}
+		nameStack := op.Offset(image.Pt(gtx.Dp(13), 0)).Push(gtx.Ops)
+		layout.Center.Layout(nameCell, func(gtx layout.Context) layout.Dimensions {
+			return kit.Label{Style: th.T.Row, Color: th.R.Fg, MaxLines: 1}.Layout(gtx, th.Theme, line.Name)
+		})
+		nameStack.Pop()
+		trailing := listenTime(line.Ms) + " · " + strconv.Itoa(line.Songs) + " songs"
+		timeCell := gtx
+		timeCell.Constraints = layout.Constraints{Max: image.Pt(size.X/2, height)}
+		timeStack := op.Offset(image.Pt(size.X/2, 0)).Push(gtx.Ops)
+		layout.E.Layout(timeCell, func(gtx layout.Context) layout.Dimensions {
+			return layout.Inset{Right: th.Sp.S3}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+				return kit.Label{Style: th.T.Mono, Color: th.R.Fg2, MaxLines: 1}.Layout(gtx, th.Theme, trailing)
+			})
+		})
+		timeStack.Pop()
+		if gtx.Focused(&row.click.Clickable) {
+			kit.FocusRing(gtx, th.Theme, bounds, gtx.Dp(th.Cut.Small))
+		}
+		return layout.Dimensions{Size: size}
+	})
+	if row.click.Clicked(gtx) && line.ArtistID != "" {
+		act.OpenArtist(e, line.ArtistID, line.Name)
+	}
+	return dims
+}
+
+// firstHeard names the songs the week introduced; a row plays its song.
 func (p *Page) firstHeard(e *env.Env) layout.Widget {
 	return func(gtx layout.Context) layout.Dimensions {
-		if p.recap.NewSongs == 0 {
-			return layout.Dimensions{}
-		}
 		var fresh []model.RecapTrack
 		for _, song := range p.recap.Songs {
 			if song.New {
@@ -358,41 +432,67 @@ func (p *Page) firstHeard(e *env.Env) layout.Widget {
 		for _, song := range fresh {
 			line := song
 			children = append(children, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-				th := e.Th
-				height := gtx.Dp(34)
-				size := image.Pt(gtx.Constraints.Max.X, height)
-				gtx.Constraints = layout.Exact(size)
-				nameCell := gtx
-				nameCell.Constraints = layout.Constraints{Max: image.Pt(size.X/2, height)}
-				nameStack := op.Offset(image.Pt(gtx.Dp(13), 0)).Push(gtx.Ops)
-				layout.Center.Layout(nameCell, func(gtx layout.Context) layout.Dimensions {
-					return kit.Label{Style: th.T.Label, Color: th.R.Fg, MaxLines: 1}.Layout(gtx, th.Theme, line.Track.Title)
-				})
-				nameStack.Pop()
-				artistCell := gtx
-				artistCell.Constraints = layout.Constraints{Max: image.Pt(size.X/2, height)}
-				artistStack := op.Offset(image.Pt(size.X/2, 0)).Push(gtx.Ops)
-				layout.E.Layout(artistCell, func(gtx layout.Context) layout.Dimensions {
-					return kit.Label{Style: th.T.Detail, Color: th.R.Fg2, MaxLines: 1}.Layout(gtx, th.Theme, line.Track.Artists)
-				})
-				artistStack.Pop()
-				return layout.Dimensions{Size: size}
+				return p.drawHeard(gtx, e, line)
 			}))
 		}
 		return layout.Flex{Axis: layout.Vertical}.Layout(gtx, children...)
 	}
 }
 
-// hours draws when the week listened, once enough was counted to tell.
+func (p *Page) drawHeard(gtx layout.Context, e *env.Env, song model.RecapTrack) layout.Dimensions {
+	th := e.Th
+	row := p.rowFor("heard:" + song.Track.VideoID)
+	height := gtx.Dp(44)
+	size := image.Pt(gtx.Constraints.Max.X, height)
+	row.wash.Update(gtx, th, row.click.Hovered(), row.click.Pressed())
+	dims := row.click.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+		bounds := image.Rectangle{Max: size}
+		row.wash.Paint(gtx, th, bounds, gtx.Dp(th.Cut.Small))
+		lean := op.Offset(image.Pt(int(row.wash.Lean(gtx)), 0)).Push(gtx.Ops)
+		defer lean.Pop()
+		artStack := op.Offset(image.Pt(gtx.Dp(13), (height-gtx.Dp(32))/2)).Push(gtx.Ops)
+		look.Art(gtx, th, e.Art, thumbnailURL(song.Track), image.Pt(gtx.Dp(32), gtx.Dp(32)), look.Shape{Cut: 5})
+		artStack.Pop()
+		textCell := gtx
+		textCell.Constraints = layout.Constraints{Max: image.Pt(max(0, size.X-gtx.Dp(58)-gtx.Dp(13)), height)}
+		textStack := op.Offset(image.Pt(gtx.Dp(58), 0)).Push(gtx.Ops)
+		layout.Center.Layout(textCell, func(gtx layout.Context) layout.Dimensions {
+			return layout.Flex{Axis: layout.Vertical, Alignment: layout.Middle}.Layout(gtx,
+				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+					return kit.Label{Style: th.T.Label, Color: th.R.Fg, MaxLines: 1}.Layout(gtx, th.Theme, song.Track.Title)
+				}),
+				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+					return kit.Label{Style: th.T.Detail, Color: th.R.Fg2, MaxLines: 1}.Layout(gtx, th.Theme, song.Track.Artists)
+				}),
+			)
+		})
+		textStack.Pop()
+		if gtx.Focused(&row.click.Clickable) {
+			kit.FocusRing(gtx, th.Theme, bounds, gtx.Dp(th.Cut.Small))
+		}
+		return layout.Dimensions{Size: size}
+	})
+	if row.click.Clicked(gtx) {
+		act.Play(e, song.Track)
+	}
+	return dims
+}
+
+// hours draws when the week listened, engraved like the days.
 func (p *Page) hours(e *env.Env) layout.Widget {
 	return func(gtx layout.Context) layout.Dimensions {
 		if p.recap.Hours == nil {
 			return layout.Dimensions{}
 		}
-		maxMs := int64(1)
-		for _, ms := range p.recap.Hours {
-			if ms > maxMs {
-				maxMs = ms
+		th := e.Th
+		values := make([]float64, len(p.recap.Hours))
+		for hour, ms := range p.recap.Hours {
+			values[hour] = float64(ms) / 60_000
+		}
+		ticks := make([]string, len(p.recap.Hours))
+		for hour := range ticks {
+			if hour%6 == 0 {
+				ticks[hour] = pad2(hour)
 			}
 		}
 		return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
@@ -400,46 +500,12 @@ func (p *Page) hours(e *env.Env) layout.Widget {
 				return widgets.RuledHead(gtx, e, "When you listened", hourLabel(p.recap.PeakHour), nil)
 			}),
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-				th := e.Th
-				lane := gtx.Dp(34)
-				height := lane + gtx.Dp(16)
-				size := image.Pt(gtx.Constraints.Max.X, height)
-				gtx.Constraints = layout.Exact(size)
-				width := size.X / 24
-				for hour := range 24 {
-					fraction := float32(p.recap.Hours[hour]) / float32(maxMs)
-					tall := max(int(float32(lane)*fraction), boolHeight(p.recap.Hours[hour] > 0))
-					barWidth := max(width-gtx.Dp(3), 1)
-					x := hour*width + (width-barWidth)/2
-					ink := palette.WithAlpha(th.R.Fg3, .5)
-					if hour == p.recap.PeakHour {
-						ink = th.Accent.Ink
-					}
-					bounds := image.Rect(x, lane-tall, x+barWidth, lane)
-					paint.FillShape(gtx.Ops, ink, clip.RRect{Rect: bounds, NW: 1, NE: 1, SE: 1, SW: 1}.Op(gtx.Ops))
-				}
-				mark := func(hour int) {
-					cell := gtx
-					cell.Constraints = layout.Constraints{Max: image.Pt(gtx.Dp(30), gtx.Dp(14))}
-					stack := op.Offset(image.Pt(hour*width, lane+gtx.Dp(2))).Push(gtx.Ops)
-					kit.Label{Style: th.T.MonoSm, Color: th.R.Fg3, MaxLines: 1}.Layout(cell, th.Theme, strconv.Itoa(hour))
-					stack.Pop()
-				}
-				mark(0)
-				mark(6)
-				mark(12)
-				mark(18)
-				return layout.Dimensions{Size: size}
+				return layout.UniformInset(th.Sp.S3).Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+					return kit.EngravedChart{Values: values, Min: 0, Max: math.NaN(), Height: tokens.SizeSearchHeight, Ticks: ticks}.Layout(gtx, th.Theme)
+				})
 			}),
 		)
 	}
-}
-
-func boolHeight(on bool) int {
-	if on {
-		return 1
-	}
-	return 0
 }
 
 // footnote says where the numbers come from, because it matters.
@@ -479,7 +545,7 @@ func hourLabel(hour int) string {
 	if hour < 0 {
 		return ""
 	}
-	return "mostly " + strconv.Itoa(hour) + ":00"
+	return "mostly " + pad2(hour) + ":00"
 }
 
 // listenTime says a duration the way a person would: hours when there are
