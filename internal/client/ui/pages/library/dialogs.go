@@ -62,7 +62,7 @@ func (d *newPlaylistDialog) Layout(gtx layout.Context, e *env.Env, p *Page) layo
 			look.EditKeys(gtx, &d.name.Editor)
 			return d.name.Layout(gtx, e.Th.Theme)
 		},
-		func(gtx layout.Context) layout.Dimensions { return d.cancel.Layout(gtx, e.Th.Theme) }, look.DialogActions(func(gtx layout.Context) layout.Dimensions { return d.create.Layout(gtx, e.Th.Theme) }))
+		look.DialogActions(func(gtx layout.Context) layout.Dimensions { return d.cancel.Layout(gtx, e.Th.Theme) }, func(gtx layout.Context) layout.Dimensions { return d.create.Layout(gtx, e.Th.Theme) }))
 }
 
 type importPlaylistDialog struct {
@@ -129,7 +129,7 @@ func (d *importPlaylistDialog) Layout(gtx layout.Context, e *env.Env, p *Page) l
 				}),
 			)
 		},
-		func(gtx layout.Context) layout.Dimensions { return d.cancel.Layout(gtx, e.Th.Theme) }, look.DialogActions(func(gtx layout.Context) layout.Dimensions { return d.importButton.Layout(gtx, e.Th.Theme) }))
+		look.DialogActions(func(gtx layout.Context) layout.Dimensions { return d.cancel.Layout(gtx, e.Th.Theme) }, func(gtx layout.Context) layout.Dimensions { return d.importButton.Layout(gtx, e.Th.Theme) }))
 }
 
 func (d *importPlaylistDialog) createImported(e *env.Env, p *Page, title string, items []model.Track) {
@@ -220,5 +220,5 @@ func (d *folderDialog) Layout(gtx layout.Context, e *env.Env, p *Page) layout.Di
 			look.EditKeys(gtx, &d.path.Editor)
 			return d.path.Layout(gtx, e.Th.Theme)
 		},
-		func(gtx layout.Context) layout.Dimensions { return d.cancel.Layout(gtx, e.Th.Theme) }, look.DialogActions(func(gtx layout.Context) layout.Dimensions { return d.add.Layout(gtx, e.Th.Theme) }))
+		look.DialogActions(func(gtx layout.Context) layout.Dimensions { return d.cancel.Layout(gtx, e.Th.Theme) }, func(gtx layout.Context) layout.Dimensions { return d.add.Layout(gtx, e.Th.Theme) }))
 }

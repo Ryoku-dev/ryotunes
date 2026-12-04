@@ -218,7 +218,7 @@ func (d *AddToPlaylistDialog) body(gtx layout.Context, e *env.Env) layout.Dimens
 	if d.create.Clicked(gtx) {
 		d.createPlaylist(e)
 	}
-	d.newTitle.Label = "New playlist"
+	d.newTitle.Label = "Playlist name"
 	d.newTitle.Placeholder = "Playlist title"
 	d.newTitle.Help = "Create a playlist and add these songs."
 	if d.createOnly {
@@ -230,8 +230,6 @@ func (d *AddToPlaylistDialog) body(gtx layout.Context, e *env.Env) layout.Dimens
 			look.EditKeys(gtx, &d.newTitle.Editor)
 			return d.newTitle.Layout(gtx, e.Th.Theme)
 		}),
-		layout.Rigid(layout.Spacer{Height: unit.Dp(8)}.Layout),
-		layout.Rigid(func(gtx layout.Context) layout.Dimensions { return d.create.Layout(gtx, e.Th.Theme) }),
 	}
 	if d.createOnly {
 		return layout.Flex{Axis: layout.Vertical, Alignment: layout.Start}.Layout(gtx, children...)
@@ -303,7 +301,7 @@ func (d *AddToPlaylistDialog) Layout(gtx layout.Context, e *env.Env) layout.Dime
 	}
 	dims := d.dialog.Layout(gtx, e.Th.Theme, title,
 		func(gtx layout.Context) layout.Dimensions { return d.body(gtx, e) },
-		func(gtx layout.Context) layout.Dimensions { return d.cancel.Layout(gtx, e.Th.Theme) }, look.DialogActions())
+		look.DialogActions(func(gtx layout.Context) layout.Dimensions { return d.cancel.Layout(gtx, e.Th.Theme) }, func(gtx layout.Context) layout.Dimensions { return d.create.Layout(gtx, e.Th.Theme) }))
 	if d.dialog.Closed() {
 		d.Open = false
 	}
@@ -504,7 +502,7 @@ func (d *EditPlaylistDialog) Layout(gtx layout.Context, e *env.Env) layout.Dimen
 	d.dialog.Width = dialogEditorWidth
 	dims := d.dialog.Layout(gtx, e.Th.Theme, "Edit playlist",
 		func(gtx layout.Context) layout.Dimensions { return d.body(gtx, e) },
-		func(gtx layout.Context) layout.Dimensions { return d.delete.Layout(gtx, e.Th.Theme) }, look.DialogActions(func(gtx layout.Context) layout.Dimensions { return d.cover.Layout(gtx, e.Th.Theme) }, func(gtx layout.Context) layout.Dimensions { return d.cancel.Layout(gtx, e.Th.Theme) }, func(gtx layout.Context) layout.Dimensions { return d.save.Layout(gtx, e.Th.Theme) }))
+		look.DialogActions(func(gtx layout.Context) layout.Dimensions { return d.delete.Layout(gtx, e.Th.Theme) }, func(gtx layout.Context) layout.Dimensions { return d.cover.Layout(gtx, e.Th.Theme) }, func(gtx layout.Context) layout.Dimensions { return d.cancel.Layout(gtx, e.Th.Theme) }, func(gtx layout.Context) layout.Dimensions { return d.save.Layout(gtx, e.Th.Theme) }))
 	if d.dialog.Closed() {
 		d.Open = false
 	}
