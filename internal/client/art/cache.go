@@ -527,7 +527,7 @@ func (c *Cache) networkWorker() {
 		}
 		// A refresh always resamples: the cover may have changed.
 		needSample := job.kind == refreshJob || c.needsSample(job.key.url)
-		img, sample, err := c.load(c.ctx, job.key.url, job.key.size, needSample)
+		img, sample, err := c.loadSized(c.ctx, job.key.url, job.key.size, needSample)
 		epoch := c.diskEpoch.Load()
 		var shown bool
 		if job.kind == refreshJob {
@@ -710,6 +710,21 @@ func (c *Cache) load(ctx context.Context, rawURL string, size int, needSample bo
 	return downscale(img, size), sample, nil
 }
 
+// loadSized fetches the cover, asking the provider for the size it can
+// actually serve large (see highResolutionSource); a failed big variant
+// falls back to the plain link so a refused rewrite never loses the cover.
+func (c *Cache) loadSized(ctx context.Context, rawURL string, size int, needSample bool) (image.Image, artworkSample, error) {
+	fetchURL := highResolutionSource(rawURL, size)
+	if fetchURL == rawURL {
+		return c.load(ctx, rawURL, size, needSample)
+	}
+	img, sample, err := c.load(ctx, fetchURL, size, needSample)
+	if err == nil {
+		return img, sample, nil
+	}
+	return c.load(ctx, rawURL, size, needSample)
+}
+
 func (c *Cache) loadCollage(ctx context.Context, urls [4]string, size int, needSample bool) (image.Image, artworkSample, error) {
 	if size < 2 {
 		size = 2
@@ -726,9 +741,13 @@ func (c *Cache) loadCollage(ctx context.Context, urls [4]string, size int, needS
 		if strings.HasPrefix(source, model.CollageThumbnailPrefix) {
 			return nil, artworkSample{}, errors.New("nested artwork collage")
 		}
-		img, err := c.loadSource(ctx, source)
+		fetchURL := highResolutionSource(source, max(widths[i], heights[i]))
+		img, err := c.loadSource(ctx, fetchURL)
 		if err != nil {
-			return nil, artworkSample{}, err
+			img, err = c.loadSource(ctx, source)
+			if err != nil {
+				return nil, artworkSample{}, err
+			}
 		}
 		cell := cover(img, widths[i], heights[i])
 		destination := image.Rectangle{Min: offsets[i], Max: offsets[i].Add(image.Pt(widths[i], heights[i]))}
