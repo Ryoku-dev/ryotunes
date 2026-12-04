@@ -380,20 +380,30 @@ func (s *Store) WeekRecap(now time.Time) (model.WeekRecap, error) {
 	artists := make(map[string]*model.RecapArtist)
 	for _, play := range plays {
 		when := time.Unix(play.playedAt, 0)
+		ms := play.ms
+		if ms == 0 {
+			// Rows written before the second counter carry no listened_ms:
+			// count the known duration, the same reading Home's charts give
+			// an old play, so the two surfaces never disagree about a week.
+			var track model.Track
+			if json.Unmarshal([]byte(play.songJSON), &track) == nil {
+				ms = parseDuration(track.Duration) * 1000
+			}
+		}
 		if play.playedAt < weekStart.Unix() {
 			if recap.PreviousMs < 0 {
 				recap.PreviousMs = 0
 			}
-			recap.PreviousMs += play.ms
+			recap.PreviousMs += ms
 			continue
 		}
 		recap.Plays++
-		recap.TotalMs += play.ms
+		recap.TotalMs += ms
 		day := int(when.Sub(weekStart).Hours()) / 24
 		if day >= 0 && day < 7 {
-			recap.Days[day] += play.ms
+			recap.Days[day] += ms
 		}
-		recap.Hours[when.Hour()] += play.ms
+		recap.Hours[when.Hour()] += ms
 		agg := songs[play.videoID]
 		if agg == nil {
 			var track model.Track
@@ -403,7 +413,7 @@ func (s *Store) WeekRecap(now time.Time) (model.WeekRecap, error) {
 			agg = &songAgg{track: track}
 			songs[play.videoID] = agg
 		}
-		agg.ms += play.ms
+		agg.ms += ms
 		agg.plays++
 	}
 	historyBefore := false

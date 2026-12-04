@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- The recap counts a week's older plays by their known duration, the same reading Home's charts give them: the two surfaces no longer disagree about minutes before the second counter existed.
+
 - Recap: a new page tells your week in music from the ledger this machine keeps. Day bars with the busiest lit, the songs that stayed (tap one to play it), the artists you gave time to, what you heard for the first time, and the hours you listened. It is counted on the machine from what the player actually heard; nothing is uploaded. Home's "Your listening" card opens it with a Whole week button.
 - Spotify, SoundCloud and local-file plays now count into listening history, so the week reads true instead of 0 plays while you listened.
 - The search field in the top bar stands centred in the free span and caps slim: a target, not a headline.
