@@ -1,6 +1,6 @@
 # Maintainer: Ryoku developers <https://github.com/ryoku-dev>
 pkgname=ryotunes-bin
-pkgver=2.6.0
+pkgver=2.6.1
 pkgrel=1
 epoch=1
 pkgdesc="Ryoku's native Lithic music player"
