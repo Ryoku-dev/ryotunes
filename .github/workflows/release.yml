@@ -4,10 +4,14 @@ on:
   push:
     branches:
       - main
+      - hyperion
     paths:
       - VERSION
-  # A manual run builds and publishes the dispatched branch. Side branches (Hyperion's
-  # Ryotunes 2 line) publish prereleases only, so they never become the stable latest.
+  # A manual run builds and publishes the dispatched branch. Ryotunes is an
+  # independent app: every commit that changes VERSION publishes its release
+  # package from this repo; the distro only pulls published releases, and
+  # only for users who keep the app. Branches other than main publish
+  # prereleases only, so they never become the stable latest.
   workflow_dispatch:
     inputs:
       prerelease:
@@ -23,7 +27,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  PRERELEASE: ${{ inputs.prerelease && 'true' || 'false' }}
+  PRERELEASE: ${{ inputs.prerelease || github.ref != 'refs/heads/main' }}
 
 jobs:
   package:
