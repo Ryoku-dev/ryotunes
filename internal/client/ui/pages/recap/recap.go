@@ -177,6 +177,9 @@ func (p *Page) weekShape(e *env.Env) layout.Widget {
 		fraction := p.up.Fraction(gtx, th, true)
 		minutes := int(float32(p.recap.TotalMs/60_000) * fraction)
 		return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
+			// the head, and with it the reel's plaque, keeps clear of the
+			// header card above: a rule against a card edge reads crowded
+			layout.Rigid(layout.Spacer{Height: th.Sp.S4}.Layout),
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 				return widgets.RuledHead(gtx, e, "The week's shape", dayRange(p.recap.FirstDate), p.playWeek(e))
 			}),

@@ -51,24 +51,32 @@ const (
 type reelPage struct {
 	id    string
 	track *model.Track
+	cover string
 	draw  func(gtx layout.Context, e *env.Env, since time.Duration) layout.Dimensions
 }
 
 // reel is the page machine, living inside the recap page and taking the
 // whole pane while open.
 type reel struct {
-	open     bool
-	index    int
-	started  time.Time
-	tap      kit.Click
-	closeBtn kit.IconPlaque
-	play     kit.Plaque
-	done     kit.Plaque
-	pages    []reelPage
-	built    uint64
-	pending  int
-	sounding string
-	swap     look.Swap
+	open      bool
+	index     int
+	started   time.Time
+	tap       kit.Click
+	closeBtn  kit.IconPlaque
+	play      kit.Plaque
+	done      kit.Plaque
+	pages     []reelPage
+	built     uint64
+	pending   int
+	sounding  string
+	swap      look.Swap
+	backdrop  look.Backdrop
+	stage     look.Stage
+	tint      look.Accent
+	tintFrom  look.Accent
+	tintTo    look.Accent
+	tintTween anim.Tween
+	tintSet   bool
 }
 
 // begin opens the story from its first page.
@@ -99,7 +107,11 @@ func (r *reel) build(p *Page, e *env.Env, revision uint64) {
 	r.built = revision
 	r.pages = nil
 	week := p.recap
-	r.pages = append(r.pages, reelPage{id: "intro", draw: func(gtx layout.Context, e *env.Env, since time.Duration) layout.Dimensions {
+	anchor := ""
+	if len(week.Songs) > 0 {
+		anchor = thumbnailURL(week.Songs[0].Track)
+	}
+	r.pages = append(r.pages, reelPage{id: "intro", cover: anchor, draw: func(gtx layout.Context, e *env.Env, since time.Duration) layout.Dimensions {
 		th := e.Th
 		return r.stack(gtx, th, since,
 			reelText(th, th.T.MonoSm, th.R.Fg2, strings.ToUpper(dayRange(week.FirstDate))),
@@ -113,6 +125,7 @@ func (r *reel) build(p *Page, e *env.Env, revision uint64) {
 		r.pages = append(r.pages, reelPage{
 			id:    "song-" + strconv.Itoa(index),
 			track: &track,
+			cover: thumbnailURL(track),
 			draw: func(gtx layout.Context, e *env.Env, since time.Duration) layout.Dimensions {
 				return r.songPage(gtx, e, since, page)
 			},
@@ -125,6 +138,7 @@ func (r *reel) build(p *Page, e *env.Env, revision uint64) {
 			r.pages = append(r.pages, reelPage{
 				id:    "artist",
 				track: &heard,
+				cover: thumbnailURL(heard),
 				draw: func(gtx layout.Context, e *env.Env, since time.Duration) layout.Dimensions {
 					th := e.Th
 					return r.stack(gtx, th, since,
@@ -147,17 +161,18 @@ func (r *reel) build(p *Page, e *env.Env, revision uint64) {
 		r.pages = append(r.pages, reelPage{
 			id:    "new",
 			track: &heard,
+			cover: thumbnailURL(heard),
 			draw: func(gtx layout.Context, e *env.Env, since time.Duration) layout.Dimensions {
 				return r.newPage(gtx, e, since, fresh)
 			},
 		})
 	}
 	if week.Hours != nil {
-		r.pages = append(r.pages, reelPage{id: "hours", draw: func(gtx layout.Context, e *env.Env, since time.Duration) layout.Dimensions {
+		r.pages = append(r.pages, reelPage{id: "hours", cover: anchor, draw: func(gtx layout.Context, e *env.Env, since time.Duration) layout.Dimensions {
 			return r.hoursPage(gtx, e, since, week)
 		}})
 	}
-	r.pages = append(r.pages, reelPage{id: "outro", draw: func(gtx layout.Context, e *env.Env, since time.Duration) layout.Dimensions {
+	r.pages = append(r.pages, reelPage{id: "outro", cover: anchor, draw: func(gtx layout.Context, e *env.Env, since time.Duration) layout.Dimensions {
 		return r.outroPage(gtx, e, since, p)
 	}})
 	if r.pending >= 0 {
@@ -243,7 +258,6 @@ func (r *reel) Layout(gtx layout.Context, e *env.Env, p *Page) layout.Dimensions
 		return layout.Dimensions{}
 	}
 	size := gtx.Constraints.Max
-	paint.FillShape(gtx.Ops, th.R.Ground, clip.Rect(image.Rectangle{Max: size}).Op())
 	page := r.pages[r.index]
 	if page.track != nil && page.id != r.sounding {
 		r.sounding = page.id
@@ -252,15 +266,20 @@ func (r *reel) Layout(gtx layout.Context, e *env.Env, p *Page) layout.Dimensions
 	if !gtx.Focused(&r.tap.Clickable) {
 		gtx.Execute(key.FocusCmd{Tag: &r.tap.Clickable})
 	}
-	return r.tap.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-		dims := r.swap.Layout(gtx, th, page.id, storyRise, storySwapMs, func(gtx layout.Context, _ string) layout.Dimensions {
-			return layout.Center.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-				return page.draw(gtx, e, gtx.Now.Sub(r.started))
+	tint := r.resolveTint(gtx, e, page.cover)
+	cuts := [4]int{}
+	return look.FieldBackdrop(gtx, th, tint, cuts, &r.backdrop, e.Art, page.cover, func(gtx layout.Context) layout.Dimensions {
+		gtx.Constraints.Min = size
+		return r.tap.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+			dims := r.swap.Layout(gtx, th, page.id, storyRise, storySwapMs, func(gtx layout.Context, _ string) layout.Dimensions {
+				return layout.Center.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+					return page.draw(gtx, e, gtx.Now.Sub(r.started))
+				})
 			})
+			r.chrome(gtx, e, th, size)
+			r.pour(gtx, th, size)
+			return dims
 		})
-		r.chrome(gtx, e, th, size)
-		r.pour(gtx, th, size)
-		return dims
 	})
 }
 
@@ -333,7 +352,18 @@ func (r *reel) songPage(gtx layout.Context, e *env.Env, since time.Duration, son
 	th := e.Th
 	size := gtx.Dp(storyCover)
 	cover := func(gtx layout.Context) layout.Dimensions {
-		return look.Art(gtx, th, e.Art, thumbnailURL(song.Track), image.Pt(size, size), look.Shape{Cut: 12})
+		return r.stage.Layout(gtx, th, image.Pt(size, size), look.Shape{Cut: 16}, func(gtx layout.Context) layout.Dimensions {
+			cell := gtx
+			cell.Constraints = layout.Exact(image.Pt(size, size))
+			angle := tapeAngle(song.Track.VideoID)
+			if anim.Reduced() {
+				angle = 0
+			}
+			stack := op.Affine(f32.AffineId().Rotate(f32.Point{X: float32(size) / 2, Y: float32(size) / 2}, angle)).Push(cell.Ops)
+			look.Art(cell, th, e.Art, thumbnailURL(song.Track), image.Pt(size, size), look.Shape{Cut: 16})
+			stack.Pop()
+			return layout.Dimensions{Size: image.Pt(size, size)}
+		})
 	}
 	return r.stack(gtx, th, since,
 		cover,
@@ -473,4 +503,47 @@ func clampF(v float32) float32 {
 		return 1
 	}
 	return v
+}
+
+// resolveTint keeps the field's colour flowing between pages: the cover's
+// own palette when it has been sampled, the app accent otherwise, crossed
+// on the field's chisel tween like the library hero does.
+func (r *reel) resolveTint(gtx layout.Context, e *env.Env, cover string) look.Accent {
+	target := e.Th.Accent
+	if cover != "" && e.Art != nil {
+		if pal, ready := e.Art.Palette(cover); ready && (pal.Vibrant.A != 0 || pal.Dominant.A != 0) {
+			target = e.Th.ArtAccent(pal)
+		}
+	}
+	if !r.tintSet {
+		r.tint, r.tintFrom, r.tintTo = target, target, target
+		r.tintTween = anim.Tween{Duration: e.Th.Motion.Field, Ease: anim.EaseChisel}
+		r.tintSet = true
+		return r.tint
+	}
+	if r.tintTo != target {
+		r.tintFrom, r.tintTo = r.tint, target
+		r.tintTween = anim.Tween{Duration: e.Th.Motion.Field, Ease: anim.EaseChisel}
+		r.tintTween.Set(gtx, 0)
+		r.tintTween.Set(gtx, 1)
+	}
+	progress := r.tintTween.Value(gtx)
+	r.tint = look.Accent{
+		Fill:  palette.Mix(r.tintFrom.Fill, r.tintTo.Fill, progress),
+		On:    palette.Mix(r.tintFrom.On, r.tintTo.On, progress),
+		Ink:   palette.Mix(r.tintFrom.Ink, r.tintTo.Ink, progress),
+		Field: palette.Mix(r.tintFrom.Field, r.tintTo.Field, progress),
+	}
+	return r.tint
+}
+
+// tapeAngle is the page cover's static lean, seeded by the track id so the
+// same song is always pasted up the same way: a few degrees, never more.
+func tapeAngle(id string) float32 {
+	h := uint32(2166136261)
+	for i := 0; i < len(id); i++ {
+		h ^= uint32(id[i])
+		h *= 16777619
+	}
+	return float32(int(h)%9-4) * math.Pi / 180 * 0.6
 }

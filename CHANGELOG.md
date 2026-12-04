@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- The reel got its graphics: every page now stands on a colour field flowed from its own cover's palette, the blurred art behind, the accent crossing pages on the chisel tween like the library hero. Top songs are pasted up big with a static lean and the cover's contact shadow, the way Wrapped tapes its art.
+- The Play my week plaque keeps clear of the header card above it: the week's section opens with a full gutter, so the rule and the plaque breathe.
+
 - Stepping back to a song page in the reel plays its song again: the sound follows the reader, not just the first pass.
 
 - Play my week is now a reel, the way Wrapped tells a year: a page per beat of the story, kinetic type rising on the emphasized curve, and each page's own song playing while it stands. Eight seconds to the turn, tap anywhere to hurry it, arrows to step, Escape to end; a pour line fills the page's seconds. The last page ends where the story should: Play these queues the whole week, Done closes it. The plaque in the week's head is small now and stands clear of the rule.
