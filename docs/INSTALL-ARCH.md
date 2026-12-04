@@ -12,7 +12,7 @@ ryoku update
 
 ## Release package
 
-Download these files from the [v2.0.1 prerelease](https://github.com/Ryoku-dev/ryotunes/releases/tag/v2.0.1). GitHub's latest release is still the 1.x line.
+Download these files from the [v2.6.0 prerelease](https://github.com/Ryoku-dev/ryotunes/releases/tag/v2.6.0). GitHub's latest release is still the 1.x line.
 
 ```text
 ryotunes-X.Y.Z-1-x86_64.pkg.tar.zst

@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-## v2.0.1 - 2026-12-03
+## v2.6.0 - 2026-12-03
 
 - The now playing cover rests on a soft shadow and lifts gently toward the pointer when you hover it, settling back when the pointer leaves. Touch keeps the plain press behaviour, reduced motion draws the plain cover, and nothing pulses on its own.
 - Tracks played from a YouTube Music album show its cover, artist and album name.
