@@ -81,15 +81,15 @@ type semver struct {
 
 // Check queries the GitHub releases and reports whether this installation can update.
 func Check(ctx context.Context) (model.UpdateInfo, error) {
-	rel, err := fetchRelease(ctx, version.Version)
-	if err != nil {
-		return model.UpdateInfo{}, err
-	}
 	installed, installErr := detectInstallation(ctx)
 	var reason *string
 	if installErr != nil {
 		text := installErr.Error()
 		reason = &text
+	}
+	rel, err := fetchRelease(ctx, version.Version, installed.manager)
+	if err != nil {
+		return model.UpdateInfo{}, err
 	}
 	info := releaseInfo(rel, version.Version, installed.manager, reason)
 	if info.Available && info.CanInstall && installed.version != "" && info.LatestVersion != nil {
@@ -112,15 +112,15 @@ func Install(ctx context.Context, requested string) (model.UpdateResult, error) 
 	}
 	defer installing.Store(false)
 
-	rel, err := fetchRelease(ctx, version.Version)
-	if err != nil {
-		return model.UpdateResult{}, err
-	}
 	installed, installErr := detectInstallation(ctx)
 	var reason *string
 	if installErr != nil {
 		text := installErr.Error()
 		reason = &text
+	}
+	rel, err := fetchRelease(ctx, version.Version, installed.manager)
+	if err != nil {
+		return model.UpdateResult{}, err
 	}
 	info := releaseInfo(rel, version.Version, installed.manager, reason)
 	if info.LatestVersion == nil || *info.LatestVersion != requested {
@@ -185,7 +185,7 @@ func Install(ctx context.Context, requested string) (model.UpdateResult, error) 
 }
 
 // fetchRelease returns the newest release the running version may move to, or nil.
-func fetchRelease(ctx context.Context, current string) (*release, error) {
+func fetchRelease(ctx context.Context, current string, mgr manager) (*release, error) {
 	requestCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 	request, err := http.NewRequestWithContext(requestCtx, http.MethodGet, releasesURL, nil)
@@ -212,14 +212,17 @@ func fetchRelease(ctx context.Context, current string) (*release, error) {
 	if err := json.Unmarshal(body, &releases); err != nil {
 		return nil, fmt.Errorf("Invalid GitHub release metadata: %v", err)
 	}
-	return selectRelease(releases, current), nil
+	return selectRelease(releases, current, mgr), nil
 }
 
 // selectRelease picks the highest published release on the running version's major line.
 // Drafts never count; prereleases count only from the 2.x line on. Releases of another
 // major line are ignored, so a 2.x install is never offered 1.x and never jumps to 3.x.
-// A running version that does not parse (a development build) follows stable releases.
-func selectRelease(releases []release, current string) *release {
+// A release that carries no complete package and checksum for this system is skipped:
+// an old release series that never published one, or one whose build failed, must not
+// stall the updater. A running version that does not parse (a development build)
+// follows stable releases.
+func selectRelease(releases []release, current string, mgr manager) *release {
 	running, known := parseVersion(current)
 	var best *release
 	var bestVersion semver
@@ -236,6 +239,9 @@ func selectRelease(releases []release, current string) *release {
 			continue
 		}
 		if candidate.Prerelease && (!known || running.major < firstPrereleaseLine) {
+			continue
+		}
+		if _, _, complete := selectAssets(candidate, strings.TrimPrefix(candidate.TagName, "v"), mgr); !complete {
 			continue
 		}
 		if best == nil || compareVersion(next, bestVersion) > 0 {

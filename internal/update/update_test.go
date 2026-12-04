@@ -88,20 +88,29 @@ func TestReleaseInfoRejectsDraftAndIncompleteRelease(t *testing.T) {
 	}
 }
 
+// completeRelease is a 2.x-line release carrying the Arch package and its checksum.
+func completeRelease(tag string, prerelease bool) release {
+	name := packageName(strings.TrimPrefix(tag, "v"), managerPacman)
+	return release{TagName: tag, Prerelease: prerelease, Assets: []asset{
+		{Name: name, Size: 10, URL: "https://example/" + name},
+		{Name: name + ".sha256", Size: 70, URL: "https://example/" + name + ".sha256"},
+	}}
+}
+
 // fakeReleases mirrors the GitHub releases list: newest first, the 1.x line still the
 // stable "latest", and Ryotunes 2 published only as prereleases.
 func fakeReleases() []release {
-	complete := func(tag string, prerelease bool) release {
-		name := packageName(strings.TrimPrefix(tag, "v"), managerPacman)
-		return release{TagName: tag, Prerelease: prerelease, Assets: []asset{
-			{Name: name, Size: 10, URL: "https://example/" + name},
-			{Name: name + ".sha256", Size: 70, URL: "https://example/" + name + ".sha256"},
-		}}
-	}
+	complete := completeRelease
 	draft := complete("v2.1.0", true)
 	draft.Draft = true
+	// The abandoned September 2.x series published source tarballs only; it
+	// must never win selection for a package install.
+	packageless := release{TagName: "v2.5.1", Assets: []asset{
+		{Name: "ryotunes-2.5.1.tar.gz", Size: 40, URL: "https://example/ryotunes-2.5.1.tar.gz"},
+	}}
 	return []release{
 		draft,
+		packageless,
 		complete("v2.0.9", true),
 		complete("v2.0.10", true),
 		{TagName: "v2.0.11-rc1", Prerelease: true},
@@ -110,6 +119,12 @@ func fakeReleases() []release {
 		complete("v2.0.0", true),
 		complete("v1.2.5", false),
 	}
+}
+
+func packagelessRelease(tag string) release {
+	return release{TagName: tag, Assets: []asset{
+		{Name: "ryotunes-" + strings.TrimPrefix(tag, "v") + ".tar.gz", Size: 40},
+	}}
 }
 
 func TestSelectReleaseFollowsTheRunningLine(t *testing.T) {
@@ -131,7 +146,7 @@ func TestSelectReleaseFollowsTheRunningLine(t *testing.T) {
 		{"dev", "v1.2.6", true},
 	}
 	for _, test := range tests {
-		rel := selectRelease(fakeReleases(), test.current)
+		rel := selectRelease(fakeReleases(), test.current, managerPacman)
 		if rel == nil || rel.TagName != test.want {
 			t.Fatalf("selectRelease(%q) = %#v, want %s", test.current, rel, test.want)
 		}
@@ -146,15 +161,19 @@ func TestSelectReleaseFollowsTheRunningLine(t *testing.T) {
 
 	// With no 2.x release published, a 2.x install sees nothing rather than v1.2.6.
 	stableOnly := []release{{TagName: "v1.2.6"}, {TagName: "v1.2.5"}}
-	if rel := selectRelease(stableOnly, "2.0.0"); rel != nil {
+	if rel := selectRelease(stableOnly, "2.0.0", managerPacman); rel != nil {
 		t.Fatalf("2.x install offered %s", rel.TagName)
 	}
 	if info := releaseInfo(nil, "2.0.0", managerPacman, nil); info.Available || info.LatestVersion != nil {
 		t.Fatalf("no release reported an update: %#v", info)
 	}
 	// A stable 3.x release is not a 2.x update.
-	if rel := selectRelease([]release{{TagName: "v3.0.0"}, {TagName: "v2.0.1"}}, "2.0.0"); rel == nil || rel.TagName != "v2.0.1" {
+	if rel := selectRelease([]release{{TagName: "v3.0.0"}, completeRelease("v2.0.1", true)}, "2.0.0", managerPacman); rel == nil || rel.TagName != "v2.0.1" {
 		t.Fatalf("2.x install selected %#v", rel)
+	}
+	// The highest release with no package for this system is skipped outright.
+	if rel := selectRelease([]release{packagelessRelease("v2.9.0"), completeRelease("v2.0.1", true)}, "2.0.0", managerPacman); rel == nil || rel.TagName != "v2.0.1" {
+		t.Fatalf("packageless release selected: %#v", rel)
 	}
 }
 
@@ -177,16 +196,16 @@ func TestFetchReleaseReadsTheReleasesList(t *testing.T) {
 	releasesURL = server.URL + "/repos/ryoku-dev/ryotunes/releases?per_page=50"
 	defer func() { releasesURL = previous }()
 
-	rel, err := fetchRelease(context.Background(), "2.0.0")
+	rel, err := fetchRelease(context.Background(), "2.0.0", managerPacman)
 	if err != nil || rel == nil || rel.TagName != "v2.0.10" {
 		t.Fatalf("fetchRelease(2.0.0) = %#v, %v", rel, err)
 	}
-	rel, err = fetchRelease(context.Background(), "1.2.5")
+	rel, err = fetchRelease(context.Background(), "1.2.5", managerPacman)
 	if err != nil || rel == nil || rel.TagName != "v1.2.6" {
 		t.Fatalf("fetchRelease(1.2.5) = %#v, %v", rel, err)
 	}
 	status = http.StatusNotFound
-	if rel, err := fetchRelease(context.Background(), "2.0.0"); err != nil || rel != nil {
+	if rel, err := fetchRelease(context.Background(), "2.0.0", managerPacman); err != nil || rel != nil {
 		t.Fatalf("missing repository = %#v, %v", rel, err)
 	}
 }
