@@ -67,6 +67,7 @@ type reel struct {
 	pages    []reelPage
 	built    uint64
 	pending  int
+	sounding string
 	swap     look.Swap
 }
 
@@ -243,10 +244,10 @@ func (r *reel) Layout(gtx layout.Context, e *env.Env, p *Page) layout.Dimensions
 	}
 	size := gtx.Constraints.Max
 	paint.FillShape(gtx.Ops, th.R.Ground, clip.Rect(image.Rectangle{Max: size}).Op())
-	page := &r.pages[r.index]
-	if page.track != nil {
+	page := r.pages[r.index]
+	if page.track != nil && page.id != r.sounding {
+		r.sounding = page.id
 		act.Play(e, *page.track)
-		page.track = nil
 	}
 	if !gtx.Focused(&r.tap.Clickable) {
 		gtx.Execute(key.FocusCmd{Tag: &r.tap.Clickable})
