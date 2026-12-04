@@ -75,6 +75,7 @@ type NowPlaying struct {
 	album      textLink
 	stageTab   int
 	backdrop   look.Backdrop
+	poster     look.Stage
 }
 
 // nowStageKeys name the stage's two bodies for the swap between them.
@@ -307,7 +308,9 @@ func (playing *NowPlaying) layoutNarrowHeader(gtx layout.Context, e *env.Env, tr
 		return layout.Flex{Axis: layout.Horizontal, Alignment: layout.Middle}.Layout(gtx,
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 				size := image.Pt(gtx.Dp(120), gtx.Dp(120))
-				return playing.art.Layout(gtx, e, optionalString(track.Thumbnail), size, look.Shape{Cut: 7}, e.Th.Motion.Field)
+				return playing.poster.Layout(gtx, e.Th, size, look.Shape{Cut: 7}, func(gtx layout.Context) layout.Dimensions {
+					return playing.art.Layout(gtx, e, optionalString(track.Thumbnail), size, look.Shape{Cut: 7}, e.Th.Motion.Field)
+				})
 			}),
 			layout.Rigid(layout.Spacer{Width: 21}.Layout),
 			layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
@@ -384,7 +387,9 @@ func (playing *NowPlaying) layoutDetails(gtx layout.Context, e *env.Env, track m
 		return layout.Flex{Axis: layout.Vertical, Alignment: layout.Middle}.Layout(gtx,
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 				size := image.Pt(artSide, artSide)
-				return playing.art.Layout(gtx, e, optionalString(track.Thumbnail), size, look.Shape{Cut: 16}, e.Th.Motion.Field)
+				return playing.poster.Layout(gtx, e.Th, size, look.Shape{Cut: 16}, func(gtx layout.Context) layout.Dimensions {
+					return playing.art.Layout(gtx, e, optionalString(track.Thumbnail), size, look.Shape{Cut: 16}, e.Th.Motion.Field)
+				})
 			}),
 			layout.Rigid(layout.Spacer{Height: detailGap}.Layout),
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions {

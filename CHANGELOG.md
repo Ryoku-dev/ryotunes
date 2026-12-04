@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- The now playing cover rests on a soft shadow and lifts gently toward the pointer when you hover it, settling back when the pointer leaves. Touch keeps the plain press behaviour, reduced motion draws the plain cover, and nothing pulses on its own.
 - Tracks played from a YouTube Music album show its cover, artist and album name.
 - A YouTube bot block or a dropped connection no longer skips through or empties the queue. Playback stops on the track it was starting and says why; Play tries that track again. A short network drop is retried on its own first.
 - Local multi-disc albums play disc by disc. The next library scan picks up the disc numbers.

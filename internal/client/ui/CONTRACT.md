@@ -916,6 +916,12 @@ change.
   `Motion.Move` (OutCubic); a click toggles playback, the glyph morphs to the
   next action and the plate stays 700 ms more so a click without hover still
   answers. Home's now playing card and the mini share it.
+- The art sits on a soft contact shadow (`look.Stage`): three widening,
+  lightening strokes dropped 3 below it, static at rest. Hovering the mouse
+  lifts the cover 1.2% and 2 dp toward the pointer, in over `Motion.Quick`
+  and out over `Motion.Move` (OutCubic); touch never lifts (a finger is a
+  press), reduced motion draws the plain cover, and nothing pulses with the
+  music.
 - Nothing loaded: "Nothing playing" / "Choose a track to see it here.", with
   the head still shown.
 
@@ -1706,6 +1712,7 @@ makes each one land at once.
 | like | the heart fills from its centre in `Accent.Ink` and pops to 1.24 and back; unliking only empties it | notch 200; pop field 320 OutCubic |
 | track changes | every cover showing it (player bar, now playing, Home card, mini) is revealed behind a 45° cut sweeping from its top-left corner past its bottom-right; title and artists rise 8 and fade in | the caller's duration (navigate 200 in the bar, field 320 elsewhere), chisel; swap navigate 200 OutCubic |
 | hover or click the playing art | the plate fades in; the glyph morphs; the plate lingers 700 ms after a click | quick 120 / move 240 OutCubic; notch 200 |
+| hover the now playing cover | the poster lifts 1.2% and rises 2 dp over its contact shadow; out it settles back | quick 120 in, move 240 out, OutCubic |
 | drag a scrubber | handle follows the pointer exactly; the wave flattens; seek holds the committed value | spring, field 320 |
 | volume changes from outside the pointer | the handle chases the new value | `anim.Chase` |
 | playback starts / pauses | the wave's amplitude eases in and travels / eases out and stops | spring, field 320 |
