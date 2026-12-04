@@ -5,6 +5,7 @@ import (
 	"image"
 	"math"
 	"strconv"
+	"strings"
 	"time"
 
 	"gioui.org/layout"
@@ -28,19 +29,21 @@ const weekSource = "Your week"
 
 // Page is the week's story: what the machine heard, counted on the machine.
 type Page struct {
-	scroll  look.Scroller
-	header  widgets.Header
-	strip   pagesheet.Strip
-	reveal  sheet.Reveal
-	retry   kit.Plaque
-	play    kit.Plaque
-	up      look.CountUp
-	recap   model.WeekRecap
-	loaded  bool
-	loading bool
-	err     string
-	request uint64
-	rows    map[string]*recapRow
+	scroll   look.Scroller
+	header   widgets.Header
+	strip    pagesheet.Strip
+	reveal   sheet.Reveal
+	retry    kit.Plaque
+	play     kit.Plaque
+	up       look.CountUp
+	recap    model.WeekRecap
+	loaded   bool
+	loading  bool
+	err      string
+	request  uint64
+	revision uint64
+	reel     reel
+	rows     map[string]*recapRow
 }
 
 // recapRow retains one row's hover and press.
@@ -50,7 +53,32 @@ type recapRow struct {
 }
 
 func New(route env.Route) env.Page {
-	return &Page{rows: make(map[string]*recapRow)}
+	p := &Page{rows: make(map[string]*recapRow)}
+	p.reel.pending = -1
+	if route.Params != "" {
+		rest := route.Params
+		index := 0
+		if head, tail, found := strings.Cut(rest, ":"); found {
+			rest = head
+			index, _ = strconv.Atoi(tail)
+		}
+		if rest == "reel" {
+			p.reel.openAt(time.Now(), index)
+		}
+	}
+	return p
+}
+
+// trackByArtist finds the week's loudest song by one artist, for the
+// voice-of-the-week page's sound.
+func (p *Page) trackByArtist(name string) *model.Track {
+	for _, song := range p.recap.Songs {
+		if song.Track.Artists == name {
+			track := song.Track
+			return &track
+		}
+	}
+	return nil
 }
 
 func (p *Page) Title() string { return "Recap" }
@@ -75,6 +103,7 @@ func (p *Page) load(e *env.Env, force bool) {
 		if request == p.request {
 			p.loading = false
 			p.loaded = true
+			p.revision++
 		}
 	})
 }
@@ -83,6 +112,14 @@ func (p *Page) Layout(gtx layout.Context, e *env.Env) layout.Dimensions {
 	p.load(e, false)
 	if p.retry.Clicked(gtx) {
 		p.load(e, true)
+	}
+	if p.reel.open && p.loaded {
+		p.reel.build(p, e, p.revision)
+		dims := p.reel.Layout(gtx, e, p)
+		if !p.reel.open {
+			return p.Layout(gtx, e)
+		}
+		return dims
 	}
 	inset := unit.Dp(21)
 	children := []layout.Widget{
@@ -223,20 +260,15 @@ func dayTicks(first string) []string {
 // playWeek is the plaque in the head: gold while the week waits, pause
 // while it plays, the house's own play bar for a collection.
 func (p *Page) playWeek(e *env.Env) layout.Widget {
-	tracks := p.weekTracks()
-	if len(tracks) == 0 {
+	if len(p.recap.Songs) == 0 {
 		return nil
 	}
-	playing := p.weekPlaying(e)
-	p.play.Kind, p.play.Icon = kit.PlaqueGold, look.Icon.Play
-	p.play.Label = "Play my week"
-	if playing {
-		p.play.Icon, p.play.Label = look.Icon.Pause, "Pause"
-	}
+	p.play.Kind, p.play.Icon, p.play.Label = kit.PlaqueGold, look.Icon.Play, "Play my week"
+	p.play.Small = true
 	return func(gtx layout.Context) layout.Dimensions {
 		size := p.play.Layout(gtx, e.Th.Theme)
 		if p.play.Clicked(gtx) {
-			p.toggleWeek(e)
+			p.reel.begin(p, e, gtx.Now)
 		}
 		return size
 	}
@@ -248,27 +280,6 @@ func (p *Page) weekTracks() []model.Track {
 		out = append(out, song.Track)
 	}
 	return out
-}
-
-func (p *Page) weekPlaying(e *env.Env) bool {
-	snapshot := e.Store.Snapshot()
-	return !snapshot.Playback.Paused && snapshot.Playback.Now != nil &&
-		snapshot.Queue.SourceName != nil && *snapshot.Queue.SourceName == weekSource
-}
-
-func (p *Page) toggleWeek(e *env.Env) {
-	if len(p.recap.Songs) == 0 {
-		return
-	}
-	if p.weekPlaying(e) {
-		act.Call[protocol.Null](e, protocol.MethodTogglePause, protocol.Null{}, func(_ protocol.Null, err error) {
-			if err != nil && e.Toast != nil {
-				e.Toast(err.Error(), env.ToastError)
-			}
-		})
-		return
-	}
-	act.PlayCollection(e, p.weekTracks(), 0, "recap", weekSource, false, nil)
 }
 
 // songs lists what the week kept playing; a row plays its song.

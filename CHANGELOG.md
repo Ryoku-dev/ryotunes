@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Play my week is now a reel, the way Wrapped tells a year: a page per beat of the story, kinetic type rising on the emphasized curve, and each page's own song playing while it stands. Eight seconds to the turn, tap anywhere to hurry it, arrows to step, Escape to end; a pour line fills the page's seconds. The last page ends where the story should: Play these queues the whole week, Done closes it. The plaque in the week's head is small now and stands clear of the rule.
+
 - Recap rebuilt in the house's own language: the week's minutes count up, the days and hours draw as engraved charts like Home's readings, the delta against last week reads in one sentence, and a gold Play my week button queues the week's songs and plays them, turning to Pause while they run. Artist rows and first-heard rows wash under the pointer and open what they name; the dead space and crowded labels are gone.
 
 - Songs heard for no seconds at all, with no length to fall back on, stay out of the recap's rankings: they count as plays, not as songs that stayed. The zero-second rows are gone.
