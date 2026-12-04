@@ -406,11 +406,13 @@ precedent is a proposal for the owner to confirm.
 
 ### Washes (`look/wash.go`, `look/selectwash.go`)
 
-- `look.RowWash` is an app-owned row's hover and press: `Roles.Hover()` in
-  over `Motion.Quick` (120) and out over `Motion.Move` (240) on OutCubic, the
-  row leaning 2 dp right while hovered, `Roles.Press()` under the pointer over
-  `Motion.Press` (90) with the glyph at .86 (icon buttons .85). Library plaques
-  keep their own hover. A settled wash paints nothing and asks for no frame.
+- `look.RowWash` is an app-owned row's hover and press on Material 3 standard
+  springs: `Roles.Hover()` comes in under the pointer and leaves slower than
+  it arrived, the row leaning 2 dp right while hovered, `Roles.Press()` snaps
+  under the pointer (a stiffer spring) with the glyph at .86 (icon buttons
+  .85). The springs settle in roughly 300 ms (hover) and 200 (press) and then
+  ask for nothing. Library plaques keep their own hover. A settled wash paints
+  nothing and asks for no frame.
 - `look.SelectWash` is where you are: one `Roles.Select()` wash, fg ink,
   travelling between lines of a group over `Motion.Move` (240, OutCubic).
   Arriving from none or from another group it lands: it stands at the new
@@ -918,10 +920,9 @@ change.
   answers. Home's now playing card and the mini share it.
 - The art sits on a soft contact shadow (`look.Stage`): three widening,
   lightening strokes dropped 3 below it, static at rest. Hovering the mouse
-  lifts the cover 1.2% and 2 dp toward the pointer, in over `Motion.Quick`
-  and out over `Motion.Move` (OutCubic); touch never lifts (a finger is a
-  press), reduced motion draws the plain cover, and nothing pulses with the
-  music.
+  lifts the cover 1.2% and 2 dp toward the pointer on the Material 3
+  standard spring; touch never lifts (a finger is a press), reduced motion
+  draws the plain cover, and nothing pulses with the music.
 - Nothing loaded: "Nothing playing" / "Choose a track to see it here.", with
   the head still shown.
 
@@ -1514,7 +1515,7 @@ const (TopBar = 56; Gap = 8; SidebarExpanded = 272; SidebarMedium = 72
 func ContentInset(c Class) unit.Dp // 34, 21, 13
 
 // Washes and motion (the Hub's)
-type RowWash struct{ ... }   // hover 120 in / 240 out OutCubic, 2 dp lean, press wash, glyph .86
+type RowWash struct{ ... }   // M3 standard springs, 2 dp lean, press wash, glyph .86
 func WashInk(roles palette.Roles, hover, press float32) color.NRGBA
 type SelectWash struct{ ... } // one travelling Roles.Select wash per group, landing between groups
 type PageRise struct{ ... }   // page change: fade 240, 14 dp from the right over 300, OutCubic
@@ -1589,9 +1590,9 @@ func Art(gtx layout.Context, th *Theme, cache *art.Cache, url string, size image
 // cover off the frame goroutine and kept beside it on disk.
 
 // Micro motion
-type Hover struct{ Hub bool; ... } // hover of an area as a tween 0..1: library 160/100 chisel, Hub 120/240 OutCubic
+type Hover struct{ Hub bool; ... } // hover of an area 0..1 on an M3 standard spring
 func (h *Hover) Layout(gtx layout.Context, th *Theme, w layout.Widget) (layout.Dimensions, float32)
-type Swap struct{ Ease func(float32) float32; ... } // keyed crossfade with optional rise for text and art changes
+type Swap struct{ Ease func(float32) float32; ... } // keyed crossfade with optional rise; the leaving body accelerates out in the first 60 %, the arriving one decelerates in on Ease
 func (s *Swap) Layout(gtx layout.Context, th *Theme, key string, rise unit.Dp, d time.Duration, w func(gtx layout.Context, key string) layout.Dimensions) layout.Dimensions
 type Morph struct{ ... }   // icon change: outgoing scales to .85 and fades, incoming from .85 (Motion.Notch)
 func (m *Morph) Layout(gtx layout.Context, th *Theme, icon *widget.Icon, ink color.NRGBA, size unit.Dp) layout.Dimensions
@@ -1671,7 +1672,14 @@ resource mode is on, without changing the stored settings
 
 ## Micro-interactions
 
-Every motion answers an input or a state change and stops. Durations are the
+Every motion answers an input or a state change and stops. The motion rules
+are Material 3's, which Lithic is built from: the library's chisel curve is
+M3's Emphasized (cubic-bezier .2, 0, 0, 1); component feedback (hover, press,
+the cover's lift) rides M3's standard spring, not a fixed tween; and
+transitions are asymmetric the M3 way - what leaves accelerates out on the
+emphasized accelerate curve and is gone inside the first 60 % of the
+duration, what arrives decelerates in on the emphasized decelerate (or the
+Hub's OutCubic) across all of it. Durations are the
 library's tokens: Lithic's (press 90, hover 160 / 100, focus 120 / 100,
 select 240, field 320, notch 200, unfold 200, navigate 200, menu 160 / 100,
 dialog 300 / 160, tooltip 300 after 600, placard 300 / 5000, count up 640,
@@ -1685,7 +1693,7 @@ makes each one land at once.
 | Interaction | Motion | Duration, curve |
 |---|---|---|
 | press any plaque | cut deepens 4, plaque sinks 1 (library); glyph sinks 1 and scales to .86 | press 90; glyph OutCubic |
-| hover a row, tile, card, link, tree line, provider cell, window control | the row wash fades in, the row leans 2 dp; out the same way | quick 120 in, move 240 out, OutCubic |
+| hover a row, tile, card, link, tree line, provider cell, window control | the row wash springs in, the row leans 2 dp; out it settles back | M3 standard spring, settles about 300 ms |
 | press a row | the press wash deepens, glyph .86 | press 90 |
 | hover a library plaque or scrubber | plane or handle and bubble fade in; only the volume track thickens 2 → 3 | hover 160 / 100, chisel |
 | where you are changes (tree, bottom nav, tables, queue, search list, equalizer strip) | the select wash travels; arriving from another group it lands, widening from .6 | move 240 OutCubic; land 240 and 320 |
@@ -1697,21 +1705,21 @@ makes each one land at once.
 | Playlists folder opens / closes | chevron turns a quarter, overshooting; leaves unfold and slide 8 in from the left, 18 ms apart | move 240 OutBack 1.6; hub unfold 260, move 240, OutCubic |
 | Settings outline appears; the section being read changes | the outline unfolds; the node grows 5 → 7, overshooting | hub unfold 260 OutCubic; move 240 OutBack 2 |
 | sidebar folds / unfolds | width tweens 272 ↔ 72, names fade over the first half, rail tiles over the second | move 240 OutCubic |
-| medium tree drawer, panel drawer | slides in over a fading scrim / out | move 240 OutCubic |
+| medium tree drawer, panel drawer | slides in decelerating / out accelerating | move 240 emphasized decelerate in, quick 120 emphasized accelerate out |
 | right panel docks or leaves | slot width unfolds, content fading | hub unfold 260 OutCubic |
 | a track loads with nothing loaded / the queue empties | the player bar unfolds from the bottom while the panes' bottoms glide up / folds away | hub unfold 260 OutCubic |
 | Home now playing card appears / leaves | height unfolds, contents rise 8 / folds | hub unfold 260 OutCubic; navigate 200 chisel |
 | hover the window's close | its glyph turns a quarter | move 240 OutCubic |
-| Discord toggle on / off | the select wash and the sel glyph cross over | quick 120 OutCubic |
+| Discord toggle on / off | the select wash and the sel glyph cross over | quick 120, decelerating on, accelerating off |
 | search suggestions replace recents | the new set fades in | quick 120 OutCubic |
-| overlay, menu | fades in sliding the last 6, out retreating 4 | menu in 160 / out 100, chisel |
+| overlay, menu | fades in sliding the last 6, out retreating 4 | menu in 160 emphasized decelerate / out 100 emphasized accelerate |
 | tooltip | after 600 on hover, fades in sliding 8 | tooltip 300 |
 | dialog | library | dialog 300 / 160 |
 | notice | rises, blade drains; Undo while it shows | placard 300 / 5000 |
 | play ↔ pause | `look.Morph`: icon scales from .85 and crossfades | notch 200, chisel |
-| like | the heart fills from its centre in `Accent.Ink` and pops to 1.24 and back; unliking only empties it | notch 200; pop field 320 OutCubic |
+| like | the heart fills from its centre in `Accent.Ink` and pops past 1.24 and settles back; unliking only empties it | notch 200; pop field 320 on the overshooting OutBack 1.6, M3's expressive family |
 | track changes | every cover showing it (player bar, now playing, Home card, mini) is revealed behind a 45° cut sweeping from its top-left corner past its bottom-right; title and artists rise 8 and fade in | the caller's duration (navigate 200 in the bar, field 320 elsewhere), chisel; swap navigate 200 OutCubic |
-| hover or click the playing art | the plate fades in; the glyph morphs; the plate lingers 700 ms after a click | quick 120 / move 240 OutCubic; notch 200 |
+| hover or click the playing art | the plate springs in; the glyph morphs; the plate lingers 700 ms after a click | M3 spring; notch 200 |
 | hover the now playing cover | the poster lifts 1.2% and rises 2 dp over its contact shadow; out it settles back | quick 120 in, move 240 out, OutCubic |
 | drag a scrubber | handle follows the pointer exactly; the wave flattens; seek holds the committed value | spring, field 320 |
 | volume changes from outside the pointer | the handle chases the new value | `anim.Chase` |
@@ -1719,12 +1727,12 @@ makes each one land at once.
 | music plays | visualizer blades rise fast and fall slower with the bands, brighter when loud; peak caps hold and fall | springs, every frame |
 | a beat lands | every visualizer kicks up to 14 % taller and brighter, strokes thicken | decays with a 180 ms time constant |
 | a word is sung | its highlight fills it behind a 45° cut that follows the clock and it rises 2 (3 on the stage) | continuous while it fills, 30 frames a second |
-| lyric line becomes active | the list anchors next to it and springs the rest to one third; the line scales up from its resting size and brightens while the previous one settles back | spring; field 320 chisel |
-| queue row removed / added | collapses / an accent notch fades | hub unfold 260 / notch 200, OutCubic |
+| lyric line becomes active | the list anchors next to it and springs the rest to one third; the line scales up from its resting size and brightens while the previous one settles back | spring; field 320, emphasized decelerate in and accelerate out |
+| queue row removed / added | collapses / an accent notch fades | hub unfold 260 emphasized accelerate out / notch 200 emphasized decelerate in |
 | download progress | a 2 dp lapis rule fills along the plaque's foot; saved shows `download_done` in jade | per progress event |
 | shelf and strip arrows | glide one viewport | move 240 OutCubic |
 | card hover | the card plane and wash fade in; the play plate rises 4 and fades in, turning gold under its own hover | quick 120 / move 240 OutCubic |
-| tab body changes (panel, now playing stage) | crossfade with an 8 rise | move 240 OutCubic |
+| tab body changes (panel, now playing stage) | crossfade with an 8 rise; the leaving body accelerates away in the first 60 % | move 240; emphasized accelerate out, OutCubic in |
 | accent changes (new cover, source, preference) | fill, on, ink and field tween together, and with the cover tint every plane and ink retints with them | field 320, chisel |
 | a cover backdrop's cover changes | the new blur fades in as the old one fades out, carrying on from any fade in progress | field 320, chisel |
 | the desktop's style changes | design, colours, light or dark, contrast, tint, reduced motion and gloss apply in the next frame | snaps |

@@ -47,11 +47,11 @@ var stageShadowLayers = []stageShadowLayer{
 	{side: 3, alpha: .075},
 }
 
-// Stage retains the now playing cover's hover state.
+// Stage retains the now playing cover's pointer and state motion.
 type Stage struct {
 	tag     struct{}
 	hovered bool
-	hover   anim.Tween
+	hover   anim.Spring
 	ready   bool
 }
 
@@ -65,14 +65,10 @@ func (s *Stage) Layout(gtx layout.Context, th *Theme, size image.Point, shape Sh
 	s.track(gtx)
 	if !s.ready {
 		s.ready = true
-		s.hover.Set(gtx, boolFloat(s.hovered))
+		s.hover.Omega = hoverSpring
+		s.hover.Snap(0)
 	}
-	s.hover.Duration = th.Motion.Move
-	if s.hovered {
-		s.hover.Duration = th.Motion.Quick
-	}
-	s.hover.Ease = anim.EaseOutCubic
-	s.hover.Set(gtx, boolFloat(s.hovered))
+	s.hover.Set(boolValue(s.hovered))
 	hover := s.hover.Value(gtx)
 
 	lift := 1 + stageLift*hover
@@ -100,7 +96,8 @@ func (s *Stage) Layout(gtx layout.Context, th *Theme, size image.Point, shape Sh
 // that asked motion be reduced.
 func (s *Stage) rest() {
 	s.hovered = false
-	s.hover = anim.Tween{}
+	s.hover.Snap(0)
+	s.hover = anim.Spring{}
 	s.ready = false
 }
 

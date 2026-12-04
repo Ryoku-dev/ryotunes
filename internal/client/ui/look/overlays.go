@@ -275,8 +275,13 @@ func (overlays *Overlays) Layout(gtx layout.Context, theme *Theme) {
 			entry.motion.Duration = theme.Motion.MenuOut
 			target = 0
 		}
+		// Material 3: menus and tips decelerate in and accelerate out.
+		if entry.desired {
+			entry.motion.Ease = EaseEmphasizedDecelerate
+		} else {
+			entry.motion.Ease = EaseEmphasizedAccelerate
+		}
 		if !entry.motionSet {
-			entry.motion.Ease = anim.EaseChisel
 			entry.motion.Set(gtx, 0)
 			entry.motionSet = true
 		}

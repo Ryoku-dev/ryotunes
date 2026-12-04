@@ -23,14 +23,15 @@ const (
 )
 
 // RowWash is an app-owned row's hover and press as the Hub draws them: a wash
-// of fg (Roles.Hover, .06 dark / .07 light) that comes in over 120 ms
-// (th.Motion.Quick) and leaves over 240 (th.Motion.Move) on OutCubic, with the
-// row leaning 2 dp to the right while hovered, and a stronger press wash
-// (Roles.Press, .10 / .12) under the pointer with the glyph at .86. Plaques
+// of fg (Roles.Hover, .06 dark / .07 light) that comes in under the pointer
+// and leaves slower, with the row leaning 2 dp to the right while hovered, and
+// a stronger press wash (Roles.Press, .10 / .12) under the pointer with the
+// glyph at .86. Material 3 makes this feedback spring-based: both amounts ride
+// standard springs (hover soft, press stiff) instead of fixed tweens. Plaques
 // keep the library's own hover. A settled wash asks for no frame; under
 // reduced motion every change is immediate.
 type RowWash struct {
-	hover, press anim.Tween
+	hover, press anim.Spring
 	ready        bool
 	hovered      float32
 	pressed      float32
@@ -39,21 +40,14 @@ type RowWash struct {
 // Update moves the wash toward hovered and pressed and returns how far each
 // stands, 0..1. Call it once a frame, before Paint, Lean and GlyphScale.
 func (w *RowWash) Update(gtx layout.Context, th *Theme, hovered, pressed bool) (hover, press float32) {
-	w.hover.Ease, w.press.Ease = anim.EaseOutCubic, anim.EaseOutCubic
 	if !w.ready {
 		w.ready = true
-		w.hover.Set(gtx, 0)
-		w.press.Set(gtx, 0)
+		w.hover.Omega, w.press.Omega = hoverSpring, pressSpring
+		w.hover.Snap(0)
+		w.press.Snap(0)
 	}
-	// Set first: a reversal starts from where the run in progress stands,
-	// read with that run's duration; only the new run takes the new one
-	w.hover.Set(gtx, boolValue(hovered))
-	w.press.Set(gtx, boolValue(pressed))
-	w.hover.Duration = th.Motion.Move
-	if hovered {
-		w.hover.Duration = th.Motion.Quick
-	}
-	w.press.Duration = th.Motion.Press
+	w.hover.Set(boolValue(hovered))
+	w.press.Set(boolValue(pressed))
 	w.hovered, w.pressed = w.hover.Value(gtx), w.press.Value(gtx)
 	return w.hovered, w.pressed
 }

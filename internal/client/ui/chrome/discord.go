@@ -125,7 +125,12 @@ func (discord *discordToggle) layout(gtx layout.Context, e *env.Env) layout.Dime
 			hover, _ := discord.wash.Update(gtx, th, usable && discord.click.Hovered(), usable && discord.click.Pressed())
 			// on: the selection's wash and the accent glyph; off: a hairline. The two
 			// cross over th.Motion.Quick.
-			discord.on.Duration, discord.on.Ease = th.Motion.Quick, anim.EaseOutCubic
+			discord.on.Duration = th.Motion.Quick
+			if enabled {
+				discord.on.Ease = look.EaseEmphasizedDecelerate
+			} else {
+				discord.on.Ease = look.EaseEmphasizedAccelerate
+			}
 			target := float32(0)
 			if enabled {
 				target = 1

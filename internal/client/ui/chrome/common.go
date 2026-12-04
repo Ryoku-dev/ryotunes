@@ -101,14 +101,14 @@ type heart struct {
 func (h *heart) scale(gtx layout.Context, th *look.Theme, liked bool) float32 {
 	if !h.ready {
 		h.ready, h.liked = true, liked
-		h.pop = anim.Tween{Duration: th.Motion.Field, Ease: anim.EaseOutCubic}
+		h.pop = anim.Tween{Duration: th.Motion.Field, Ease: look.EaseOutBackChevron}
 		h.pop.Set(gtx, 1)
 		return 1
 	}
 	if liked != h.liked {
 		h.liked = liked
 		if liked {
-			h.pop = anim.Tween{Duration: th.Motion.Field, Ease: anim.EaseOutCubic}
+			h.pop = anim.Tween{Duration: th.Motion.Field, Ease: look.EaseOutBackChevron}
 			h.pop.Set(gtx, 0)
 			h.pop.Set(gtx, 1)
 		}

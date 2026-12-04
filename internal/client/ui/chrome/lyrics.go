@@ -690,18 +690,18 @@ func (lyrics *Lyrics) updateLineMotion(gtx layout.Context, duration time.Duratio
 	motion := &lyrics.lineMotion
 	if !motion.ready {
 		motion.current, motion.previous = lyrics.active, -1
-		motion.currentTween = anim.Tween{Duration: duration, Ease: anim.EaseChisel}
+		motion.currentTween = anim.Tween{Duration: duration, Ease: look.EaseEmphasizedDecelerate}
 		motion.currentTween.Set(gtx, 1)
 		motion.currentValue, motion.priorValue, motion.ready = 1, 0, true
 		return
 	}
 	if lyrics.active != motion.current {
 		motion.previous = motion.current
-		motion.priorTween = anim.Tween{Duration: duration, Ease: anim.EaseChisel}
+		motion.priorTween = anim.Tween{Duration: duration, Ease: look.EaseEmphasizedAccelerate}
 		motion.priorTween.Set(gtx, motion.currentValue)
 		motion.priorTween.Set(gtx, 0)
 		motion.current = lyrics.active
-		motion.currentTween = anim.Tween{Duration: duration, Ease: anim.EaseChisel}
+		motion.currentTween = anim.Tween{Duration: duration, Ease: look.EaseEmphasizedDecelerate}
 		motion.currentTween.Set(gtx, 0)
 		motion.currentTween.Set(gtx, 1)
 	}

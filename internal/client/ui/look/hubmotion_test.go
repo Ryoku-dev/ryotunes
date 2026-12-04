@@ -100,15 +100,21 @@ func TestRowWashHubTimingsLeanAndPress(t *testing.T) {
 	if hover <= 0 || hover >= 1 {
 		t.Fatalf("hover halfway in = %v", hover)
 	}
-	h.advance(h.theme.Motion.Quick / 2)
-	h.frame(draw)
+	// the spring integrates at most 50 ms per frame, so settle it frame by
+	// frame, as the app does
+	for range 25 {
+		h.advance(16 * time.Millisecond)
+		h.frame(draw)
+	}
 	if hover != 1 || wash.Lean(layout.Context{Metric: unit.Metric{PxPerDp: 1}}) != 2 {
-		t.Fatalf("hover in over Quick = %v lean %d, want 1 and 2", hover, wash.Lean(layout.Context{Metric: unit.Metric{PxPerDp: 1}}))
+		t.Fatalf("hover settles to 1 on the spring = %v lean %d, want 1 and 2", hover, wash.Lean(layout.Context{Metric: unit.Metric{PxPerDp: 1}}))
 	}
 	pressed = true
 	h.frame(draw)
-	h.advance(h.theme.Motion.Press)
-	h.frame(draw)
+	for range 20 {
+		h.advance(16 * time.Millisecond)
+		h.frame(draw)
+	}
 	if press != 1 || !near(wash.GlyphScale(), glyphPressed) {
 		t.Fatalf("pressed = %v glyph %v, want 1 and .86", press, wash.GlyphScale())
 	}
@@ -120,12 +126,14 @@ func TestRowWashHubTimingsLeanAndPress(t *testing.T) {
 	h.advance(h.theme.Motion.Quick)
 	h.frame(draw)
 	if hover <= 0 {
-		t.Fatal("the hover left within Quick; it leaves over Move")
+		t.Fatal("the hover left within Quick; the spring takes its settle")
 	}
-	h.advance(h.theme.Motion.Move)
-	h.frame(draw)
+	for range 25 {
+		h.advance(16 * time.Millisecond)
+		h.frame(draw)
+	}
 	if hover != 0 {
-		t.Fatalf("hover out over Move = %v, want 0", hover)
+		t.Fatalf("hover settled out = %v, want 0", hover)
 	}
 	h.settled("row wash", draw)
 	allocs := testing.AllocsPerRun(20, func() { h.frame(draw) })
@@ -500,20 +508,25 @@ func TestRowWashReversedMidwayIsContinuous(t *testing.T) {
 	if before <= 0 || before >= 1 {
 		t.Fatalf("hover halfway in = %v", before)
 	}
-	// leave at the same instant: the way out starts where the way in stands
+	// leave at the same instant: the way out starts where the way in stands,
+	// with no jump; a spring may carry a breath of upward momentum first
 	hovered = false
 	h.frame(draw)
 	if !near(hover, before) {
 		t.Fatalf("reversing mid-way jumped from %v to %v", before, hover)
 	}
-	h.advance(time.Millisecond)
-	h.frame(draw)
-	if hover >= before || before-hover > .05 {
-		t.Fatalf("a millisecond into the way out: %v from %v, want a small step down", hover, before)
+	peak := hover
+	for range 30 {
+		h.advance(16 * time.Millisecond)
+		h.frame(draw)
+		if hover > peak+.08 {
+			t.Fatalf("the way out overshot its own start: %v over %v", hover, peak)
+		}
 	}
-	// and back in again
-	h.advance(h.theme.Motion.Move / 4)
-	h.frame(draw)
+	if hover >= before {
+		t.Fatalf("thirty frames into the way out the wash stands at %v, want under %v", hover, before)
+	}
+	// and back in again: continuous from wherever the way out stands
 	out := hover
 	hovered = true
 	h.frame(draw)

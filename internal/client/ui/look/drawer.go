@@ -43,7 +43,12 @@ type Drawer struct {
 // extent pixels across (wide for the side edges, tall for the bottom) along
 // the edge, as far in as the slide stands.
 func (d *Drawer) Layout(gtx layout.Context, th *Theme, open bool, edge DrawerEdge, extent int, body layout.Widget) layout.Dimensions {
-	d.slide.Duration, d.slide.Ease = th.Motion.Move, anim.EaseOutCubic
+	// Material 3: the drawer decelerates in and accelerates out, leaving at
+	// nearly twice the speed it arrived.
+	d.slide.Duration, d.slide.Ease = th.Motion.Move, EaseEmphasizedDecelerate
+	if !open {
+		d.slide.Duration, d.slide.Ease = th.Motion.Quick, EaseEmphasizedAccelerate
+	}
 	if !d.ready {
 		d.ready = true
 		d.slide.Set(gtx, 0)

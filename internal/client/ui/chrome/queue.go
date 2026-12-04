@@ -151,7 +151,7 @@ func (queue *Queue) buildEntries(gtx layout.Context, notch time.Duration, groups
 			if item == nil {
 				item = new(queueRowState)
 				item.arrival.Duration = notch
-				item.arrival.Ease = anim.EaseOutCubic
+				item.arrival.Ease = look.EaseEmphasizedDecelerate
 				if queue.initialized {
 					item.arrival.Set(gtx, 0)
 					item.arrival.Set(gtx, 1)
@@ -330,7 +330,7 @@ func (queue *Queue) layoutRow(gtx layout.Context, e *env.Env, entry queueEntry) 
 					if item.remove.Clicked(gtx) && !item.removing {
 						item.removing = true
 						item.removal.Duration = e.Th.Motion.HubUnfold
-						item.removal.Ease = anim.EaseOutCubic
+						item.removal.Ease = look.EaseEmphasizedAccelerate
 						item.removal.Set(gtx, 1)
 						item.removal.Set(gtx, 0)
 					}

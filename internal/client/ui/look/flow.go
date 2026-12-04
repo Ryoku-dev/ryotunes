@@ -18,8 +18,8 @@ import (
 
 type flowChip struct {
 	kit.Click
-	press anim.Tween
-	hover anim.Tween
+	press anim.Spring
+	hover anim.Spring
 	focus anim.Tween
 }
 
@@ -110,10 +110,10 @@ func (f *FlowChoice) layoutChip(gtx layout.Context, th *Theme, index int, label 
 		semantic.SelectedOp(selected).Add(gtx.Ops)
 		semantic.EnabledOp(gtx.Source.Enabled()).Add(gtx.Ops)
 
-		press := flowTransition(gtx, &chip.press, chip.Pressed(), th.Motion.Press, th.Motion.Press)
+		press := flowSpring(gtx, &chip.press, chip.Pressed(), pressSpring)
 		cut = gtx.Dp(th.Cut.Small) + int(float32(gtx.Dp(unit.Dp(tokens.SizeControlPressCutGrow)))*press+.5)
 		sink := int(float32(gtx.Dp(unit.Dp(tokens.SizeControlPressSink)))*press + .5)
-		hover := flowTransition(gtx, &chip.hover, chip.Hovered() && !selected, th.Motion.HoverIn, th.Motion.HoverOut)
+		hover := flowSpring(gtx, &chip.hover, chip.Hovered() && !selected, hoverSpring)
 
 		ink := flowDisabled(gtx, th.R.Fg2)
 		fill := flowDisabled(gtx, WashInk(th.R, hover, press))
@@ -163,6 +163,14 @@ func (f *FlowChoice) ensure(count int) {
 	} else {
 		f.positions = f.positions[:count]
 	}
+}
+
+// flowSpring moves a chip's press or hover on its Material 3 standard
+// spring: component feedback has no fixed duration and settles by physics.
+func flowSpring(gtx layout.Context, spring *anim.Spring, active bool, omega float32) float32 {
+	spring.Omega = omega
+	spring.Set(boolValue(active))
+	return spring.Value(gtx)
 }
 
 func flowTransition(gtx layout.Context, tween *anim.Tween, active bool, in, out time.Duration) float32 {
