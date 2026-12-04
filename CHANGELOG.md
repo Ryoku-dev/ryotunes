@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Songs heard for no seconds at all, with no length to fall back on, stay out of the recap's rankings: they count as plays, not as songs that stayed. The zero-second rows are gone.
+
 - The recap counts a week's older plays by their known duration, the same reading Home's charts give them: the two surfaces no longer disagree about minutes before the second counter existed.
 
 - Recap: a new page tells your week in music from the ledger this machine keeps. Day bars with the busiest lit, the songs that stayed (tap one to play it), the artists you gave time to, what you heard for the first time, and the hours you listened. It is counted on the machine from what the player actually heard; nothing is uploaded. Home's "Your listening" card opens it with a Whole week button.

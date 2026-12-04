@@ -421,10 +421,13 @@ func (s *Store) WeekRecap(now time.Time) (model.WeekRecap, error) {
 		historyBefore = countedSince < weekStart.Unix()
 	}
 	for _, agg := range songs {
-		recap.SongCount++
-		if agg.ms >= 1000 || agg.plays > 0 {
-			recap.Songs = append(recap.Songs, model.RecapTrack{Track: agg.track, Ms: agg.ms, Plays: agg.plays})
+		if agg.ms <= 0 {
+			// Heard for no seconds and no known length: a play, not a
+			// song that stayed. It stays out of both rankings.
+			continue
 		}
+		recap.SongCount++
+		recap.Songs = append(recap.Songs, model.RecapTrack{Track: agg.track, Ms: agg.ms, Plays: agg.plays})
 		artist := artists[agg.track.Artists]
 		if artist == nil {
 			artist = &model.RecapArtist{Name: agg.track.Artists}

@@ -62,6 +62,12 @@ func TestWeekRecapCountsLocalTime(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	// A skipped song: played, not one second heard, no length known.
+	// It counts as a play, never as a song that stayed.
+	if err := store.RecordPlay(model.Track{VideoID: "yt-d", Title: "Skipped", Artists: "Nobody"}); err != nil {
+		t.Fatal(err)
+	}
+
 
 	recap, err := store.WeekRecap(fixed)
 	if err != nil {
@@ -70,13 +76,21 @@ func TestWeekRecapCountsLocalTime(t *testing.T) {
 	if !recap.Have {
 		t.Fatalf("a week of twenty minutes is a story: %+v", recap)
 	}
-	if recap.TotalMs != 1_240_000 || recap.Plays != 4 || recap.SongCount != 3 {
+	if recap.TotalMs != 1_240_000 || recap.Plays != 5 || recap.SongCount != 3 {
 		t.Fatalf("week totals = %v ms, %v plays, %v songs", recap.TotalMs, recap.Plays, recap.SongCount)
 	}
 	if recap.PreviousMs != 180_000 {
 		t.Fatalf("previous week = %v, want the three counted minutes", recap.PreviousMs)
 	}
 	if len(recap.Songs) != 3 || recap.Songs[0].Track.VideoID != "yt-a" {
+		t.Fatalf("top songs = %+v, want a on time with a two-play lead", recap.Songs)
+	}
+	for _, song := range recap.Songs {
+		if song.Track.VideoID == "yt-d" {
+			t.Fatal("a song heard for no seconds is not one that stayed")
+		}
+	}
+	if false {
 		t.Fatalf("top song = %+v, want a on time with a two-play lead", recap.Songs)
 	}
 	if recap.Songs[0].Ms != 600_000 || recap.Songs[0].Plays != 2 {
