@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- The flat field behind Home's now playing card rains light now: streaks with glowing heads and fading tails fall down a slow bend, seeded per lane so the same width always falls the same way, with a soft crown of light at the top. It is the reactbits Lightfall motion ported to Gio, every sprite prerendered once and blitted, so the loop costs two quads a lane. Reduced motion draws one still frame and wakes nothing.
+
 - Home's now playing card drops its row of transport, like, queue, lyrics and now-playing buttons: the player bar below already carries them all, and two copies of a control in one window is noise. The card keeps its cover, the state badge, the song's words and its own seek line.
 
 - The reel got its graphics: every page now stands on a colour field flowed from its own cover's palette, the blurred art behind, the accent crossing pages on the chisel tween like the library hero. Top songs are pasted up big with a static lean and the cover's contact shadow, the way Wrapped tapes its art.
