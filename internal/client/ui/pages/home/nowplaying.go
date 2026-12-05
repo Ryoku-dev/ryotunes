@@ -53,7 +53,6 @@ type nowPlayingCard struct {
 	compactPlay    widgets.PlayButton
 	compactPlayTip look.Tip
 
-	lightfall     look.Lightfall
 	instrument    kit.Click
 	instrumentTip look.Tip
 	visualizer    look.Visualizer
@@ -152,12 +151,6 @@ func (card *nowPlayingCard) layoutSlab(gtx layout.Context, e *env.Env) layout.Di
 	planes := e.Th.Planes()
 	kit.FillCorners(gtx, e.Th.Theme, bounds, cut, 0, cut, 0, planes.Card)
 	card.backdrop.Paint(gtx, e.Th, e.Art, homeString(card.track.Thumbnail), planes.Card, bounds, [4]int{cut, 0, cut, 0})
-	// lightfall rains over the slab's field, under the card's words: the
-	// flat background becomes a sky, the streaks thin enough to read as
-	// weather rather than content
-	area := clip.Outline{Path: kit.Shape(gtx, e.Th.Theme, bounds, cut, 0, cut, 0)}.Op().Push(gtx.Ops)
-	card.lightfall.Layout(gtx, e.Th, bounds)
-	area.Pop()
 	if planes.CardStroke.A != 0 {
 		kit.StrokeCorners(gtx, e.Th.Theme, bounds, cut, 0, cut, 0, max(1, gtx.Dp(1)), planes.CardStroke)
 	}

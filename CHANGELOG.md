@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- The greeting panel rains: the reactbits Lightfall shader is ported line by line (tunnel raymarch, scramble-seeded lanes, stroke and orb glints, the four-level bloom pyramid, tone map, top glow and grain) and lives in the header field, behind the greeting, the ruler and the now playing card. The tunnel is solved once per size and cached; a background ticker renders ten-then-eight frames a second off the UI thread, so scrolling and clicking never pay for the math, and the weather stops when the window stops drawing. Reduced motion paints one settled frame.
+
 - The flat field behind Home's now playing card rains light now: streaks with glowing heads and fading tails fall down a slow bend, seeded per lane so the same width always falls the same way, with a soft crown of light at the top. It is the reactbits Lightfall motion ported to Gio, every sprite prerendered once and blitted, so the loop costs two quads a lane. Reduced motion draws one still frame and wakes nothing.
 
 - Home's now playing card drops its row of transport, like, queue, lyrics and now-playing buttons: the player bar below already carries them all, and two copies of a control in one window is noise. The card keeps its cover, the state badge, the song's words and its own seek line.

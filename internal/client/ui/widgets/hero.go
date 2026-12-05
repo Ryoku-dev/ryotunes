@@ -495,6 +495,9 @@ type Header struct {
 	// Preview is a live illustration at the head's right (264x128, 44 down),
 	// shown when the head is at least 660 wide.
 	Preview layout.Widget
+	// Weather paints over the field's own ground before its words: Home's
+	// lightfall rains here, behind the greeting and the now playing card.
+	Weather layout.Widget
 
 	visualizer look.Visualizer
 	tategaki   sheet.Tategaki
@@ -566,7 +569,7 @@ func (h *Header) Layout(gtx layout.Context, e *env.Env, title, sentence string, 
 	if h.NoLane {
 		bottom, lane = inset, nil
 	}
-	return headerField(gtx, e, lane, [4]int{cut, cut, 0, 0}, func(gtx layout.Context) layout.Dimensions {
+	return headerField(gtx, e, lane, h.Weather, [4]int{cut, cut, 0, 0}, func(gtx layout.Context) layout.Dimensions {
 		return layout.Inset{Top: inset, Right: inset, Bottom: bottom, Left: inset}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 			return h.head(gtx, e, title, sentence, trailing)
 		})

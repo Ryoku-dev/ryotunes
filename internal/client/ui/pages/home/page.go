@@ -64,6 +64,7 @@ type page struct {
 	picked        widgets.Shelf
 	shelves       map[string]*widgets.Shelf
 	insights      insightsView
+	rain          look.Lightfall
 	reveal        sheet.Reveal
 	motto         kit.TickRuler
 }
@@ -80,6 +81,15 @@ func New(r env.Route) env.Page {
 	}
 	p.header.Below = func(gtx layout.Context) layout.Dimensions {
 		return p.cover(gtx, p.nowPlayingEnv)
+	}
+	// lightfall rains over the header's field: the greeting panel behind
+	// the now playing card becomes the sky, and the card and the words
+	// stand in front of the weather
+	p.header.Weather = func(gtx layout.Context) layout.Dimensions {
+		if p.nowPlayingEnv == nil {
+			return layout.Dimensions{}
+		}
+		return p.rain.Layout(gtx, p.nowPlayingEnv.Th, image.Rectangle{Max: gtx.Constraints.Max})
 	}
 	return p
 }

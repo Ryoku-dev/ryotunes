@@ -85,9 +85,12 @@ func headerVisualizerLane(gtx layout.Context, e *env.Env, v *look.Visualizer, di
 	stack.Pop()
 }
 
-func headerField(gtx layout.Context, e *env.Env, v *look.Visualizer, cuts [4]int, body layout.Widget) layout.Dimensions {
+func headerField(gtx layout.Context, e *env.Env, v *look.Visualizer, weather layout.Widget, cuts [4]int, body layout.Widget) layout.Dimensions {
 	return InsidePaneStroke(gtx, e.Th, func(gtx layout.Context) layout.Dimensions {
 		return look.Field(gtx, e.Th, cuts, func(gtx layout.Context) layout.Dimensions {
+			if weather != nil {
+				weather(gtx)
+			}
 			record := op.Record(gtx.Ops)
 			dimensions := body(gtx)
 			content := record.Stop()
