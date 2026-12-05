@@ -15,7 +15,6 @@ import (
 	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/anim"
 	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/kit"
 	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/palette"
-	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/tokens"
 	"github.com/ryoku-dev/ryotunes/internal/client/state"
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/act"
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/env"
@@ -49,18 +48,7 @@ type nowPlayingCard struct {
 	sourceHoverValue float32
 	artists          map[string]*nowPlayingArtistLink
 
-	seek      widgets.Seek
-	transport widgets.Transport
-
-	like      kit.IconPlaque
-	likeFill  look.Fill
-	likeTip   look.Tip
-	queue     kit.IconPlaque
-	queueTip  look.Tip
-	lyrics    kit.IconPlaque
-	lyricsTip look.Tip
-	now       kit.IconPlaque
-	nowTip    look.Tip
+	seek widgets.Seek
 
 	compactPlay    widgets.PlayButton
 	compactPlayTip look.Tip
@@ -214,10 +202,6 @@ func (card *nowPlayingCard) layoutText(gtx layout.Context, e *env.Env) layout.Di
 			gtx.Constraints.Max.X = min(gtx.Constraints.Max.X, gtx.Dp(420))
 			return card.seek.Layout(gtx, e, card.snapshot, card.track)
 		}),
-		layout.Rigid(layout.Spacer{Height: 8}.Layout),
-		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-			return card.layoutActions(gtx, e)
-		}),
 	)
 }
 
@@ -341,102 +325,6 @@ func (card *nowPlayingCard) layoutArtists(gtx layout.Context, e *env.Env, track 
 		return layout.Dimensions{}
 	}
 	return layout.Flex{Axis: layout.Horizontal, Alignment: layout.Middle}.Layout(gtx, children...)
-}
-
-func (card *nowPlayingCard) layoutActions(gtx layout.Context, e *env.Env) layout.Dimensions {
-	card.transport.Basic, card.transport.Gap = true, 13
-	card.like.Small, card.like.Kind, card.like.Icon, card.like.Description = true, kit.PlaqueQuiet, nil, "Like"
-	liked := card.snapshot.Rating == model.RatingLike
-	like := func(gtx layout.Context) layout.Dimensions {
-		return card.likeTip.Layout(gtx, e.Th, e.Overlays, "Like", func(gtx layout.Context) layout.Dimensions {
-			return layout.Stack{Alignment: layout.Center}.Layout(gtx,
-				layout.Stacked(func(gtx layout.Context) layout.Dimensions { return card.like.Layout(gtx, e.Th.Theme) }),
-				layout.Expanded(func(gtx layout.Context) layout.Dimensions {
-					return layout.Center.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-						return card.likeFill.Layout(gtx, e.Th, liked,
-							func(gtx layout.Context) layout.Dimensions { return look.Icon.HeartOutline.Layout(gtx, e.Th.R.Fg2) },
-							func(gtx layout.Context) layout.Dimensions { return look.Icon.Heart.Layout(gtx, e.Th.Accent.Ink) },
-						)
-					})
-				}),
-			)
-		})
-	}
-	panel := e.Nav.Panel()
-	card.queue.Small, card.queue.Icon, card.queue.Description = true, look.Icon.Queue, "Queue"
-	card.queue.Kind = kit.PlaqueQuiet
-	if panel == env.PanelQueue {
-		card.queue.Kind = kit.PlaqueOn
-	}
-	card.lyrics.Small, card.lyrics.Icon, card.lyrics.Description = true, look.Icon.Lyrics, "Lyrics"
-	card.lyrics.Kind = kit.PlaqueQuiet
-	if panel == env.PanelLyrics {
-		card.lyrics.Kind = kit.PlaqueOn
-	}
-	card.now.Small, card.now.Icon, card.now.Description = true, look.Icon.NowPlaying, "Now playing"
-	card.now.Kind = kit.PlaqueQuiet
-	if e.Nav.NowPlaying() {
-		card.now.Kind = kit.PlaqueOn
-	}
-
-	smallPlaque := unit.Dp(tokens.SizeIconPlaqueSmall)
-	basicTransport := smallPlaque*2 + unit.Dp(tokens.SizeIconPlaque) + 26
-	baseActions := basicTransport + 21 + smallPlaque*2 + 4
-	showLyrics := gtx.Constraints.Max.X >= gtx.Dp(baseActions+4+smallPlaque)
-	showNow := gtx.Constraints.Max.X >= gtx.Dp(baseActions+8+smallPlaque*2)
-	var children [9]layout.FlexChild
-	count := 0
-	add := func(child layout.FlexChild) {
-		children[count] = child
-		count++
-	}
-	add(layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-		return card.transport.Layout(gtx, e, card.snapshot)
-	}))
-	add(layout.Rigid(layout.Spacer{Width: 21}.Layout))
-	add(layout.Rigid(like))
-	add(layout.Rigid(layout.Spacer{Width: 4}.Layout))
-	add(layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-		return card.queueTip.Layout(gtx, e.Th, e.Overlays, "Queue", func(gtx layout.Context) layout.Dimensions {
-			return card.queue.Layout(gtx, e.Th.Theme)
-		})
-	}))
-	if showLyrics {
-		add(layout.Rigid(layout.Spacer{Width: 4}.Layout))
-		add(layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-			buttonGTX := gtx
-			if model.ProviderOf(card.track.VideoID) == model.ProviderRadio {
-				buttonGTX = buttonGTX.Disabled()
-			}
-			return card.lyricsTip.Layout(buttonGTX, e.Th, e.Overlays, "Lyrics", func(gtx layout.Context) layout.Dimensions {
-				return card.lyrics.Layout(gtx, e.Th.Theme)
-			})
-		}))
-	}
-	if showNow {
-		add(layout.Rigid(layout.Spacer{Width: 4}.Layout))
-		add(layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-			return card.nowTip.Layout(gtx, e.Th, e.Overlays, "Now playing", func(gtx layout.Context) layout.Dimensions {
-				return card.now.Layout(gtx, e.Th.Theme)
-			})
-		}))
-	}
-
-	dimensions := layout.Flex{Axis: layout.Horizontal, Alignment: layout.Middle}.Layout(gtx, children[:count]...)
-	if card.like.Clicked(gtx) {
-		// the shared heart: an unlike offers Undo, as every other heart does
-		widgets.ToggleLike(e, card.track, liked)
-	}
-	if card.queue.Clicked(gtx) {
-		e.Nav.TogglePanel(env.PanelQueue)
-	}
-	if showLyrics && model.ProviderOf(card.track.VideoID) != model.ProviderRadio && card.lyrics.Clicked(gtx) {
-		e.Nav.TogglePanel(env.PanelLyrics)
-	}
-	if showNow && card.now.Clicked(gtx) {
-		e.Nav.ToggleNowPlaying()
-	}
-	return dimensions
 }
 
 func (card *nowPlayingCard) layoutCompact(gtx layout.Context, e *env.Env) layout.Dimensions {
