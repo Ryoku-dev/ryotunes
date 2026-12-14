@@ -59,7 +59,7 @@ func (plaque *SidebarPlaque) Layout(gtx layout.Context, th *Theme) layout.Dimens
 		plaque.wash.Paint(gtx, th, bounds, cut)
 
 		plaque.morph.Duration = th.Motion.Notch
-		plaque.morph.Ease = anim.EaseChisel
+		plaque.morph.Ease = th.EaseTint
 		target := float32(0)
 		if plaque.Open {
 			target = 1
@@ -94,6 +94,10 @@ func SidebarGlyph(gtx layout.Context, th *Theme, ink color.NRGBA, open, scale fl
 	inset := max(1, int(math.Round(float64(min(size.X, size.Y))/9)))
 	bounds := image.Rect(inset, inset, size.X-inset, size.Y-inset)
 	stroke := max(1, int(math.Round(float64(min(size.X, size.Y))/18)))
+	if !th.Engraved() {
+		// the round icon sets draw 2 in 24
+		stroke = max(1, int(math.Round(float64(min(size.X, size.Y))/12)))
+	}
 	cut := max(stroke, int(math.Round(float64(min(size.X, size.Y))/6)))
 	column := max(stroke*2, int(math.Round(float64(bounds.Dx())*.34)))
 	columnBounds := image.Rect(bounds.Min.X, bounds.Min.Y, min(bounds.Max.X, bounds.Min.X+column), bounds.Max.Y)

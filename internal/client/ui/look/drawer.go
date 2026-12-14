@@ -45,9 +45,9 @@ type Drawer struct {
 func (d *Drawer) Layout(gtx layout.Context, th *Theme, open bool, edge DrawerEdge, extent int, body layout.Widget) layout.Dimensions {
 	// Material 3: the drawer decelerates in and accelerates out, leaving at
 	// nearly twice the speed it arrived.
-	d.slide.Duration, d.slide.Ease = th.Motion.Move, EaseEmphasizedDecelerate
+	d.slide.Duration, d.slide.Ease = th.Motion.Move, th.EaseOpen
 	if !open {
-		d.slide.Duration, d.slide.Ease = th.Motion.Quick, EaseEmphasizedAccelerate
+		d.slide.Duration, d.slide.Ease = th.Motion.Quick, th.EaseClose
 	}
 	if !d.ready {
 		d.ready = true

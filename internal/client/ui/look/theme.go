@@ -57,6 +57,10 @@ type Theme struct {
 	// dark, contrast, tint, reduced motion and the gloss.
 	Desktop palette.Desktop
 
+	// The style's curves for the app's own motion: what unfolds or fades, a
+	// change of colour, what travels, a turn, and an arrival and a departure.
+	Ease, EaseTint, EaseMove, EaseBack, EaseOpen, EaseClose func(float32) float32
+
 	loadedRoles palette.Roles
 
 	srcFrom, srcTo Source
@@ -111,14 +115,15 @@ func newTheme(base *libtheme.Theme, desktop palette.Desktop, density libtheme.De
 		loadedRoles: roles,
 		srcFrom:     source,
 		srcTo:       source,
-		srcTween:    anim.Tween{Duration: base.Motion.Field, Ease: anim.EaseChisel},
 		schemeFrom:  roles,
 		schemeTo:    roles,
 		accentFrom:  accent,
 		accentTo:    accent,
-		schemeTween: anim.Tween{Duration: base.Motion.Field, Ease: anim.EaseChisel},
 		providerSet: initial != "",
 	}
+	theme.fit()
+	theme.srcTween = anim.Tween{Duration: theme.Motion.Field, Ease: theme.EaseTint}
+	theme.schemeTween = theme.srcTween
 	theme.applyScheme(roles, accent)
 	return theme
 }
@@ -133,6 +138,7 @@ func (theme *Theme) SetDesktop(desktop palette.Desktop) {
 	base.Density = density
 	theme.Theme = base
 	theme.Desktop = desktop
+	theme.fit()
 	theme.SetRoles(desktop.Roles)
 }
 
@@ -147,7 +153,7 @@ func (theme *Theme) SetRoles(roles palette.Roles) {
 	theme.loadedRoles = roles
 	theme.Src = sourceFor(theme.Src.Provider, roles)
 	theme.srcFrom, theme.srcTo = theme.Src, theme.Src
-	theme.srcTween = anim.Tween{Duration: theme.Motion.Field, Ease: anim.EaseChisel}
+	theme.srcTween = anim.Tween{Duration: theme.Motion.Field, Ease: theme.EaseTint}
 	theme.schemeSet = false
 	theme.schemeAnimating = false
 	theme.schemeCache = [schemeCacheSize]schemeCacheEntry{}
@@ -155,7 +161,7 @@ func (theme *Theme) SetRoles(roles palette.Roles) {
 	accent := AccentFromDesktop(roles)
 	theme.schemeFrom, theme.schemeTo = roles, roles
 	theme.accentFrom, theme.accentTo = accent, accent
-	theme.schemeTween = anim.Tween{Duration: theme.Motion.Field, Ease: anim.EaseChisel}
+	theme.schemeTween = anim.Tween{Duration: theme.Motion.Field, Ease: theme.EaseTint}
 	theme.applyScheme(roles, accent)
 }
 
@@ -201,7 +207,7 @@ func (theme *Theme) SetProvider(gtx layout.Context, provider model.Provider) {
 	if !theme.providerSet {
 		theme.providerSet = true
 		theme.Src, theme.srcFrom, theme.srcTo = target, target, target
-		theme.srcTween = anim.Tween{Duration: theme.Motion.Field, Ease: anim.EaseChisel}
+		theme.srcTween = anim.Tween{Duration: theme.Motion.Field, Ease: theme.EaseTint}
 		return
 	}
 	theme.animateSource(gtx)
@@ -209,7 +215,7 @@ func (theme *Theme) SetProvider(gtx layout.Context, provider model.Provider) {
 		return
 	}
 	theme.srcFrom, theme.srcTo = theme.Src, target
-	theme.srcTween = anim.Tween{Duration: theme.Motion.Field, Ease: anim.EaseChisel}
+	theme.srcTween = anim.Tween{Duration: theme.Motion.Field, Ease: theme.EaseTint}
 	theme.srcTween.Set(gtx, 0)
 	theme.srcTween.Set(gtx, 1)
 	theme.animateSource(gtx)
@@ -223,9 +229,9 @@ func (theme *Theme) SetScheme(gtx layout.Context, roles palette.Roles, accent Ac
 		theme.schemeAnimating = false
 		theme.schemeFrom, theme.schemeTo = roles, roles
 		theme.accentFrom, theme.accentTo = accent, accent
-		theme.schemeTween = anim.Tween{Duration: theme.Motion.Field, Ease: anim.EaseChisel}
+		theme.schemeTween = anim.Tween{Duration: theme.Motion.Field, Ease: theme.EaseTint}
 		theme.Src, theme.srcFrom, theme.srcTo = targetSource, targetSource, targetSource
-		theme.srcTween = anim.Tween{Duration: theme.Motion.Field, Ease: anim.EaseChisel}
+		theme.srcTween = anim.Tween{Duration: theme.Motion.Field, Ease: theme.EaseTint}
 		theme.applyScheme(roles, accent)
 		return
 	}
@@ -236,11 +242,11 @@ func (theme *Theme) SetScheme(gtx layout.Context, roles palette.Roles, accent Ac
 	theme.animateSource(gtx)
 	theme.schemeFrom, theme.schemeTo = theme.R, roles
 	theme.accentFrom, theme.accentTo = theme.Accent, accent
-	theme.schemeTween = anim.Tween{Duration: theme.Motion.Field, Ease: anim.EaseChisel}
+	theme.schemeTween = anim.Tween{Duration: theme.Motion.Field, Ease: theme.EaseTint}
 	theme.schemeTween.Set(gtx, 0)
 	theme.schemeTween.Set(gtx, 1)
 	theme.srcFrom, theme.srcTo = theme.Src, targetSource
-	theme.srcTween = anim.Tween{Duration: theme.Motion.Field, Ease: anim.EaseChisel}
+	theme.srcTween = anim.Tween{Duration: theme.Motion.Field, Ease: theme.EaseTint}
 	theme.srcTween.Set(gtx, 0)
 	theme.srcTween.Set(gtx, 1)
 	theme.schemeAnimating = true
@@ -293,6 +299,11 @@ func (theme *Theme) applyScheme(roles palette.Roles, accent Accent) {
 	theme.R.Gold = accent.Fill
 	theme.R.OnGold = accent.On
 	theme.R.GoldInk = accent.Ink
+	// the round styles have one primary colour, so the seek bar and the toggles
+	// follow the play button
+	if !theme.Engraved() {
+		theme.R.Sel, theme.R.OnSel = accent.Fill, accent.On
+	}
 }
 
 // mixRoles blends every colour role from from toward to. It starts from to,

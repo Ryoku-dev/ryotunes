@@ -167,7 +167,7 @@ func presetEqualizer(preset model.EQPreset, enabled bool) model.Equalizer {
 func (p *Page) animateTo(gtx layout.Context, e *env.Env, target model.Equalizer) {
 	p.presetFrom = cloneEqualizer(p.working)
 	p.presetTarget = cloneEqualizer(target)
-	p.presetTween = anim.Tween{Duration: e.Th.Motion.Move, Ease: anim.EaseOutCubic}
+	p.presetTween = anim.Tween{Duration: e.Th.Motion.Move, Ease: e.Th.Ease}
 	p.presetTween.Set(gtx, 0)
 	p.presetTween.Set(gtx, 1)
 	p.presetAnimating = true
@@ -276,7 +276,7 @@ func (p *Page) removeBand(gtx layout.Context, e *env.Env, index int) {
 	}
 	control := &p.bands[index]
 	control.unfold.Duration = e.Th.Motion.HubUnfold
-	control.unfold.Ease = anim.EaseOutCubic
+	control.unfold.Ease = e.Th.Ease
 	if !control.ready {
 		control.unfold.Set(gtx, 1)
 		control.ready = true

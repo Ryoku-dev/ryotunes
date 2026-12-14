@@ -4,8 +4,9 @@ import (
 	"image"
 
 	"gioui.org/layout"
+	"gioui.org/op"
+	"gioui.org/unit"
 
-	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/anim"
 	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/kit"
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/act"
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/env"
@@ -50,7 +51,7 @@ func (bar *PlayerBar) LayoutCompact(gtx layout.Context, e *env.Env) layout.Dimen
 	bar.layoutCompactProgress(gtx, e, widgets.PlaybackDuration(snapshot.Playback.Duration, track.Duration), snapshot.Playback.Paused)
 
 	compact := &bar.compact
-	compact.titleSwap.Ease, compact.artistSwap.Ease = anim.EaseOutCubic, anim.EaseOutCubic
+	compact.titleSwap.Ease, compact.artistSwap.Ease = e.Th.Ease, e.Th.Ease
 	canRate := provider != model.ProviderLocal && provider != model.ProviderRadio
 	key := track.VideoID
 	dimensions := layout.Inset{Top: 8, Left: 13, Right: 13}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
@@ -148,6 +149,15 @@ func (bar *PlayerBar) layoutCompactProgress(gtx layout.Context, e *env.Env, dura
 	}
 	track := image.Rect(corner, gtx.Dp(2), width-corner, gtx.Dp(2)+max(1, gtx.Dp(8)))
 	fraction := float32(min(max(e.Store.PositionAt(gtx.Now)/duration, 0), 1))
+	if !e.Th.Engraved() {
+		progressGTX := gtx
+		progressGTX.Constraints = layout.Exact(image.Pt(track.Dx(), gtx.Dp(unit.Dp(min(e.Th.Spec().Size.BladeTrack, 4)))))
+		offset := op.Offset(image.Pt(corner, 0)).Push(gtx.Ops)
+		kit.BladeProgress{Fraction: float64(fraction)}.Layout(progressGTX, e.Th.Theme)
+		offset.Pop()
+		widgets.ProgressFrame(gtx, e, duration, max(1, track.Dx()), paused)
+		return
+	}
 	live := e.Fx.Wave && !paused
 	look.DrawWave(
 		gtx, e.Th, &bar.compact.wave, track,

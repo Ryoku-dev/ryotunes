@@ -274,7 +274,7 @@ func (p *Page) layoutActs(e *env.Env) layout.Widget {
 		}
 		p.download.Kind, p.download.Icon, p.download.Description = kit.PlaqueQuiet, look.Icon.Download, "Download album"
 		active, progress, current, complete := collectionDownload(e, p.Title(), p.trackIDs, len(p.page.Items))
-		if active {
+		if active && e.Th.Engraved() {
 			p.download.Notch = e.Th.R.Lapis
 		} else {
 			p.download.Notch = color.NRGBA{}
@@ -317,6 +317,10 @@ func (p *Page) layoutActs(e *env.Env) layout.Widget {
 func (p *Page) layoutDownload(gtx layout.Context, e *env.Env, active bool, progress int) layout.Dimensions {
 	dims := p.download.Layout(gtx, e.Th.Theme)
 	if !active {
+		return dims
+	}
+	if !e.Th.Engraved() {
+		widgets.ProgressRing(gtx, e.Th, dims.Size, float32(progress)/100)
 		return dims
 	}
 	height := max(1, gtx.Dp(2))

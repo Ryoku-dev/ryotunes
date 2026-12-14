@@ -387,7 +387,7 @@ func (lyrics *Lyrics) layoutDocument(gtx layout.Context, e *env.Env, size Lyrics
 			// smallest mono in spaced capitals, fg3
 			height := gtx.Dp(18)
 			gtx.Constraints.Min.Y, gtx.Constraints.Max.Y = height, height
-			return layout.Center.Layout(gtx, kit.SpacedCaps(e.Th.Theme, e.Th.T.MonoSm, e.Th.R.Fg3, factTracking, lyrics.sourceLine))
+			return layout.Center.Layout(gtx, look.CapsLabel(e.Th, e.Th.NumSm(), e.Th.R.Fg3, factTracking, lyrics.sourceLine))
 		}),
 	)
 }
@@ -409,7 +409,7 @@ func (lyrics *Lyrics) layoutPlain(gtx layout.Context, e *env.Env, size LyricsSiz
 }
 
 func (lyrics *Lyrics) layoutSynced(gtx layout.Context, e *env.Env, size LyricsSize) layout.Dimensions {
-	lyrics.updateLineMotion(gtx, e.Th.Motion.Field)
+	lyrics.updateLineMotion(gtx, e, e.Th.Motion.Field)
 	viewport := gtx.Constraints.Max.Y
 	rowHeight := gtx.Dp(88)
 	if size == LyricsStage {
@@ -686,22 +686,22 @@ func lyricStyles(e *env.Env, size LyricsSize) (active, resting libtheme.TextStyl
 	}
 }
 
-func (lyrics *Lyrics) updateLineMotion(gtx layout.Context, duration time.Duration) {
+func (lyrics *Lyrics) updateLineMotion(gtx layout.Context, e *env.Env, duration time.Duration) {
 	motion := &lyrics.lineMotion
 	if !motion.ready {
 		motion.current, motion.previous = lyrics.active, -1
-		motion.currentTween = anim.Tween{Duration: duration, Ease: look.EaseEmphasizedDecelerate}
+		motion.currentTween = anim.Tween{Duration: duration, Ease: e.Th.EaseOpen}
 		motion.currentTween.Set(gtx, 1)
 		motion.currentValue, motion.priorValue, motion.ready = 1, 0, true
 		return
 	}
 	if lyrics.active != motion.current {
 		motion.previous = motion.current
-		motion.priorTween = anim.Tween{Duration: duration, Ease: look.EaseEmphasizedAccelerate}
+		motion.priorTween = anim.Tween{Duration: duration, Ease: e.Th.EaseClose}
 		motion.priorTween.Set(gtx, motion.currentValue)
 		motion.priorTween.Set(gtx, 0)
 		motion.current = lyrics.active
-		motion.currentTween = anim.Tween{Duration: duration, Ease: look.EaseEmphasizedDecelerate}
+		motion.currentTween = anim.Tween{Duration: duration, Ease: e.Th.EaseOpen}
 		motion.currentTween.Set(gtx, 0)
 		motion.currentTween.Set(gtx, 1)
 	}
@@ -728,7 +728,7 @@ func (lyrics *Lyrics) layoutCompact(gtx layout.Context, e *env.Env) layout.Dimen
 		empty := kit.Empty{Icon: look.Icon.Lyrics, Title: "No lyrics for this track"}
 		return empty.Layout(gtx, e.Th.Theme)
 	}
-	lyrics.updateLineMotion(gtx, e.Th.Motion.Field)
+	lyrics.updateLineMotion(gtx, e, e.Th.Motion.Field)
 	center := max(0, lyrics.active)
 	return layout.Flex{Axis: layout.Vertical, Alignment: layout.Middle}.Layout(gtx,
 		layout.Flexed(1, func(gtx layout.Context) layout.Dimensions { return lyrics.compactLine(gtx, e, center-1) }),

@@ -146,7 +146,7 @@ func (sound *Sound) layoutEqualizer(gtx layout.Context, e *env.Env, equalizer mo
 	return sound.equalizer.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 		size := image.Pt(gtx.Constraints.Max.X, gtx.Dp(64))
 		size = gtx.Constraints.Constrain(size)
-		sound.eqWash.Paint(gtx, e.Th, image.Rectangle{Max: size}, gtx.Dp(6))
+		sound.eqWash.PaintOn(gtx, e.Th, &sound.equalizer, image.Rectangle{Max: size}, gtx.Dp(6))
 		defer op.Offset(image.Pt(sound.eqWash.Lean(gtx), 0)).Push(gtx.Ops).Pop()
 		return layout.Inset{Top: unit.Dp(8), Right: unit.Dp(8), Bottom: unit.Dp(8), Left: unit.Dp(8)}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 			return layout.Flex{Axis: layout.Horizontal, Alignment: layout.Middle}.Layout(gtx,
@@ -245,7 +245,7 @@ func soundSliderRow(gtx layout.Context, e *env.Env, label, value string, slider 
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 			return layout.Flex{Axis: layout.Horizontal, Alignment: layout.Middle}.Layout(gtx,
 				layout.Flexed(1, kit.Text(e.Th.Theme, e.Th.T.Label, e.Th.R.Fg2, label)),
-				layout.Rigid(kit.Text(e.Th.Theme, e.Th.T.Mono, e.Th.R.Fg3, value)),
+				layout.Rigid(kit.Text(e.Th.Theme, e.Th.Num(), e.Th.R.Fg3, value)),
 			)
 		}),
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions { return slider.Layout(gtx, e.Th.Theme) }),

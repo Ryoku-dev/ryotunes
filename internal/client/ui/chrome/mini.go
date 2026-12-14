@@ -14,7 +14,6 @@ import (
 	"gioui.org/text"
 	"gioui.org/unit"
 
-	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/anim"
 	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/kit"
 	"github.com/ryoku-dev/ryotunes/internal/client/state"
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/env"
@@ -84,8 +83,8 @@ func (mini *Mini) Layout(gtx layout.Context, e *env.Env) layout.Dimensions {
 	// visible)
 	plane := e.Th.Planes()
 	paint.FillShape(gtx.Ops, plane.Pane, clip.Rect(image.Rectangle{Max: size}).Op())
-	mini.layoutSwap.Ease, mini.titleSwap.Ease, mini.artistSwap.Ease = anim.EaseOutCubic, anim.EaseOutCubic, anim.EaseOutCubic
-	mini.landscapeTitleSwap.Ease = anim.EaseOutCubic
+	mini.layoutSwap.Ease, mini.titleSwap.Ease, mini.artistSwap.Ease = e.Th.Ease, e.Th.Ease, e.Th.Ease
+	mini.landscapeTitleSwap.Ease = e.Th.Ease
 
 	snapshot := e.Store.Snapshot()
 	var cover string
@@ -210,7 +209,7 @@ func (mini *Mini) layoutLandscapeColumn(gtx layout.Context, e *env.Env, snapshot
 		provider = model.ProviderOf(track.VideoID)
 		if mini.showLyrics && provider != model.ProviderRadio {
 			mini.lyrics.ensure(gtx, e)
-			mini.lyrics.updateLineMotion(gtx, e.Th.Motion.Field)
+			mini.lyrics.updateLineMotion(gtx, e, e.Th.Motion.Field)
 			key = mini.landscapeHeadingKey(track.VideoID, true, mini.lyrics.active)
 		}
 	}
@@ -224,7 +223,7 @@ func (mini *Mini) layoutLandscapeColumn(gtx layout.Context, e *env.Env, snapshot
 		mini.transport.Gap = 8
 	}
 
-	mini.landscapeTitleSwap.Ease = anim.EaseOutCubic
+	mini.landscapeTitleSwap.Ease = e.Th.Ease
 	return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 		layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
 			size := gtx.Constraints.Max
@@ -308,7 +307,7 @@ func stageWidth(gtx layout.Context, y int) int {
 // queue), as the player bar sets them.
 func (mini *Mini) layoutTrackStage(gtx layout.Context, e *env.Env, title, artists string, provider model.Provider, snapshot state.State) layout.Dimensions {
 	size := gtx.Constraints.Max
-	mini.facts.update(provider, snapshot.Queue.CurrentIndex, len(snapshot.Queue.Items))
+	mini.facts.update(e.Th, provider, snapshot.Queue.CurrentIndex, len(snapshot.Queue.Items))
 	block := func(gtx layout.Context) layout.Dimensions {
 		children := [4]layout.FlexChild{
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions {

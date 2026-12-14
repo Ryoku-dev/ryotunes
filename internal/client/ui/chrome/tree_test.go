@@ -375,19 +375,20 @@ func TestSearchUnderlineFoldsAccents(t *testing.T) {
 
 func TestSettingsOutlineFallsBackToChipsWhenTheSidebarIsShort(t *testing.T) {
 	gtx := layout.Context{Metric: unit.Metric{PxPerDp: 1, PxPerSp: 1}}
+	th := newPlayerHarness(t).theme
 	var sidebar Sidebar
 	sidebar.tree.initialize()
 	// the owner's window (800 tall at 110 %) leaves the tree about 623 dp
-	if !sidebar.OutlineFits(gtx, 623) {
+	if !sidebar.OutlineFits(gtx, th, 623) {
 		t.Fatal("the outline did not fit the owner's window")
 	}
 	// the 560 dp minimum window leaves the tree about 456 dp: the playlists keep it
-	if sidebar.OutlineFits(gtx, 456) {
+	if sidebar.OutlineFits(gtx, th, 456) {
 		t.Fatal("the outline starved the playlists in the smallest window")
 	}
 	// with the Playlists folder shut the same window has room for it
 	sidebar.tree.open = false
-	if !sidebar.OutlineFits(gtx, 456) {
+	if !sidebar.OutlineFits(gtx, th, 456) {
 		t.Fatal("the outline found no room beside a shut Playlists folder")
 	}
 }

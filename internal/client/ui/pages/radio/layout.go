@@ -47,7 +47,7 @@ func (p *Page) Layout(gtx layout.Context, e *env.Env) layout.Dimensions {
 			}
 			p.strip.Set(0, "Stations", len(p.stations), false)
 			p.strip.Set(1, "Favourites", len(favouriteStations(snapshot.Personal, nil)), false)
-			p.header.Specs = p.strip.Specs(p.loaded)
+			p.header.Specs = p.strip.Specs(e.Th, p.loaded)
 			return p.header.Layout(gtx, e, "Radio", "Live stations from around the world.", nil)
 		},
 		p.controls(e),
@@ -109,7 +109,7 @@ func (p *Page) controls(e *env.Env) layout.Widget {
 	return func(gtx layout.Context) layout.Dimensions {
 		p.filters.Labels = radioFilters
 		p.filters.Selected = p.selected
-		filters := func(gtx layout.Context) layout.Dimensions { return p.filters.Layout(gtx, e.Th.Theme) }
+		filters := func(gtx layout.Context) layout.Dimensions { return p.filters.Layout(gtx, e.Th) }
 		field := func(gtx layout.Context) layout.Dimensions {
 			gtx.Constraints.Min.X = min(gtx.Constraints.Max.X, gtx.Dp(260))
 			gtx.Constraints.Max.X = min(gtx.Constraints.Max.X, gtx.Dp(320))
@@ -248,7 +248,7 @@ func (p *Page) groupWidgets(e *env.Env, personal state.Personal, groups []statio
 	columns := stationColumns(width)
 	for number, group := range groups {
 		if group.title != "" {
-			title, mark := group.title, kit.Ordinal(number+1, len(groups))
+			title, mark := group.title, look.Ordinal(e.Th, number+1, len(groups))
 			children = append(children, func(gtx layout.Context) layout.Dimensions {
 				return widgets.RuledHead(gtx, e, title, mark, nil)
 			})

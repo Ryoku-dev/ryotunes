@@ -8,7 +8,6 @@ import (
 	"gioui.org/op/paint"
 	"gioui.org/unit"
 
-	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/anim"
 	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/kit"
 	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/tokens"
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/env"
@@ -46,7 +45,7 @@ func (panel *RightPanel) Layout(gtx layout.Context, e *env.Env) layout.Dimension
 	panel.close.Kind = kit.PlaqueQuiet
 	panel.close.Description = "Close panel"
 	panel.close.Small = true
-	panel.body.Ease = anim.EaseOutCubic
+	panel.body.Ease = e.Th.Ease
 
 	return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
@@ -59,6 +58,9 @@ func (panel *RightPanel) Layout(gtx layout.Context, e *env.Env) layout.Dimension
 						if index, changed := panel.tabs.Changed(); changed {
 							e.Nav.OpenPanel(rightPanelAt(index))
 						}
+						if !e.Th.Engraved() {
+							dims.Size.X = max(dims.Size.X, gtx.Constraints.Min.X)
+						}
 						return dims
 					}),
 					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
@@ -70,6 +72,9 @@ func (panel *RightPanel) Layout(gtx layout.Context, e *env.Env) layout.Dimension
 					}),
 				)
 			})
+			if !e.Th.Engraved() {
+				return dims
+			}
 			hair := max(1, gtx.Dp(unit.Dp(tokens.SizeHairline)))
 			inset := gtx.Dp(13)
 			rule := image.Rect(inset, height-hair, max(inset, dims.Size.X-inset), height)

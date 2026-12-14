@@ -64,12 +64,8 @@ github.com/ncruces/go-strftime v1.1.0/go.mod h1:yVaq7iwCN09vHRrKBrrflXT0M9tTMG2K
 github.com/pmezard/go-difflib v1.0.0/go.mod h1:iKH77koFhYxTK1pcRnkKkqfTogsbg7gZNVY4sRDYZ/4=
 github.com/remyoudompheng/bigfft v0.0.0-20230129092748-24d4a6f8daec h1:W09IVJc94icq4NjY3clb7Lk8O1qJ8BdBEF8z0ibU0rE=
 github.com/remyoudompheng/bigfft v0.0.0-20230129092748-24d4a6f8daec/go.mod h1:qqbHyh8v60DhA7CoWK5oRCqLrMHRGoxYCSS9EjAz6Eo=
-github.com/ryoku-dev/ryoku/docs/lithic/library/go v0.0.0-20261116191400-64e30bdbb6e5 h1:BtymoZ2bMIHuwPXnjIOreALvzrhsEAlyn0YLpdNhVKA=
-github.com/ryoku-dev/ryoku/docs/lithic/library/go v0.0.0-20261116191400-64e30bdbb6e5/go.mod h1:KaOAgjp5MJ9+PMhWHUA9C1tFFKyQatvdyypk9vjlriY=
-github.com/ryoku-dev/ryoku/docs/lithic/library/go v0.0.0-20261116195054-96ae6fe8318b h1:ZNr1gtZ+xm3Xbi0Oc+FRZQGSto1O0wWZjMOZcGPRjfA=
-github.com/ryoku-dev/ryoku/docs/lithic/library/go v0.0.0-20261116195054-96ae6fe8318b/go.mod h1:KaOAgjp5MJ9+PMhWHUA9C1tFFKyQatvdyypk9vjlriY=
-github.com/ryoku-dev/ryoku/docs/lithic/library/go v0.0.0-20261116200446-ced944d1bcbf h1:KEFZi8J+PDfjn+7cVog5alFGyvcVA0GtTj0Tc0kJqk8=
-github.com/ryoku-dev/ryoku/docs/lithic/library/go v0.0.0-20261116200446-ced944d1bcbf/go.mod h1:KaOAgjp5MJ9+PMhWHUA9C1tFFKyQatvdyypk9vjlriY=
+github.com/ryoku-dev/ryoku/docs/lithic/library/go v0.0.0-20261214032041-f91fcb3ae528 h1:Qe0HpzlIhyCupITKDSv/oG+TiAwcj+Y011YGUtG1XTY=
+github.com/ryoku-dev/ryoku/docs/lithic/library/go v0.0.0-20261214032041-f91fcb3ae528/go.mod h1:KaOAgjp5MJ9+PMhWHUA9C1tFFKyQatvdyypk9vjlriY=
 github.com/sirupsen/logrus v1.9.3 h1:dueUQJ1C2q9oE3F7wvmSGAaVtTmUizReu6fjN8uqzbQ=
 github.com/sirupsen/logrus v1.9.3/go.mod h1:naHLuLoDiP4jHNo9R0sCBMtWGeIprob74mVsIT4qYEQ=
 github.com/stretchr/objx v0.1.0/go.mod h1:HFkY916IF+rwdDfMAkV7OtwuqBVzrE8GR6GFx+wExME=

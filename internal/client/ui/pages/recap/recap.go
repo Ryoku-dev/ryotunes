@@ -131,7 +131,7 @@ func (p *Page) Layout(gtx layout.Context, e *env.Env) layout.Dimensions {
 			p.strip.Set(1, "Plays", p.recap.Plays, p.loaded)
 			p.strip.Set(2, "Songs", p.recap.SongCount, p.loaded)
 			p.strip.Set(3, "Artists", p.recap.ArtistCount, p.loaded)
-			p.header.Specs = p.strip.Specs(p.loaded)
+			p.header.Specs = p.strip.Specs(e.Th, p.loaded)
 			return p.header.Layout(gtx, e, "Recap", "Your week in music, counted on this machine.", nil)
 		},
 	}
@@ -321,13 +321,13 @@ func (p *Page) drawSong(gtx layout.Context, e *env.Env, row *recapRow, ordinal i
 	row.wash.Update(gtx, th, row.click.Hovered(), row.click.Pressed())
 	dims := row.click.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 		bounds := image.Rectangle{Max: size}
-		row.wash.Paint(gtx, th, bounds, gtx.Dp(th.Cut.Small))
+		row.wash.PaintOn(gtx, th, &row.click, bounds, gtx.Dp(th.Cut.Small))
 		lean := op.Offset(image.Pt(int(row.wash.Lean(gtx)), 0)).Push(gtx.Ops)
 		defer lean.Pop()
 		ordinalCell := gtx
 		ordinalCell.Constraints = layout.Exact(image.Pt(gtx.Dp(24), gtx.Dp(16)))
 		stack := op.Offset(image.Pt(gtx.Dp(13), (height-gtx.Dp(16))/2)).Push(gtx.Ops)
-		kit.Label{Style: th.T.MonoSm, Color: th.R.Fg3, MaxLines: 1}.Layout(ordinalCell, th.Theme, strconv.Itoa(ordinal))
+		kit.Label{Style: th.NumSm(), Color: th.R.Fg3, MaxLines: 1}.Layout(ordinalCell, th.Theme, strconv.Itoa(ordinal))
 		stack.Pop()
 		artStack := op.Offset(image.Pt(gtx.Dp(47), (height-gtx.Dp(40))/2)).Push(gtx.Ops)
 		look.Art(gtx, th, e.Art, thumbnailURL(song.Track), image.Pt(gtx.Dp(40), gtx.Dp(40)), look.Shape{Cut: 6})
@@ -335,10 +335,11 @@ func (p *Page) drawSong(gtx layout.Context, e *env.Env, row *recapRow, ordinal i
 		textX := gtx.Dp(99)
 		timeWidth := gtx.Dp(110)
 		textCell := gtx
-		textCell.Constraints = layout.Constraints{Max: image.Pt(max(0, size.X-textX-timeWidth-gtx.Dp(13)), height)}
+		textCell.Constraints = layout.Exact(image.Pt(max(0, size.X-textX-timeWidth-gtx.Dp(13)), height))
 		textStack := op.Offset(image.Pt(textX, 0)).Push(gtx.Ops)
-		layout.Center.Layout(textCell, func(gtx layout.Context) layout.Dimensions {
-			return layout.Flex{Axis: layout.Vertical, Alignment: layout.Middle}.Layout(gtx,
+		layout.W.Layout(textCell, func(gtx layout.Context) layout.Dimensions {
+			gtx.Constraints.Min.Y = 0
+			return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 					return kit.Label{Style: th.T.Row, Color: th.R.Fg, MaxLines: 1}.Layout(gtx, th.Theme, song.Track.Title)
 				}),
@@ -351,8 +352,9 @@ func (p *Page) drawSong(gtx layout.Context, e *env.Env, row *recapRow, ordinal i
 		timeCell := gtx
 		timeCell.Constraints = layout.Exact(image.Pt(timeWidth, height))
 		timeStack := op.Offset(image.Pt(size.X-timeWidth-gtx.Dp(13), 0)).Push(gtx.Ops)
-		layout.Center.Layout(timeCell, func(gtx layout.Context) layout.Dimensions {
-			return kit.Label{Style: th.T.Mono, Color: th.R.Fg2, MaxLines: 1}.Layout(gtx, th.Theme, listenTime(song.Ms))
+		layout.E.Layout(timeCell, func(gtx layout.Context) layout.Dimensions {
+			gtx.Constraints.Min.Y = 0
+			return kit.Label{Style: th.Num(), Color: th.R.Fg2, MaxLines: 1}.Layout(gtx, th.Theme, listenTime(song.Ms))
 		})
 		timeStack.Pop()
 		if gtx.Focused(&row.click.Clickable) {
@@ -395,23 +397,25 @@ func (p *Page) drawArtist(gtx layout.Context, e *env.Env, line model.RecapArtist
 	row.wash.Update(gtx, th, row.click.Hovered(), row.click.Pressed())
 	dims := row.click.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 		bounds := image.Rectangle{Max: size}
-		row.wash.Paint(gtx, th, bounds, gtx.Dp(th.Cut.Small))
+		row.wash.PaintOn(gtx, th, &row.click, bounds, gtx.Dp(th.Cut.Small))
 		lean := op.Offset(image.Pt(int(row.wash.Lean(gtx)), 0)).Push(gtx.Ops)
 		defer lean.Pop()
 		nameCell := gtx
-		nameCell.Constraints = layout.Constraints{Max: image.Pt(size.X/2, height)}
+		nameCell.Constraints = layout.Exact(image.Pt(size.X/2-gtx.Dp(13), height))
 		nameStack := op.Offset(image.Pt(gtx.Dp(13), 0)).Push(gtx.Ops)
-		layout.Center.Layout(nameCell, func(gtx layout.Context) layout.Dimensions {
+		layout.W.Layout(nameCell, func(gtx layout.Context) layout.Dimensions {
+			gtx.Constraints.Min.Y = 0
 			return kit.Label{Style: th.T.Row, Color: th.R.Fg, MaxLines: 1}.Layout(gtx, th.Theme, line.Name)
 		})
 		nameStack.Pop()
 		trailing := listenTime(line.Ms) + " · " + strconv.Itoa(line.Songs) + " songs"
 		timeCell := gtx
-		timeCell.Constraints = layout.Constraints{Max: image.Pt(size.X/2, height)}
+		timeCell.Constraints = layout.Exact(image.Pt(size.X/2, height))
 		timeStack := op.Offset(image.Pt(size.X/2, 0)).Push(gtx.Ops)
 		layout.E.Layout(timeCell, func(gtx layout.Context) layout.Dimensions {
+			gtx.Constraints.Min.Y = 0
 			return layout.Inset{Right: th.Sp.S3}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-				return kit.Label{Style: th.T.Mono, Color: th.R.Fg2, MaxLines: 1}.Layout(gtx, th.Theme, trailing)
+				return kit.Label{Style: th.Num(), Color: th.R.Fg2, MaxLines: 1}.Layout(gtx, th.Theme, trailing)
 			})
 		})
 		timeStack.Pop()
@@ -461,17 +465,18 @@ func (p *Page) drawHeard(gtx layout.Context, e *env.Env, song model.RecapTrack) 
 	row.wash.Update(gtx, th, row.click.Hovered(), row.click.Pressed())
 	dims := row.click.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 		bounds := image.Rectangle{Max: size}
-		row.wash.Paint(gtx, th, bounds, gtx.Dp(th.Cut.Small))
+		row.wash.PaintOn(gtx, th, &row.click, bounds, gtx.Dp(th.Cut.Small))
 		lean := op.Offset(image.Pt(int(row.wash.Lean(gtx)), 0)).Push(gtx.Ops)
 		defer lean.Pop()
 		artStack := op.Offset(image.Pt(gtx.Dp(13), (height-gtx.Dp(32))/2)).Push(gtx.Ops)
 		look.Art(gtx, th, e.Art, thumbnailURL(song.Track), image.Pt(gtx.Dp(32), gtx.Dp(32)), look.Shape{Cut: 5})
 		artStack.Pop()
 		textCell := gtx
-		textCell.Constraints = layout.Constraints{Max: image.Pt(max(0, size.X-gtx.Dp(58)-gtx.Dp(13)), height)}
+		textCell.Constraints = layout.Exact(image.Pt(max(0, size.X-gtx.Dp(58)-gtx.Dp(13)), height))
 		textStack := op.Offset(image.Pt(gtx.Dp(58), 0)).Push(gtx.Ops)
-		layout.Center.Layout(textCell, func(gtx layout.Context) layout.Dimensions {
-			return layout.Flex{Axis: layout.Vertical, Alignment: layout.Middle}.Layout(gtx,
+		layout.W.Layout(textCell, func(gtx layout.Context) layout.Dimensions {
+			gtx.Constraints.Min.Y = 0
+			return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 					return kit.Label{Style: th.T.Label, Color: th.R.Fg, MaxLines: 1}.Layout(gtx, th.Theme, song.Track.Title)
 				}),

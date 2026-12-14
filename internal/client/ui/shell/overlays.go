@@ -27,7 +27,9 @@ func (s *uiShell) layoutOverlays(gtx layout.Context, e *env.Env) {
 		placardContext.Constraints.Min.Y = height
 		placardContext.Constraints.Max.Y = height
 	}
-	s.placards.Layout(placardContext, e.Th.Theme)
+	layout.Inset{Left: e.Th.Sp.S4, Right: e.Th.Sp.S4}.Layout(placardContext, func(gtx layout.Context) layout.Dimensions {
+		return s.placards.Layout(gtx, e.Th.Theme)
+	})
 	s.notices.act(gtx, &s.placards)
 	s.overlays.Layout(gtx, e.Th)
 }

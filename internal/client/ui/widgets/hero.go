@@ -2,6 +2,7 @@ package widgets
 
 import (
 	"image"
+	"slices"
 	"strings"
 
 	"gioui.org/layout"
@@ -95,7 +96,14 @@ func (h *Hero) prepareFacts(meta []kit.Span) []heroFact {
 }
 
 func heroFactLayout(gtx layout.Context, e *env.Env, meta []kit.Span, fact heroFact) layout.Dimensions {
-	return kit.Sentence(gtx, e.Th.Theme, e.Th.T.Proof, e.Th.R.Fg2, meta[fact.start:fact.end])
+	spans := meta[fact.start:fact.end]
+	if !e.Th.Engraved() {
+		spans = slices.Clone(spans)
+		for index := range spans {
+			spans[index].Mono = false
+		}
+	}
+	return kit.Sentence(gtx, e.Th.Theme, e.Th.T.Proof, e.Th.R.Fg2, spans)
 }
 
 func (h *Hero) layoutMeta(gtx layout.Context, e *env.Env, content HeroContent) layout.Dimensions {
@@ -216,7 +224,7 @@ func (h *Hero) resolveTint(gtx layout.Context, e *env.Env, rawURL string) look.A
 		if !h.tintSet {
 			h.tint = e.Th.Accent
 			h.tintFrom, h.tintTo = h.tint, h.tint
-			h.tintTween = anim.Tween{Duration: e.Th.Motion.Field, Ease: anim.EaseChisel}
+			h.tintTween = anim.Tween{Duration: e.Th.Motion.Field, Ease: e.Th.EaseTint}
 			h.tintSet = true
 		}
 		return h.advanceTint(gtx)
@@ -227,7 +235,7 @@ func (h *Hero) resolveTint(gtx layout.Context, e *env.Env, rawURL string) look.A
 	}
 	if !h.tintSet {
 		h.tint, h.tintFrom, h.tintTo = target, target, target
-		h.tintTween = anim.Tween{Duration: e.Th.Motion.Field, Ease: anim.EaseChisel}
+		h.tintTween = anim.Tween{Duration: e.Th.Motion.Field, Ease: e.Th.EaseTint}
 		h.tintSet = true
 		return h.tint
 	}
@@ -236,7 +244,7 @@ func (h *Hero) resolveTint(gtx layout.Context, e *env.Env, rawURL string) look.A
 		return h.tint
 	}
 	h.tintFrom, h.tintTo = h.tint, target
-	h.tintTween = anim.Tween{Duration: e.Th.Motion.Field, Ease: anim.EaseChisel}
+	h.tintTween = anim.Tween{Duration: e.Th.Motion.Field, Ease: e.Th.EaseTint}
 	h.tintTween.Set(gtx, 0)
 	h.tintTween.Set(gtx, 1)
 	return h.advanceTint(gtx)
@@ -290,7 +298,7 @@ func (h *Hero) copy(gtx layout.Context, e *env.Env, content HeroContent) layout.
 	if strings.TrimSpace(content.Kind) != "" {
 		children = append(children,
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-				return kit.LayoutSpacedCaps(gtx, e.Th.Theme, e.Th.T.Group, e.Th.R.Fg2, heroKindTracking, content.Kind)
+				return look.Caps(gtx, e.Th, e.Th.T.Group, e.Th.R.Fg2, heroKindTracking, content.Kind)
 			}),
 			layout.Rigid(layout.Spacer{Height: unit.Dp(4)}.Layout),
 		)
@@ -526,7 +534,7 @@ func (h *Header) specStrip(gtx layout.Context, th *look.Theme) layout.Dimensions
 			x += gtx.Dp(headSpecGap)
 		}
 		offset := op.Offset(image.Pt(x, 0)).Push(gtx.Ops)
-		label := kit.LayoutSpacedCaps(gtx, th.Theme, th.T.MonoSm, th.R.Fg3, headSpecTracking, spec.Label)
+		label := look.Caps(gtx, th, th.NumSm(), th.R.Fg3, headSpecTracking, spec.Label)
 		offset.Pop()
 		x += label.Size.X + gtx.Dp(headSpecLabelGap)
 		ink := th.R.Fg
@@ -534,7 +542,7 @@ func (h *Header) specStrip(gtx layout.Context, th *look.Theme) layout.Dimensions
 			ink = th.R.Sel
 		}
 		offset = op.Offset(image.Pt(x, 0)).Push(gtx.Ops)
-		value := h.rolls[index].Layout(gtx, th, th.T.MonoSm, ink, spec.Value)
+		value := h.rolls[index].Layout(gtx, th, th.NumSm(), ink, spec.Value)
 		offset.Pop()
 		x += value.Size.X
 		height = max(height, label.Size.Y, value.Size.Y)
@@ -654,15 +662,29 @@ func (h *Header) words(gtx layout.Context, e *env.Env, title, sentence string, t
 	if actionsWidth > 0 {
 		titleWidth = max(0, width-actionsWidth-gtx.Dp(headActionsGap))
 	}
+	// actions that would break the title take a line of their own under it
+	stacked := false
+	if actionsWidth > 0 {
+		titleGTX.Constraints = layout.Constraints{Max: image.Pt(1<<20, gtx.Constraints.Max.Y)}
+		record := op.Record(gtx.Ops)
+		natural := kit.Label{Style: headTitleStyle(th, h.Sentence), MaxLines: 1}.Layout(titleGTX, th.Theme, title).Size.X
+		record.Stop()
+		if stacked = natural > titleWidth && strings.IndexByte(title, ' ') < 0; stacked {
+			titleWidth = width
+		}
+	}
 	titleGTX.Constraints = layout.Constraints{Max: image.Pt(titleWidth, gtx.Constraints.Max.Y)}
 	record := op.Record(gtx.Ops)
 	titleDims := kit.Label{Style: headTitleStyle(th, h.Sentence), Color: th.R.Fg, MaxLines: 2}.Layout(titleGTX, th.Theme, title)
 	titleCall := record.Stop()
 	line := max(titleDims.Size.Y, actionsHeight)
+	if stacked {
+		line = titleDims.Size.Y
+	}
 	offset := op.Offset(image.Pt(0, (line-titleDims.Size.Y)/2)).Push(gtx.Ops)
 	titleCall.Add(gtx.Ops)
 	offset.Pop()
-	if actionsWidth > 0 {
+	if actionsWidth > 0 && !stacked {
 		offset := op.Offset(image.Pt(width-actionsWidth, (line-actionsHeight)/2)).Push(gtx.Ops)
 		actions.Add(gtx.Ops)
 		offset.Pop()
@@ -696,6 +718,13 @@ func (h *Header) words(gtx layout.Context, e *env.Env, title, sentence string, t
 		dimensions := h.specStrip(strip, th)
 		offset.Pop()
 		y += dimensions.Size.Y
+	}
+	if stacked {
+		y += gtx.Dp(headActionsGap)
+		offset := op.Offset(image.Pt(0, y)).Push(gtx.Ops)
+		actions.Add(gtx.Ops)
+		offset.Pop()
+		y += actionsHeight
 	}
 	return y
 }

@@ -79,7 +79,7 @@ func (p *Page) Masthead() (part, partGloss string, progress float32) {
 }
 
 func (p *Page) handleActions(gtx layout.Context, e *env.Env, jobs []model.DownloadEntry) {
-	if p.openFolder.Clicked(gtx) {
+	if p.openFolder.Clicked(gtx) || p.openIcon.Clicked(gtx) {
 		openDownloadFolder(e)
 	}
 	if p.clear.Clicked(gtx) && terminalCount(jobs) > 0 && e.Confirm != nil {
@@ -101,7 +101,7 @@ func (p *Page) layoutHeader(gtx layout.Context, e *env.Env, counts []int) layout
 	p.strip.Set(0, "Active", counts[downloadFilterActive], counts[downloadFilterActive] > 0)
 	p.strip.Set(1, "Saved", counts[downloadFilterSaved], false)
 	p.strip.Set(2, "Failed", counts[downloadFilterFailed], counts[downloadFilterFailed] > 0)
-	p.header.Specs = p.strip.Specs(true)
+	p.header.Specs = p.strip.Specs(e.Th, true)
 	return p.header.Layout(gtx, e, "Downloads", "Saved songs play from their files, even offline.", nil)
 }
 
@@ -110,9 +110,16 @@ func (p *Page) layoutControls(gtx layout.Context, e *env.Env, empty bool) layout
 	p.clear.Kind, p.clear.Label = kit.PlaqueQuiet, "Clear history"
 	p.settings.Kind, p.settings.Icon, p.settings.Label = kit.PlaqueQuiet, look.Icon.Settings, "Settings"
 	children := []layout.FlexChild{
-		layout.Flexed(1, func(gtx layout.Context) layout.Dimensions { return p.filter.Layout(gtx, e.Th.Theme) }),
+		layout.Flexed(1, func(gtx layout.Context) layout.Dimensions { return p.filter.Layout(gtx, e.Th) }),
 		layout.Rigid(layout.Spacer{Width: unit.Dp(13)}.Layout),
-		layout.Rigid(func(gtx layout.Context) layout.Dimensions { return p.openFolder.Layout(gtx, e.Th.Theme) }),
+		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+			if e.Th.Class == look.Compact {
+				// the chips need the room a label would take
+				p.openIcon.Kind, p.openIcon.Icon, p.openIcon.Description = kit.PlaqueQuiet, look.Icon.Folder, "Open folder"
+				return p.openIcon.Layout(gtx, e.Th.Theme)
+			}
+			return p.openFolder.Layout(gtx, e.Th.Theme)
+		}),
 	}
 	if p.filter.Counts[downloadFilterSaved]+p.filter.Counts[downloadFilterFailed] > 0 && e.Th.Class != look.Compact {
 		children = append(children,
@@ -195,7 +202,7 @@ func (p *Page) layoutDownloadSlot(gtx layout.Context, e *env.Env, jobs []model.D
 					}),
 					layout.Rigid(layout.Spacer{Height: e.Th.Sp.S3}.Layout),
 					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-						return kit.SlabContent(gtx, e.Th.Theme, kit.Facts(e.Th.Theme, downloadFacts(jobs, p.usedBytes)))
+						return kit.SlabContent(gtx, e.Th.Theme, kit.Facts(e.Th.Theme, downloadFacts(jobs, p.usedBytes, e.Th.Engraved())))
 					}),
 				)
 			})
@@ -274,7 +281,7 @@ func downloadFilterCounts(jobs []model.DownloadEntry) []int {
 	return counts
 }
 
-func downloadFacts(jobs []model.DownloadEntry, used int64) []kit.Fact {
+func downloadFacts(jobs []model.DownloadEntry, used int64, mono bool) []kit.Fact {
 	location, format := "Not set", "Original"
 	for _, job := range jobs {
 		if path := strings.TrimSpace(job.Settings.Path); path != "" {
@@ -289,7 +296,7 @@ func downloadFacts(jobs []model.DownloadEntry, used int64) []kit.Fact {
 	}
 	return []kit.Fact{
 		{Label: "Location", Value: location, Mono: true},
-		{Label: "Used space", Value: formatBytes(used), Mono: true},
+		{Label: "Used space", Value: formatBytes(used), Mono: mono},
 		{Label: "Format", Value: format},
 	}
 }

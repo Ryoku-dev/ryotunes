@@ -76,7 +76,7 @@ func (control *WindowControl) Layout(gtx layout.Context, th *Theme) layout.Dimen
 		if control.Icon != nil {
 			iconSize := min(gtx.Dp(iconDp), min(bounds.Dx(), bounds.Dy()))
 			offset := op.Offset(image.Pt((bounds.Dx()-iconSize)/2, (bounds.Dy()-iconSize)/2+sink)).Push(gtx.Ops)
-			DrawGlyph(gtx, control.Icon, palette.Mix(th.R.Fg2, th.R.Fg, control.wash.hovered), iconSize, angle, scale)
+			DrawGlyph(gtx, th, control.Icon, palette.Mix(th.R.Fg2, th.R.Fg, control.wash.hovered), iconSize, angle, scale)
 			offset.Pop()
 		}
 		return layout.Dimensions{Size: bounds.Size()}

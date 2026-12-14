@@ -169,7 +169,7 @@ func (v *insightsView) layout(e *env.Env) layout.Widget {
 		return nil
 	}
 	v.prepare()
-	charted := len(v.readings[0].values) >= 2
+	charted := !v.quiet && len(v.readings[0].values) >= 2
 	if len(v.facts) == 0 && !charted && !v.quiet {
 		return nil
 	}
@@ -183,7 +183,7 @@ func (v *insightsView) draw(gtx layout.Context, e *env.Env, charted bool) layout
 	fraction := v.up.Fraction(gtx, th, true)
 	mark := ""
 	if charted || v.quiet {
-		mark = kit.Pad2(readingDays) + " days"
+		mark = look.Count(e.Th, readingDays) + " days"
 	}
 	children := [4]layout.FlexChild{
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
@@ -229,7 +229,7 @@ func (v *insightsView) datasheet(gtx layout.Context, e *env.Env) layout.Dimensio
 	keyWidth := 0
 	for index, fact := range v.facts {
 		record := op.Record(gtx.Ops)
-		size := kit.LayoutSpacedCaps(gtx, th.Theme, th.T.MonoSm, th.R.Fg3, 1.2, fact.key).Size
+		size := look.Caps(gtx, th, th.NumSm(), th.R.Fg3, 1.2, fact.key).Size
 		call := record.Stop()
 		offset := op.Offset(image.Pt(0, index*row+(row-size.Y)/2)).Push(gtx.Ops)
 		call.Add(gtx.Ops)
@@ -240,7 +240,9 @@ func (v *insightsView) datasheet(gtx layout.Context, e *env.Env) layout.Dimensio
 	hair := max(1, gtx.Dp(tokens.SizeHairline))
 	height := row * len(v.facts)
 	ruleX := keyWidth + gap
-	paint.FillShape(gtx.Ops, th.R.Vein, clip.Rect(image.Rect(ruleX, 0, ruleX+hair, height)).Op())
+	if th.Engraved() {
+		paint.FillShape(gtx.Ops, th.R.Vein, clip.Rect(image.Rect(ruleX, 0, ruleX+hair, height)).Op())
+	}
 	valueX := ruleX + hair + gap
 	valueGTX := gtx
 	valueGTX.Constraints.Max.X = max(0, gtx.Constraints.Max.X-valueX)

@@ -30,6 +30,14 @@ const (
 	ContentMinWithPanel unit.Dp = 520
 )
 
+// BottomNavHeight is the compact navigation bar's: BottomNav, or the style's.
+func (theme *Theme) BottomNavHeight() unit.Dp {
+	if theme.Engraved() {
+		return BottomNav
+	}
+	return unit.Dp(theme.Spec().Size.RailBottomHeight)
+}
+
 // ClassFor resolves the frame structure for a width in dp.
 func ClassFor(widthDp float32) Class {
 	switch {

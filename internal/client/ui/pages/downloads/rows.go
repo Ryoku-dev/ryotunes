@@ -90,12 +90,20 @@ func (r *downloadRow) layout(gtx layout.Context, e *env.Env, job model.DownloadE
 			return look.Art(gtx, e.Th, e.Art, job.Thumbnail, size, look.Shape{Cut: unit.Dp(6)})
 		}
 		return layout.Center.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-			return look.Icon.Download.Layout(gtx, e.Th.R.Fg2)
+			return kit.IconIn(e.Th.Theme, look.Icon.Download).Layout(gtx, e.Th.R.Fg2)
 		})
 	}
 	content := kit.TabletContent{
 		Mark: mark, Title: job.Title, Facts: strings.TrimSpace(job.Artists),
 		Claim: claim, Proof: proof, Tone: tone, Progress: -1, Action: &r.action,
+	}
+	if job.Status == model.DownloadStatusFailed && e.Th.Class == look.Compact {
+		// the reason would squeeze the title out of a narrow row
+		content.Facts, content.Proof = strings.TrimPrefix(content.Facts+" · "+proof, " · "), ""
+	}
+	if showProgress && !e.Th.Engraved() {
+		// the round styles keep the line inside the row's card
+		content.Progress, showProgress = progress, false
 	}
 	children := []layout.FlexChild{layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 		return r.tablet.Layout(gtx, e.Th.Theme, content, false, false)
@@ -132,7 +140,7 @@ func (r *downloadRow) openMenu(e *env.Env, job model.DownloadEntry, visible []do
 		{Icon: look.Icon.Play, Label: "Play"},
 		{Icon: look.Icon.Folder, Label: "Show in folder"},
 	}
-	e.Overlays.OpenAt(&r.menuTag, e.Overlays.Press(), func(gtx layout.Context) layout.Dimensions {
+	e.Overlays.OpenMenuAt(&r.menuTag, e.Overlays.Press(), func(gtx layout.Context) layout.Dimensions {
 		dims := r.menu.Layout(gtx, e.Th.Theme, items)
 		if selected, ok := r.menu.Clicked(gtx); ok {
 			e.Overlays.Close(&r.menuTag)
@@ -186,9 +194,15 @@ func (c *collectionCard) layout(gtx layout.Context, e *env.Env, group downloadCo
 	tone, claim, proof, progress, showProgress, action, icon := collectionPresentation(stats, len(group.jobs))
 	c.action.Kind, c.action.Icon, c.action.Label, c.action.Small = kit.PlaqueQuiet, icon, action, true
 	content := kit.TabletContent{
-		Mark:  func(gtx layout.Context) layout.Dimensions { return look.Icon.Album.Layout(gtx, e.Th.R.Fg2) },
+		Mark: func(gtx layout.Context) layout.Dimensions {
+			return kit.IconIn(e.Th.Theme, look.Icon.Album).Layout(gtx, e.Th.R.Fg2)
+		},
 		Title: group.label, Facts: stats.summary(), Claim: claim, Proof: proof,
 		Tone: tone, Progress: -1, Action: &c.action,
+	}
+	if showProgress && !e.Th.Engraved() {
+		// the round styles keep the line inside the row's card
+		content.Progress, showProgress = progress, false
 	}
 	var tabletSize image.Point
 	children := []layout.FlexChild{layout.Rigid(func(gtx layout.Context) layout.Dimensions {
@@ -296,7 +310,7 @@ func (c *collectionCard) openMenu(e *env.Env, jobs, all []model.DownloadEntry) {
 		return
 	}
 	items := []kit.MenuItem{{Icon: look.Icon.Play, Label: "Play saved tracks"}}
-	e.Overlays.OpenAt(&c.menuTag, e.Overlays.Press(), func(gtx layout.Context) layout.Dimensions {
+	e.Overlays.OpenMenuAt(&c.menuTag, e.Overlays.Press(), func(gtx layout.Context) layout.Dimensions {
 		dims := c.menu.Layout(gtx, e.Th.Theme, items)
 		if _, ok := c.menu.Clicked(gtx); ok {
 			e.Overlays.Close(&c.menuTag)

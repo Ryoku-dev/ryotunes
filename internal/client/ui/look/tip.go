@@ -89,7 +89,7 @@ func (tip *Tip) Layout(gtx layout.Context, theme *Theme, overlays *Overlays, tex
 		gtx.Execute(op.InvalidateCmd{At: ready})
 		return dimensions
 	}
-	overlays.open(&tip.tag, tip.rect, Placement{Prefer: Below, Align: Start}, kit.Text(theme.Theme, theme.T.Caption, theme.R.Fg, text), true)
+	overlays.open(&tip.tag, tip.rect, Placement{Prefer: Below, Align: Start}, kit.Text(theme.Theme, theme.T.Caption, theme.R.Paint(theme.Spec().Paint.TooltipInk), text), true)
 	tip.shown = true
 	return dimensions
 }

@@ -92,6 +92,20 @@ func recordingDaemon(t *testing.T) (socket string, requests <-chan protocol.Requ
 	return socket, seen
 }
 
+// connect returns a client that has reached the daemon: a call made before that
+// is refused, not queued.
+func connect(t *testing.T, socket string) *conn.Client {
+	t.Helper()
+	client := conn.NewPath(socket)
+	t.Cleanup(client.Close)
+	for deadline := time.Now().Add(5 * time.Second); !client.Connected(); time.Sleep(5 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatal("the test daemon never connected")
+		}
+	}
+	return client
+}
+
 // awaitRate waits for a rate request and returns its rating.
 func awaitRate(t *testing.T, requests <-chan protocol.Request, pump func()) model.Rating {
 	t.Helper()
@@ -117,8 +131,7 @@ func awaitRate(t *testing.T, requests <-chan protocol.Request, pump func()) mode
 
 func TestUnlikeFromTheItemMenuOffersUndoThatLikesAgain(t *testing.T) {
 	socket, requests := recordingDaemon(t)
-	client := conn.NewPath(socket)
-	t.Cleanup(client.Close)
+	client := connect(t, socket)
 	theme := hubTheme()
 	type offer struct {
 		message string
@@ -229,8 +242,7 @@ func TestRemovingASavedCollectionUndoesToTheSamePlace(t *testing.T) {
 
 func TestLikingARowFillsItsHeartAtRestOnceTheDaemonConfirms(t *testing.T) {
 	socket, requests := recordingDaemon(t)
-	client := conn.NewPath(socket)
-	t.Cleanup(client.Close)
+	client := connect(t, socket)
 	theme := hubTheme()
 	e := &env.Env{
 		Th: theme, Conn: client, Store: state.NewEmpty(),
@@ -311,8 +323,7 @@ func TestLikingARowFillsItsHeartAtRestOnceTheDaemonConfirms(t *testing.T) {
 // before it, both ways, and a row filled that way unlikes from its heart at rest.
 func TestRatingEventsFromElsewhereFillAndEmptyRows(t *testing.T) {
 	socket, requests := recordingDaemon(t)
-	client := conn.NewPath(socket)
-	t.Cleanup(client.Close)
+	client := connect(t, socket)
 	theme := hubTheme()
 	store := state.NewEmpty()
 	e := &env.Env{

@@ -301,7 +301,7 @@ func TestChevronTurnsOnOutBackAndCloseGlyphTurns(t *testing.T) {
 	draw := func(gtx layout.Context) {
 		angle = chevron.Angle(gtx, h.theme, open)
 		closeAngle, closeScale = closing.Update(gtx, h.theme, hovered, pressed)
-		DrawGlyph(gtx, icon, h.theme.R.Fg, 18, closeAngle, closeScale)
+		DrawGlyph(gtx, h.theme, icon, h.theme.R.Fg, 18, closeAngle, closeScale)
 	}
 	h.frame(draw)
 	if angle != 0 || closeAngle != 0 || closeScale != 1 {

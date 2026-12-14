@@ -401,11 +401,11 @@ func (search *topSearch) layoutOverlay(gtx layout.Context, e *env.Env, entries [
 	case !search.swapSet:
 		// the first set stands; the overlay's own entrance carries it
 		search.swapSet, search.shownKind = true, kind
-		search.swap = anim.Tween{Duration: th.Motion.Quick, Ease: anim.EaseOutCubic}
+		search.swap = anim.Tween{Duration: th.Motion.Quick, Ease: th.Ease}
 		search.swap.Set(gtx, 1)
 	case kind != search.shownKind:
 		search.shownKind = kind
-		search.swap = anim.Tween{Duration: th.Motion.Quick, Ease: anim.EaseOutCubic}
+		search.swap = anim.Tween{Duration: th.Motion.Quick, Ease: th.Ease}
 		search.swap.Set(gtx, 0)
 		search.swap.Set(gtx, 1)
 	}
@@ -466,13 +466,13 @@ func (search *topSearch) layoutOverlay(gtx layout.Context, e *env.Env, entries [
 		row.click.Layout(rowGtx, func(gtx layout.Context) layout.Dimensions {
 			enabled := gtx.Source.Enabled()
 			hover, _ := row.wash.Update(gtx, th, enabled && row.click.Hovered(), enabled && row.click.Pressed())
-			row.wash.Paint(gtx, th, image.Rect(gtx.Dp(4), 0, width-gtx.Dp(4), hitHeight), cut)
+			row.wash.PaintOn(gtx, th, &row.click, image.Rect(gtx.Dp(4), 0, width-gtx.Dp(4), hitHeight), cut)
 			x := inset + row.wash.Lean(gtx)
 			textWidth := width - x - inset
 			titleInk := palette.Mix(th.R.Fg2, th.R.Fg, max(hover, boolFloat(search.highlighted && search.highlight == index)))
 			if kind == 0 {
 				size := gtx.Dp(16)
-				glyph(gtx, look.Icon.Search, th.R.Fg3, size, x+size/2, hitHeight/2, 0, row.wash.GlyphScale())
+				glyph(gtx, e.Th, look.Icon.Search, th.R.Fg3, size, x+size/2, hitHeight/2, 0, row.wash.GlyphScale())
 				words := line(gtx, th, th.T.Row, titleInk, hit.text, textWidth-size-gtx.Dp(10))
 				words.at(gtx, x+size+gtx.Dp(10), hitHeight/2)
 				return layout.Dimensions{Size: gtx.Constraints.Max}

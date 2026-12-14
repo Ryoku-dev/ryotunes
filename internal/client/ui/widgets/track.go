@@ -8,7 +8,6 @@ import (
 	"strings"
 	"time"
 
-	"gioui.org/f32"
 	"gioui.org/io/event"
 	"gioui.org/io/key"
 	"gioui.org/io/pointer"
@@ -22,7 +21,6 @@ import (
 
 	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/anim"
 	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/kit"
-	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/palette"
 	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/theme"
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/act"
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/env"
@@ -325,7 +323,7 @@ func headerCell(gtx layout.Context, e *env.Env, x, width, height int, value stri
 	cell := gtx
 	cell.Constraints = layout.Constraints{Max: image.Pt(room, height)}
 	record := op.Record(gtx.Ops)
-	dimensions := kit.LayoutSpacedCaps(cell, e.Th.Theme, e.Th.T.MonoSm, e.Th.R.Fg3, trackHeadTracking, value)
+	dimensions := look.Caps(cell, e.Th, e.Th.NumSm(), e.Th.R.Fg3, trackHeadTracking, value)
 	call := record.Stop()
 	left := x + inset
 	switch align {
@@ -370,20 +368,11 @@ func (t *TrackTable) Header(gtx layout.Context, e *env.Env, opts TrackTableOpts)
 		headerCell(gtx, e, x, column.width, height, column.name, column.align)
 		x += column.width
 	}
-	hair := max(1, gtx.Dp(1))
-	paint.FillShape(gtx.Ops, e.Th.R.Vein, clip.Rect(image.Rect(0, max(0, size.Y-hair), size.X, size.Y)).Op())
-	return layout.Dimensions{Size: size}
-}
-
-func iconWidget(icon *widget.Icon, ink paletteColor, size unit.Dp) layout.Widget {
-	return func(gtx layout.Context) layout.Dimensions {
-		pixels := gtx.Dp(size)
-		gtx.Constraints = layout.Exact(image.Pt(pixels, pixels))
-		if icon == nil {
-			return layout.Dimensions{Size: image.Pt(pixels, pixels)}
-		}
-		return icon.Layout(gtx, ink)
+	if e.Th.Engraved() {
+		hair := max(1, gtx.Dp(1))
+		paint.FillShape(gtx.Ops, e.Th.R.Vein, clip.Rect(image.Rect(0, max(0, size.Y-hair), size.X, size.Y)).Op())
 	}
+	return layout.Dimensions{Size: size}
 }
 
 type paletteColor = color.NRGBA
@@ -501,27 +490,10 @@ func (r *trackRow) openMenu(e *env.Env, track model.Track, context string, index
 	}
 }
 
-func drawIcon(gtx layout.Context, icon *widget.Icon, ink paletteColor, size unit.Dp) layout.Dimensions {
-	pixels := gtx.Dp(size)
-	gtx.Constraints = layout.Exact(image.Pt(pixels, pixels))
-	if icon == nil {
-		return layout.Dimensions{Size: image.Pt(pixels, pixels)}
-	}
-	return icon.Layout(gtx, ink)
-}
-
 // drawScaledIcon draws icon at size, scaled about its centre (a pressed
 // row's glyph stands at .86).
-func drawScaledIcon(gtx layout.Context, icon *widget.Icon, ink paletteColor, size unit.Dp, scale float32) layout.Dimensions {
-	if scale >= 1 {
-		return drawIcon(gtx, icon, ink, size)
-	}
-	pixels := gtx.Dp(size)
-	centre := f32.Pt(float32(pixels)/2, float32(pixels)/2)
-	stack := op.Affine(f32.Affine2D{}.Scale(centre, f32.Pt(scale, scale))).Push(gtx.Ops)
-	dimensions := drawIcon(gtx, icon, ink, size)
-	stack.Pop()
-	return dimensions
+func drawScaledIcon(gtx layout.Context, th *look.Theme, icon *widget.Icon, ink paletteColor, size unit.Dp, scale float32) layout.Dimensions {
+	return look.DrawGlyph(gtx, th, icon, ink, gtx.Dp(size), 0, min(scale, 1))
 }
 
 // indexCell is the row's ordinal, padded to the list's digits in mono: fg3
@@ -541,12 +513,12 @@ func (t *TrackTable) indexCell(gtx layout.Context, e *env.Env, row *trackRow, in
 			if playing {
 				icon, ink = look.Icon.Pause, active
 			}
-			return row.play.Layout(gtx, func(gtx layout.Context) layout.Dimensions { return drawScaledIcon(gtx, icon, ink, 18, scale) })
+			return row.play.Layout(gtx, func(gtx layout.Context) layout.Dimensions { return drawScaledIcon(gtx, e.Th, icon, ink, 18, scale) })
 		}
 		if playing {
-			return drawIcon(gtx, look.Icon.VolumeUp, active, 18)
+			return look.DrawIcon(gtx, e.Th, look.Icon.VolumeUp, active, 18)
 		}
-		return kit.Label{Style: e.Th.T.Mono, Color: quiet, MaxLines: 1, Align: text.Middle}.Layout(gtx, e.Th.Theme, row.ordinalText(index, digits))
+		return kit.Label{Style: e.Th.Num(), Color: quiet, MaxLines: 1, Align: text.Middle}.Layout(gtx, e.Th.Theme, row.ordinalText(index, digits))
 	})
 }
 
@@ -587,7 +559,7 @@ func (t *TrackTable) titleCell(gtx layout.Context, e *env.Env, row *trackRow, tr
 					providerInk = quiet
 				}
 				title = append(title,
-					layout.Rigid(look.ProviderGlyph(provider, 14, providerInk)),
+					layout.Rigid(look.ProviderGlyph(e.Th, provider, 14, providerInk)),
 					layout.Rigid(layout.Spacer{Width: unit.Dp(4)}.Layout),
 				)
 			}
@@ -614,7 +586,9 @@ func (t *TrackTable) titleCell(gtx layout.Context, e *env.Env, row *trackRow, tr
 			if track.Explicit {
 				inline = append(inline,
 					layout.Rigid(layout.Spacer{Width: unit.Dp(8)}.Layout),
-					layout.Rigid(func(gtx layout.Context) layout.Dimensions { return drawIcon(gtx, look.Icon.Explicit, quiet, 14) }),
+					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+						return look.DrawIcon(gtx, e.Th, look.Icon.Explicit, quiet, 14)
+					}),
 				)
 			}
 			if showLike {
@@ -629,8 +603,8 @@ func (t *TrackTable) titleCell(gtx layout.Context, e *env.Env, row *trackRow, tr
 						dims := row.like.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 							likedInk := e.Th.Accent.Ink
 							return row.fill.Layout(gtx, e.Th, liked,
-								iconWidget(look.Icon.HeartOutline, quiet, 16),
-								iconWidget(look.Icon.Heart, likedInk, 16),
+								look.IconWidget(e.Th, look.Icon.HeartOutline, quiet, 16),
+								look.IconWidget(e.Th, look.Icon.Heart, likedInk, 16),
 							)
 						})
 						opacity.Pop()
@@ -691,7 +665,7 @@ func (t *TrackTable) rowContent(gtx layout.Context, e *env.Env, row *trackRow, i
 	}
 	if spec.showPlays {
 		children = append(children, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-			return fixedText(gtx, e, spec.plays, e.Th.T.Mono, quiet, trackPlayCount(track), text.End)
+			return fixedText(gtx, e, spec.plays, e.Th.Num(), quiet, trackPlayCount(track), text.End)
 		}))
 	}
 	if spec.showAdded {
@@ -701,7 +675,7 @@ func (t *TrackTable) rowContent(gtx layout.Context, e *env.Env, row *trackRow, i
 	}
 	if spec.showLength {
 		children = append(children, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-			return fixedText(gtx, e, spec.length, e.Th.T.Mono, quiet, trackTime(track), text.End)
+			return fixedText(gtx, e, spec.length, e.Th.Num(), quiet, trackTime(track), text.End)
 		}))
 	}
 	children = append(children,
@@ -729,9 +703,9 @@ const (
 	selectionLandWidth = 320 * time.Millisecond
 )
 
-// snapTween stands an OutCubic tween of duration d at v; its next Set moves.
-func snapTween(gtx layout.Context, tween *anim.Tween, d time.Duration, v float32) {
-	*tween = anim.Tween{Duration: d, Ease: anim.EaseOutCubic}
+// snapTween stands a tween of duration d at v; its next Set moves.
+func snapTween(gtx layout.Context, th *look.Theme, tween *anim.Tween, d time.Duration, v float32) {
+	*tween = anim.Tween{Duration: d, Ease: th.EaseMove}
 	tween.Set(gtx, v)
 }
 
@@ -747,11 +721,11 @@ func (t *TrackTable) stepSelection(gtx layout.Context, th *look.Theme) (at, opac
 	if !t.selectionStarted || target != t.selectionTarget {
 		switch {
 		case target < 0:
-			snapTween(gtx, &t.selectionFade, move, 0)
+			snapTween(gtx, th, &t.selectionFade, move, 0)
 		case !t.selectionStarted || t.selectionTarget < 0:
-			snapTween(gtx, &t.selection, move, float32(target))
-			snapTween(gtx, &t.selectionFade, move, 0)
-			snapTween(gtx, &t.selectionWidth, selectionLandWidth, selectionLandFrom)
+			snapTween(gtx, th, &t.selection, move, float32(target))
+			snapTween(gtx, th, &t.selectionFade, move, 0)
+			snapTween(gtx, th, &t.selectionWidth, selectionLandWidth, selectionLandFrom)
 			t.selectionFade.Set(gtx, 1)
 			t.selectionWidth.Set(gtx, 1)
 		default:
@@ -788,7 +762,10 @@ func (t *TrackTable) Row(gtx layout.Context, e *env.Env, items []model.Track, in
 	selected := index == t.selected
 	playing := rowPlaying(e, items[index])
 	mixed := t.listHasMixedProviders(items)
-	digits := ordinalDigits(len(items))
+	digits := 1
+	if e.Th.Engraved() {
+		digits = ordinalDigits(len(items))
+	}
 	selectionAt, selectionOpacity, selectionWidth := t.stepSelection(gtx, e.Th)
 	preview := kit.State(0)
 	if t.PreviewRow == index {
@@ -810,9 +787,9 @@ func (t *TrackTable) Row(gtx layout.Context, e *env.Env, items []model.Track, in
 			y := int(math.Round(float64((selectionAt - float32(index)) * float32(height))))
 			w := int(float32(size.X)*selectionWidth + .5)
 			x := (size.X - w) / 2
-			kit.Fill(gtx, e.Th.Theme, image.Rect(x, y, x+w, y+height), cut, palette.WithAlpha(e.Th.R.Select(), selectionOpacity))
+			kit.Fill(gtx, e.Th.Theme, image.Rect(x, y, x+w, y+height), cut, e.Th.SelectInk(selectionOpacity))
 		}
-		row.wash.Paint(gtx, e.Th, bounds, cut)
+		row.wash.PaintOn(gtx, e.Th, &row.click, bounds, cut)
 		lean := op.Offset(image.Pt(row.wash.Lean(gtx), 0)).Push(gtx.Ops)
 		t.rowContent(gtx, e, row, items, index, digits, spec, selected, playing, hot, mixed)
 		lean.Pop()

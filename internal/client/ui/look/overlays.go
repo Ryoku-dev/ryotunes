@@ -51,6 +51,8 @@ type Placement struct {
 	// Scrim lays the window's scrim (Roles.Scrim) under the overlay, fading
 	// with it, for a sheet that takes the window's attention.
 	Scrim bool
+	// Menu says the content is a kit.Menu, which is its own panel.
+	Menu bool
 }
 
 type overlayEntry struct {
@@ -170,6 +172,11 @@ func (overlays *Overlays) OpenAt(tag any, at image.Point, content layout.Widget)
 	overlays.Open(tag, image.Rectangle{Min: at, Max: at}, Placement{Prefer: Below, Align: Start}, content)
 }
 
+// OpenMenuAt is OpenAt for a kit.Menu, which draws its own surface in the round styles.
+func (overlays *Overlays) OpenMenuAt(tag any, at image.Point, content layout.Widget) {
+	overlays.Open(tag, image.Rectangle{Min: at, Max: at}, Placement{Menu: true, Prefer: Below, Align: Start}, content)
+}
+
 // Close begins an overlay's exit transition.
 func (overlays *Overlays) Close(tag any) {
 	for _, entry := range overlays.items {
@@ -277,9 +284,9 @@ func (overlays *Overlays) Layout(gtx layout.Context, theme *Theme) {
 		}
 		// Material 3: menus and tips decelerate in and accelerate out.
 		if entry.desired {
-			entry.motion.Ease = EaseEmphasizedDecelerate
+			entry.motion.Ease = theme.EaseOpen
 		} else {
-			entry.motion.Ease = EaseEmphasizedAccelerate
+			entry.motion.Ease = theme.EaseClose
 		}
 		if !entry.motionSet {
 			entry.motion.Set(gtx, 0)
@@ -334,19 +341,26 @@ func (overlays *Overlays) desired(tag any) bool {
 }
 
 func (overlays *Overlays) layoutEntry(gtx layout.Context, theme *Theme, entry *overlayEntry, progress float32) {
+	spec := theme.Spec()
 	measure := gtx
 	measure.Constraints.Min = image.Point{}
 	measure.Constraints.Max = image.Pt(max(0, overlays.window.X-32), max(0, overlays.window.Y-32))
 	inset := layout.Inset{
-		Top: unit.Dp(tokens.SizeMenuPaddingVertical), Right: unit.Dp(tokens.SizeMenuInset),
-		Bottom: unit.Dp(tokens.SizeMenuPaddingVertical), Left: unit.Dp(tokens.SizeMenuInset),
+		Top: unit.Dp(spec.Size.MenuPaddingVertical), Right: unit.Dp(spec.Size.MenuInset),
+		Bottom: unit.Dp(spec.Size.MenuPaddingVertical), Left: unit.Dp(spec.Size.MenuInset),
 	}
 	if entry.tip {
-		measure.Constraints.Max.X = min(measure.Constraints.Max.X, gtx.Dp(tokens.SizeTooltipWidthMax))
+		measure.Constraints.Max.X = min(measure.Constraints.Max.X, gtx.Dp(unit.Dp(spec.Size.TooltipWidthMax)))
 		inset = layout.Inset{
-			Top: unit.Dp(tokens.SizeTooltipPaddingVertical), Right: unit.Dp(tokens.SizeTooltipPaddingHorizontal),
-			Bottom: unit.Dp(tokens.SizeTooltipPaddingVertical), Left: unit.Dp(tokens.SizeTooltipPaddingHorizontal),
+			Top: unit.Dp(spec.Size.TooltipPaddingVertical), Right: unit.Dp(spec.Size.TooltipPaddingHorizontal),
+			Bottom: unit.Dp(spec.Size.TooltipPaddingVertical), Left: unit.Dp(spec.Size.TooltipPaddingHorizontal),
 		}
+	}
+	if entry.placement.Menu && spec.Look.Layer {
+		// the kit's menu draws its own plane
+		inset = layout.Inset{}
+	} else if !entry.tip && spec.Look.Layer {
+		inset.Top, inset.Bottom = max(inset.Top, inset.Left), max(inset.Bottom, inset.Left)
 	}
 	if entry.placement.Width > 0 {
 		width := min(measure.Constraints.Max.X, gtx.Dp(entry.placement.Width))
@@ -377,12 +391,15 @@ func (overlays *Overlays) layoutEntry(gtx layout.Context, theme *Theme, entry *o
 	opacity := paint.PushOpacity(gtx.Ops, progress)
 	bounds := image.Rectangle{Max: dimensions.Size}
 	entry.rect = image.Rectangle{Min: position, Max: position.Add(dimensions.Size)}
-	cut := theme.Cut.Menu
-	if entry.tip {
-		cut = theme.Cut.Tooltip
+	switch {
+	case entry.tip:
+		kit.FillPart(gtx, theme.Theme, bounds, spec.Corner.Tooltip, theme.R.Paint(spec.Paint.Tooltip))
+		if theme.R.Paint(spec.Paint.TooltipStroke).A > 0 {
+			kit.StrokePart(gtx, theme.Theme, bounds, spec.Corner.Tooltip, theme.Paint(spec.Paint.TooltipStroke, theme.R.Paint(spec.Paint.Tooltip)))
+		}
+	case !entry.placement.Menu || !spec.Look.Layer:
+		kit.OverlaySurface(gtx, theme.Theme, bounds)
 	}
-	kit.Fill(gtx, theme.Theme, bounds, gtx.Dp(cut), theme.R.Stone4)
-	kit.Stroke(gtx, theme.Theme, bounds, gtx.Dp(cut), max(1, gtx.Dp(tokens.SizeHairline)), theme.R.Vein)
 	call.Add(gtx.Ops)
 	opacity.Pop()
 	offset.Pop()

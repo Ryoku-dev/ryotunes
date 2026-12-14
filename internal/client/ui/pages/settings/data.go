@@ -73,7 +73,7 @@ func (p *page) layoutData(gtx layout.Context, e *env.Env) layout.Dimensions {
 		}),
 		func(gtx layout.Context) layout.Dimensions {
 			return p.data.more.layout(gtx, e.Th, "More options", func(gtx layout.Context) layout.Dimensions {
-				return stackRows(gtx, []layout.Widget{p.proxyRow(e)})
+				return p.foldRows(gtx, p.proxyRow(e))
 			})
 		})
 }

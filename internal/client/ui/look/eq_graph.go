@@ -83,8 +83,8 @@ func (cache *curveCache) get(equalizer model.Equalizer) ([]float64, float64) {
 //
 // It is drawn as the Hub draws its charts: an instrument card (EQCard) with a
 // faint engraved grid, the 0 dB line a vein hairline, the response a sel line
-// over a 45 degree hatch between it and 0 dB. Its nodes are sharp diamonds:
-// hovering one grows it and draws its guides to the scales over 120 ms on
+// over a 45 degree hatch between it and 0 dB. Its nodes are sharp diamonds.
+// Outside Lithic the hatch is a tint and the nodes are dots. Hovering one grows it and draws its guides to the scales over 120 ms on
 // OutCubic (240 out); the selected one is filled sel and carries a register
 // mark that lands (fades in while it closes from wide) over 240 ms. A node the
 // pointer holds stands exactly under it (R2); one the keys step glides to its
@@ -544,8 +544,13 @@ func (graph *EqualizerGraph) draw(gtx layout.Context, th *Theme, equalizer model
 	zero := float32(bounds.Min.Y) + gainY(0, bounds.Dy())
 	if len(graph.points) >= 2 {
 		// the hatch stays while bypassed, greyed, so the shape still reads
-		hatchInk := palette.SRGBAlpha(th.R.Fg, plane, tokens.AlphaHatch*(.45+.55*active))
-		graph.hatch(gtx, responseArea(gtx.Ops, graph.points, zero), bounds, hatchInk)
+		area := responseArea(gtx.Ops, graph.points, zero)
+		if th.Engraved() {
+			graph.hatch(gtx, area, bounds, palette.SRGBAlpha(th.R.Fg, plane, tokens.AlphaHatch*(.45+.55*active)))
+		} else {
+			tint := palette.Mix(th.R.Fg3, th.R.Sel, active)
+			paint.FillShape(gtx.Ops, palette.WithAlpha(tint, .18), clip.Outline{Path: area}.Op())
+		}
 	}
 	lineInk := palette.Mix(palette.WithAlpha(th.R.Fg3, .7), th.R.Sel, active)
 	strokePolyline(gtx.Ops, graph.points, float32(max(1, gtx.Dp(graphLine))), lineInk)
@@ -553,7 +558,7 @@ func (graph *EqualizerGraph) draw(gtx layout.Context, th *Theme, equalizer model
 	graph.syncNodes(gtx, len(shown.Bands), th.Motion.Notch)
 	if graph.selected != graph.landSelected {
 		graph.landSelected = graph.selected
-		graph.land = anim.Tween{Duration: th.Motion.Move, Ease: anim.EaseOutCubic}
+		graph.land = anim.Tween{Duration: th.Motion.Move, Ease: th.Ease}
 		graph.land.Set(gtx, 0)
 		graph.land.Set(gtx, 1)
 	}
@@ -587,14 +592,14 @@ func (graph *EqualizerGraph) draw(gtx layout.Context, th *Theme, equalizer model
 			// the handle: filled sel, set off from the curve by the plane, and
 			// its register mark landing around it
 			ring := radius + float32(gtx.Dp(nodeRing))*(1+(1-nodeRingLandAt)*(1-land)*2.5)
-			drawDiamond(gtx.Ops, point, ring, color.NRGBA{}, palette.WithAlpha(th.R.GuideLit(), land*grow), float32(hair), true)
-			drawDiamond(gtx.Ops, point, radius+rim, plane, color.NRGBA{}, 0, false)
-			drawDiamond(gtx.Ops, point, radius, palette.Mix(th.R.Sel, th.R.Fg, tokens.AlphaHoverFill*hover), color.NRGBA{}, 0, false)
+			drawNode(gtx.Ops, th, point, ring, color.NRGBA{}, palette.WithAlpha(th.R.GuideLit(), land*grow), float32(hair), true)
+			drawNode(gtx.Ops, th, point, radius+rim, plane, color.NRGBA{}, 0, false)
+			drawNode(gtx.Ops, th, point, radius, palette.Mix(th.R.Sel, th.R.Fg, tokens.AlphaHoverFill*hover), color.NRGBA{}, 0, false)
 		case band.Enabled:
 			fill := palette.Mix(plane, th.R.Sel, .35*hover)
-			drawDiamond(gtx.Ops, point, radius, fill, lineInk, rim, false)
+			drawNode(gtx.Ops, th, point, radius, fill, lineInk, rim, false)
 		default:
-			drawDiamond(gtx.Ops, point, radius, plane, th.R.Fg3, rim, false)
+			drawNode(gtx.Ops, th, point, radius, plane, th.R.Fg3, rim, false)
 		}
 	}
 	if !equalizer.Enabled {
@@ -625,10 +630,10 @@ func (graph *EqualizerGraph) Layout(gtx layout.Context, th *Theme, equalizer *mo
 		}
 		graph.landSelected = graph.selected
 		graph.land.Set(gtx, 1)
-		graph.bypass.Duration, graph.bypass.Ease = th.Motion.Field, anim.EaseOutCubic
+		graph.bypass.Duration, graph.bypass.Ease = th.Motion.Field, th.Ease
 		graph.bypass.Set(gtx, boolValue(equalizer.Enabled))
 	}
-	graph.bypass.Duration, graph.bypass.Ease = th.Motion.Field, anim.EaseOutCubic
+	graph.bypass.Duration, graph.bypass.Ease = th.Motion.Field, th.Ease
 	graph.bypass.Set(gtx, boolValue(equalizer.Enabled))
 	if graph.selected >= len(equalizer.Bands) {
 		graph.selected = len(equalizer.Bands) - 1

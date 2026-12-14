@@ -32,39 +32,32 @@ type glyphWidgetKey struct {
 var glyphWidgetCache sync.Map
 
 // ProviderGlyph draws the provider's 24-unit stroke mark.
-func ProviderGlyph(provider model.Provider, size unit.Dp, ink color.NRGBA) layout.Widget {
-	key := glyphWidgetKey{provider: provider, size: size, ink: ink}
-	if cached, ok := glyphWidgetCache.Load(key); ok {
-		return cached.(layout.Widget)
-	}
-	var widget layout.Widget
+func ProviderGlyph(th *Theme, provider model.Provider, size unit.Dp, ink color.NRGBA) layout.Widget {
 	if provider == model.ProviderLocal || provider == model.ProviderRadio {
 		icon := Icon.Folder
 		if provider == model.ProviderRadio {
 			icon = Icon.Radio
 		}
-		widget = func(gtx layout.Context) layout.Dimensions {
-			pixels := gtx.Dp(size)
-			gtx.Constraints = layout.Exact(image.Pt(pixels, pixels))
-			return icon.Layout(gtx, ink)
-		}
-	} else {
-		path := youtubeGlyphPath
-		switch provider {
-		case model.ProviderSpotify:
-			path = spotifyGlyphPath
-		case model.ProviderSoundCloud:
-			path = soundCloudGlyphPath
-		case model.ProviderTidal:
-			path = tidalGlyphPath
-		}
-		key.path = path
-		if cached, ok := glyphWidgetCache.Load(key); ok {
-			return cached.(layout.Widget)
-		}
-		widget = strokedGlyph(path, size, ink)
+		return func(gtx layout.Context) layout.Dimensions { return DrawIcon(gtx, th, icon, ink, size) }
 	}
-	actual, _ := glyphWidgetCache.LoadOrStore(key, widget)
+	key := glyphWidgetKey{provider: provider, size: size, ink: ink}
+	if cached, ok := glyphWidgetCache.Load(key); ok {
+		return cached.(layout.Widget)
+	}
+	path := youtubeGlyphPath
+	switch provider {
+	case model.ProviderSpotify:
+		path = spotifyGlyphPath
+	case model.ProviderSoundCloud:
+		path = soundCloudGlyphPath
+	case model.ProviderTidal:
+		path = tidalGlyphPath
+	}
+	key.path = path
+	if cached, ok := glyphWidgetCache.Load(key); ok {
+		return cached.(layout.Widget)
+	}
+	actual, _ := glyphWidgetCache.LoadOrStore(key, strokedGlyph(path, size, ink))
 	return actual.(layout.Widget)
 }
 

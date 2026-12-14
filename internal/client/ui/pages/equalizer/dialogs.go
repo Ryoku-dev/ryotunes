@@ -13,8 +13,6 @@ import (
 
 	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/anim"
 	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/kit"
-	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/palette"
-	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/tokens"
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/act"
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/env"
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/look"
@@ -161,7 +159,7 @@ func (editor *profileEditor) Layout(gtx layout.Context, e *env.Env) layout.Dimen
 	editor.SingleLine = false
 	editor.Submit = false
 	focused := gtx.Focused(&editor.Editor)
-	editor.focus.Ease = anim.EaseOutCubic
+	editor.focus.Ease = e.Th.Ease
 	// the new target is taken under the running duration, then the next
 	// run is timed: focus reversed mid-way carries on from where it stands
 	if focused {
@@ -175,8 +173,7 @@ func (editor *profileEditor) Layout(gtx layout.Context, e *env.Env) layout.Dimen
 	size := gtx.Constraints.Constrain(image.Pt(gtx.Constraints.Max.X, gtx.Dp(180)))
 	bounds := image.Rectangle{Max: size}
 	cut := gtx.Dp(e.Th.Cut.Mid)
-	kit.Fill(gtx, e.Th.Theme, bounds, cut, e.Th.R.Field)
-	kit.Stroke(gtx, e.Th.Theme, bounds, cut, max(1, gtx.Dp(unit.Dp(tokens.SizeHairline))), palette.Mix(e.Th.R.Edge, e.Th.R.Fg2, focus))
+	kit.FieldSurface(gtx, e.Th.Theme, bounds, cut, e.Th.R.Field, focus, false)
 	inset := gtx.Dp(13)
 	textGTX := gtx
 	textGTX.Constraints.Min = image.Pt(size.X-2*inset, size.Y-2*inset)

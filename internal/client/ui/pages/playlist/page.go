@@ -300,6 +300,15 @@ func (p *Page) cover() string {
 func (p *Page) sortAvailable() bool {
 	return p.page.SortMenu != nil && p.page.SortMenu.Editable && !isDevice(p.route.ID)
 }
+
+// sortWidth is the sort picker's width; the round styles pad their fields more.
+func (p *Page) sortWidth(e *env.Env) unit.Dp {
+	if e.Th.Engraved() {
+		return 128
+	}
+	return 168
+}
+
 func (p *Page) layoutTableHeader(gtx layout.Context, e *env.Env, opts widgets.TrackTableOpts, sortInHero bool) layout.Dimensions {
 	if sortInHero || !p.sortAvailable() {
 		return p.table.Header(gtx, e, opts)
@@ -307,7 +316,7 @@ func (p *Page) layoutTableHeader(gtx layout.Context, e *env.Env, opts widgets.Tr
 	headerGTX := gtx
 	headerGTX.Constraints.Min.Y = max(headerGTX.Constraints.Min.Y, gtx.Dp(40))
 	dims := p.table.Header(headerGTX, e, opts)
-	width := min(gtx.Dp(128), dims.Size.X)
+	width := min(gtx.Dp(p.sortWidth(e)), dims.Size.X)
 	choiceGTX := gtx
 	choiceGTX.Constraints.Min = image.Pt(width, 0)
 	choiceGTX.Constraints.Max = image.Pt(width, dims.Size.Y)
@@ -350,7 +359,7 @@ func (p *Page) handleActions(gtx layout.Context, e *env.Env) {
 	}
 	if p.more.Clicked(gtx) && e.Overlays != nil {
 		anchor := e.Overlays.AnchorOf(&p.more.Clickable, image.Pt(gtx.Dp(40), gtx.Dp(40)))
-		e.Overlays.Open(&p.moreTag, anchor, look.Placement{Prefer: look.Below, Align: look.End}, p.layoutMore(e))
+		e.Overlays.Open(&p.moreTag, anchor, look.Placement{Menu: true, Prefer: look.Below, Align: look.End}, p.layoutMore(e))
 	}
 }
 
@@ -407,7 +416,7 @@ func (p *Page) layoutActs(e *env.Env, sortInHero bool) layout.Widget {
 		}
 		p.download.Kind, p.download.Icon, p.download.Description = kit.PlaqueQuiet, look.Icon.Download, "Download playlist"
 		active, progress, current, complete := playlistDownload(e, p.Title(), p.trackIDs, len(p.page.Items))
-		if active {
+		if active && e.Th.Engraved() {
 			p.download.Notch = e.Th.R.Lapis
 		} else {
 			p.download.Notch = color.NRGBA{}
@@ -435,7 +444,7 @@ func (p *Page) layoutActs(e *env.Env, sortInHero bool) layout.Widget {
 				if p.sortPending {
 					gtx = gtx.Disabled()
 				}
-				gtx.Constraints.Max.X = min(gtx.Constraints.Max.X, gtx.Dp(128))
+				gtx.Constraints.Max.X = min(gtx.Constraints.Max.X, gtx.Dp(p.sortWidth(e)))
 				return p.sortChoice.Layout(gtx, e.Th, e.Overlays, sortLabels, sortIndex(p.selectedSort()))
 			}
 		}
@@ -446,6 +455,10 @@ func (p *Page) layoutActs(e *env.Env, sortInHero bool) layout.Widget {
 func (p *Page) layoutDownload(gtx layout.Context, e *env.Env, active bool, progress int) layout.Dimensions {
 	dims := p.download.Layout(gtx, e.Th.Theme)
 	if !active {
+		return dims
+	}
+	if !e.Th.Engraved() {
+		widgets.ProgressRing(gtx, e.Th, dims.Size, float32(progress)/100)
 		return dims
 	}
 	height := max(1, gtx.Dp(2))

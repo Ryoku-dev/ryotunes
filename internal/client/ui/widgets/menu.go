@@ -48,6 +48,7 @@ type ItemMenu struct {
 type menuRow struct {
 	click kit.Click
 	wash  look.RowWash
+	plane kit.PressPlane
 }
 
 // Done reports and clears completion of the current menu flow.
@@ -533,8 +534,8 @@ func (m *ItemMenu) row(index int) *menuRow {
 // width is the menu's width: its widest row or head, 220 to 360.
 func (m *ItemMenu) width(gtx layout.Context, e *env.Env, entries []menuEntry, title string) int {
 	th := e.Th
-	maximum := min(gtx.Dp(tokens.SizeMenuWidthMax), gtx.Constraints.Max.X)
-	widest := min(gtx.Dp(tokens.SizeMenuWidthMin), maximum)
+	maximum := min(gtx.Dp(unit.Dp(th.Spec().Size.MenuWidthMax)), gtx.Constraints.Max.X)
+	widest := min(gtx.Dp(unit.Dp(th.Spec().Size.MenuWidthMin)), maximum)
 	measure := gtx
 	measure.Ops = &m.measure
 	measure.Constraints = layout.Constraints{Max: image.Pt(maximum, gtx.Constraints.Max.Y)}
@@ -545,7 +546,7 @@ func (m *ItemMenu) width(gtx layout.Context, e *env.Env, entries []menuEntry, ti
 	for _, entry := range entries {
 		fixed := 0
 		if entry.item.Icon != nil {
-			fixed = gtx.Dp(tokens.SizeMenuIcon + tokens.SizeMenuIconGap)
+			fixed = gtx.Dp(unit.Dp(th.Spec().Size.MenuIcon + th.Spec().Size.MenuIconGap))
 		}
 		m.measure.Reset()
 		size := kit.Label{Style: th.T.Label, MaxLines: 1}.Layout(measure, th.Theme, entry.item.Label).Size
@@ -575,23 +576,26 @@ func (m *ItemMenu) Layout(gtx layout.Context, e *env.Env, target env.MenuTarget)
 	width := m.width(gtx, e, entries, title)
 	gtx.Constraints = layout.Constraints{Max: image.Pt(width, gtx.Constraints.Max.Y)}
 	reach := gtx.Dp(menuWashReach)
+	if !th.Engraved() {
+		reach = gtx.Dp(unit.Dp(th.Spec().Size.MenuInset - th.Spec().Size.MenuItemInset))
+	}
 	y := 0
 	if title != "" {
 		y = m.head(gtx, e, kind, title, detail)
 		y += gtx.Dp(menuRuleGap)
 		hair := max(1, gtx.Dp(1))
-		rule := gtx.Dp(tokens.SizeMenuInset)
+		rule := gtx.Dp(unit.Dp(th.Spec().Size.MenuInset))
 		paint.FillShape(gtx.Ops, th.R.Vein, clip.Rect(image.Rect(-rule, y, width+rule, y+hair)).Op())
-		y += hair + gtx.Dp(tokens.SizeMenuPaddingVertical)
+		y += hair + gtx.Dp(unit.Dp(th.Spec().Size.MenuPaddingVertical))
 	}
 	ruled := false
 	for index, entry := range entries {
 		if entry.item.Danger && !ruled && index > 0 {
 			ruled = true
-			y += gtx.Dp(tokens.SizeMenuPaddingVertical)
+			y += gtx.Dp(unit.Dp(th.Spec().Size.MenuPaddingVertical))
 			hair := max(1, gtx.Dp(1))
 			paint.FillShape(gtx.Ops, th.R.Vein, clip.Rect(image.Rect(0, y, width, y+hair)).Op())
-			y += hair + gtx.Dp(tokens.SizeMenuPaddingVertical)
+			y += hair + gtx.Dp(unit.Dp(th.Spec().Size.MenuPaddingVertical))
 		}
 		offset := op.Offset(image.Pt(0, y)).Push(gtx.Ops)
 		y += m.rowLayout(gtx, e, m.row(index), entry, width, reach).Y
@@ -605,7 +609,7 @@ func (m *ItemMenu) head(gtx layout.Context, e *env.Env, kind, title, detail stri
 	th := e.Th
 	y := 0
 	if kind != "" {
-		y += kit.LayoutSpacedCaps(gtx, th.Theme, th.T.MonoSm, th.R.Fg3, menuHeadInk, kind).Size.Y + gtx.Dp(menuHeadGap)
+		y += look.Caps(gtx, th, th.NumSm(), th.R.Fg3, menuHeadInk, kind).Size.Y + gtx.Dp(menuHeadGap)
 	}
 	offset := op.Offset(image.Pt(0, y)).Push(gtx.Ops)
 	y += kit.Label{Style: th.T.Label, Color: th.R.Fg, MaxLines: 1}.Layout(gtx, th.Theme, title).Size.Y
@@ -623,20 +627,29 @@ func (m *ItemMenu) head(gtx layout.Context, e *env.Env, kind, title, detail stri
 // fg3 when disabled), and the focus ring while focused from the keys.
 func (m *ItemMenu) rowLayout(gtx layout.Context, e *env.Env, row *menuRow, entry menuEntry, width, reach int) image.Point {
 	th := e.Th
-	height := gtx.Dp(tokens.SizeMenuItem)
+	height := gtx.Dp(unit.Dp(th.Spec().Size.MenuItem))
 	size := image.Pt(width, height)
 	disabled := entry.item.Disabled
 	hovered := !disabled && (row.click.Hovered() || entry.item.Preview == kit.StateHover)
 	pressed := !disabled && (row.click.Pressed() || entry.item.Preview == kit.StatePressed)
 	row.wash.Update(gtx, th, hovered, pressed)
 	bounds := image.Rect(-reach, 0, width+reach, height)
-	row.wash.Paint(gtx, th, bounds, gtx.Dp(th.Cut.Small))
+	corner := th.Spec().Corner.MenuItem
+	if th.Engraved() {
+		row.wash.Paint(gtx, th, bounds, gtx.Dp(th.Cut.Small))
+	} else {
+		row.plane.Wash(gtx, th.Theme, &row.click, bounds, corner, hovered)
+	}
 	ink := th.R.Fg
 	switch {
 	case disabled:
 		ink = th.R.Fg3
 	case entry.item.Danger:
 		ink = th.R.Jasper
+	}
+	iconInk := ink
+	if !th.Engraved() && ink == th.R.Fg {
+		iconInk = th.R.Fg2
 	}
 	rowGTX := gtx
 	rowGTX.Constraints = layout.Exact(size)
@@ -647,11 +660,11 @@ func (m *ItemMenu) rowLayout(gtx layout.Context, e *env.Env, row *menuRow, entry
 		lean := op.Offset(image.Pt(row.wash.Lean(gtx), 0)).Push(gtx.Ops)
 		x := 0
 		if entry.item.Icon != nil {
-			icon := gtx.Dp(tokens.SizeMenuIcon)
+			icon := gtx.Dp(unit.Dp(th.Spec().Size.MenuIcon))
 			offset := op.Offset(image.Pt(0, (height-icon)/2)).Push(gtx.Ops)
-			drawScaledIcon(gtx, entry.item.Icon, ink, tokens.SizeMenuIcon, row.wash.GlyphScale())
+			drawScaledIcon(gtx, th, entry.item.Icon, iconInk, unit.Dp(th.Spec().Size.MenuIcon), row.wash.GlyphScale())
 			offset.Pop()
-			x = icon + gtx.Dp(tokens.SizeMenuIconGap)
+			x = icon + gtx.Dp(unit.Dp(th.Spec().Size.MenuIconGap))
 		}
 		label := gtx
 		label.Constraints = layout.Constraints{Max: image.Pt(max(0, width-x), height)}
@@ -664,7 +677,9 @@ func (m *ItemMenu) rowLayout(gtx layout.Context, e *env.Env, row *menuRow, entry
 		lean.Pop()
 		return layout.Dimensions{Size: size}
 	})
-	if gtx.Focused(&row.click.Clickable) {
+	if !th.Engraved() {
+		row.plane.Ring(gtx, th.Theme, &row.click, bounds, corner)
+	} else if gtx.Focused(&row.click.Clickable) {
 		kit.FocusRing(gtx, th.Theme, bounds, gtx.Dp(th.Cut.Small))
 	}
 	return size

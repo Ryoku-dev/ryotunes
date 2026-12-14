@@ -27,7 +27,7 @@ func (p *page) layoutIntegrations(gtx layout.Context, e *env.Env, snapshot state
 		p.mprisRow(e),
 		func(gtx layout.Context) layout.Dimensions {
 			return p.integrations.more.layout(gtx, e.Th, "More options", func(gtx layout.Context) layout.Dimensions {
-				return stackRows(gtx, []layout.Widget{p.listenTogetherRow(e)})
+				return p.foldRows(gtx, p.listenTogetherRow(e))
 			})
 		})
 }

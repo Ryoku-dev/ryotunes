@@ -33,7 +33,6 @@ type folderActions struct {
 	rescan kit.Plaque
 	remove kit.Plaque
 
-	count      int
 	countLabel string
 }
 
@@ -404,7 +403,7 @@ func (p *Page) layoutHeader(gtx layout.Context, e *env.Env) layout.Dimensions {
 		strip = 5
 	}
 	p.strip.Len(strip)
-	p.header.Specs = p.strip.Specs(!p.loading || len(p.playlistItems)+len(p.liked)+len(p.albums)+len(p.artists) > 0)
+	p.header.Specs = p.strip.Specs(e.Th, !p.loading || len(p.playlistItems)+len(p.liked)+len(p.albums)+len(p.artists) > 0)
 	return p.header.Layout(gtx, e, "Library", p.lead(), nil)
 }
 
@@ -481,7 +480,11 @@ func (p *Page) layoutTabs(gtx layout.Context, e *env.Env) layout.Dimensions {
 		}
 		return layout.Flex{Axis: layout.Horizontal, Alignment: layout.Middle}.Layout(gtx,
 			layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
-				return p.tabs.Layout(gtx, e.Th.Theme)
+				dims := p.tabs.Layout(gtx, e.Th.Theme)
+				if !e.Th.Engraved() {
+					dims.Size.X = max(dims.Size.X, gtx.Constraints.Min.X)
+				}
+				return dims
 			}),
 			layout.Rigid(layout.Spacer{Width: unit.Dp(13)}.Layout),
 			layout.Rigid(actions),
@@ -625,7 +628,7 @@ func (p *Page) layoutLocalElement(gtx layout.Context, e *env.Env, index int) lay
 	if index == 0 {
 		p.addFolder.Kind, p.addFolder.Icon, p.addFolder.Label, p.addFolder.Small = kit.PlaqueQuiet, look.Icon.Add, "Add folder", true
 		return p.inset(e, 13, 13, func(gtx layout.Context) layout.Dimensions {
-			return widgets.RuledHead(gtx, e, "Watched folders", kit.Pad2(len(p.local.Folders)), func(gtx layout.Context) layout.Dimensions {
+			return widgets.RuledHead(gtx, e, "Watched folders", look.Count(e.Th, len(p.local.Folders)), func(gtx layout.Context) layout.Dimensions {
 				return p.addFolder.Layout(gtx, e.Th.Theme)
 			})
 		})(gtx)
@@ -667,9 +670,7 @@ func (p *Page) layoutFolder(gtx layout.Context, e *env.Env, folder string, first
 	actions.rescan.Kind, actions.rescan.Icon, actions.rescan.Label, actions.rescan.Small = kit.PlaqueQuiet, look.Icon.Refresh, "Rescan", true
 	actions.rescan.Busy = p.localLoading
 	actions.remove.Kind, actions.remove.Icon, actions.remove.Label, actions.remove.Small = kit.PlaqueQuiet, look.Icon.Remove, "Remove", true
-	if count := folderTrackCount(folder, p.local.Songs); actions.countLabel == "" || count != actions.count {
-		actions.count, actions.countLabel = count, folderSongs(count)
-	}
+	actions.countLabel = folderSongs(e.Th, folderTrackCount(folder, p.local.Songs))
 	return p.inset(e, 0, bottom, func(gtx layout.Context) layout.Dimensions {
 		th := e.Th
 		hair := max(1, gtx.Dp(1))
@@ -680,7 +681,7 @@ func (p *Page) layoutFolder(gtx layout.Context, e *env.Env, folder string, first
 				}),
 				layout.Rigid(layout.Spacer{Width: th.Sp.S3}.Layout),
 				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-					return kit.LayoutSpacedCaps(gtx, th.Theme, th.T.MonoSm, th.R.Fg3, 1.2, actions.countLabel)
+					return look.Caps(gtx, th, th.NumSm(), th.R.Fg3, 1.2, actions.countLabel)
 				}),
 				layout.Rigid(layout.Spacer{Width: th.Sp.S3}.Layout),
 				layout.Rigid(func(gtx layout.Context) layout.Dimensions { return actions.rescan.Layout(gtx, th.Theme) }),
@@ -689,24 +690,24 @@ func (p *Page) layoutFolder(gtx layout.Context, e *env.Env, folder string, first
 			)
 		})
 		width := dimensions.Size.X
-		if first {
+		if first && th.Engraved() {
 			paint.FillShape(gtx.Ops, th.R.Vein, clip.Rect(image.Rect(0, 0, width, hair)).Op())
 		}
-		if last {
+		if last && th.Engraved() {
 			paint.FillShape(gtx.Ops, th.R.Vein, clip.Rect(image.Rect(0, dimensions.Size.Y-hair, width, dimensions.Size.Y)).Op())
-		} else {
+		} else if !last {
 			paint.FillShape(gtx.Ops, th.R.Line(), clip.Rect(image.Rect(0, dimensions.Size.Y-hair, width, dimensions.Size.Y)).Op())
 		}
 		return dimensions
 	})(gtx)
 }
 
-// folderSongs is a folder's count for its row, "03 songs".
-func folderSongs(n int) string {
+// folderSongs is a folder's count for its row, "03 songs" in Lithic.
+func folderSongs(th *look.Theme, n int) string {
 	if n == 1 {
-		return "01 song"
+		return look.Count(th, n) + " song"
 	}
-	return kit.Pad2(n) + " songs"
+	return look.Count(th, n) + " songs"
 }
 
 func (p *Page) visibleFolders() []string {

@@ -2,6 +2,7 @@ package chrome
 
 import (
 	"image"
+	"strconv"
 
 	"gioui.org/layout"
 	"gioui.org/op"
@@ -10,7 +11,6 @@ import (
 	"gioui.org/unit"
 	"gioui.org/widget"
 
-	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/anim"
 	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/kit"
 	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/tokens"
 	"github.com/ryoku-dev/ryotunes/internal/client/state"
@@ -91,29 +91,34 @@ type playerFacts struct {
 	index    int
 	count    int
 	ready    bool
+	engraved bool
 	key      string
 	name     string
 	place    string
 }
 
 // update rebuilds the facts for provider and the queue's position.
-func (f *playerFacts) update(provider model.Provider, index, count int) {
-	if f.ready && provider == f.provider && index == f.index && count == f.count {
+func (f *playerFacts) update(th *look.Theme, provider model.Provider, index, count int) {
+	if f.ready && f.engraved == th.Engraved() && provider == f.provider && index == f.index && count == f.count {
 		return
 	}
 	f.ready, f.provider, f.index, f.count = true, provider, index, count
+	f.engraved = th.Engraved()
 	f.name = look.ProviderName(provider)
 	f.place = ""
 	if index >= 0 && count > 0 && provider != model.ProviderRadio {
-		f.place = queuePlace(index+1, count)
+		f.place = queuePlace(th, index+1, count)
 	}
 	f.key = string(provider) + "\x1e" + f.place
 }
 
 // queuePlace writes a track's place in its queue as the Hub writes a page's
 // place in its sheet: "04/12", padded to two figures.
-func queuePlace(at, of int) string {
-	return kit.Pad2(at) + "/" + kit.Pad2(of)
+func queuePlace(th *look.Theme, at, of int) string {
+	if th.Engraved() {
+		return kit.Pad2(at) + "/" + kit.Pad2(of)
+	}
+	return strconv.Itoa(at) + " of " + strconv.Itoa(of)
 }
 
 type playerBarFitMetrics struct {
@@ -220,8 +225,8 @@ func (bar *PlayerBar) Layout(gtx layout.Context, e *env.Env) layout.Dimensions {
 func (bar *PlayerBar) layoutTrack(gtx layout.Context, e *env.Env, snapshot state.State, track model.Track, provider model.Provider) layout.Dimensions {
 	canAct := provider != model.ProviderLocal && provider != model.ProviderRadio
 	key := track.VideoID
-	bar.titleSwap.Ease, bar.artistSwap.Ease, bar.factsSwap.Ease = anim.EaseOutCubic, anim.EaseOutCubic, anim.EaseOutCubic
-	bar.facts.update(provider, snapshot.Queue.CurrentIndex, len(snapshot.Queue.Items))
+	bar.titleSwap.Ease, bar.artistSwap.Ease, bar.factsSwap.Ease = e.Th.Ease, e.Th.Ease, e.Th.Ease
+	bar.facts.update(e.Th, provider, snapshot.Queue.CurrentIndex, len(snapshot.Queue.Items))
 	dimensions := layout.Flex{Axis: layout.Horizontal, Alignment: layout.Middle}.Layout(gtx,
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 			return bar.artClick.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
@@ -320,7 +325,7 @@ func layoutFacts(gtx layout.Context, th *look.Theme, provider model.Provider, na
 	free := gtx
 	free.Constraints.Max.X = 1 << 20
 	glyph := gtx.Dp(12)
-	line := gtx.Sp(th.T.MonoSm.Line)
+	line := gtx.Sp(th.NumSm().Line)
 	height := max(glyph, line)
 	gap, square := gtx.Dp(factGap), gtx.Dp(factSquare)
 	defer clip.Rect(image.Rect(0, 0, width, height)).Push(gtx.Ops).Pop()
@@ -328,25 +333,25 @@ func layoutFacts(gtx layout.Context, th *look.Theme, provider model.Provider, na
 	offset := op.Offset(image.Pt(0, (height-glyph)/2)).Push(gtx.Ops)
 	glyphGTX := gtx
 	glyphGTX.Constraints = layout.Exact(image.Pt(glyph, glyph))
-	look.ProviderGlyph(provider, 12, look.BrandInk(provider, th.R))(glyphGTX)
+	look.ProviderGlyph(th, provider, 12, look.BrandInk(provider, th.R))(glyphGTX)
 	offset.Pop()
 	x := glyph + gtx.Dp(6)
 
 	record := op.Record(gtx.Ops)
-	placeDims := kit.LayoutSpacedCaps(free, th.Theme, th.T.MonoSm, th.R.Fg2, factTracking, place)
+	placeDims := look.Caps(free, th, th.NumSm(), th.R.Fg2, factTracking, place)
 	placeCall := record.Stop()
 	record = op.Record(gtx.Ops)
 	nameInk := th.R.Fg2
 	if place != "" {
 		nameInk = th.R.Fg3
 	}
-	nameDims := kit.LayoutSpacedCaps(free, th.Theme, th.T.MonoSm, nameInk, factTracking, name)
+	nameDims := look.Caps(free, th, th.NumSm(), nameInk, factTracking, name)
 	nameCall := record.Stop()
 	showPlace := place != "" && x+nameDims.Size.X+2*gap+square+placeDims.Size.X <= width
 	if place != "" && !showPlace {
 		// the name stands alone, as the last fact, in fg2
 		record = op.Record(gtx.Ops)
-		nameDims = kit.LayoutSpacedCaps(free, th.Theme, th.T.MonoSm, th.R.Fg2, factTracking, name)
+		nameDims = look.Caps(free, th, th.NumSm(), th.R.Fg2, factTracking, name)
 		nameCall = record.Stop()
 	}
 
@@ -409,10 +414,14 @@ func (bar *PlayerBar) layoutDownload(gtx layout.Context, e *env.Env, job *model.
 		pressed := bar.downGlyph.Value(gtx, e.Th, bar.download.Pressed())
 		side := gtx.Dp(unit.Dp(tokens.SizeIconPlaqueIconSmall))
 		widgets.DrawPressedGlyph(gtx, dims.Size, pressed, func(gtx layout.Context) layout.Dimensions {
-			return icon.Layout(gtx, ink)
+			return kit.IconIn(e.Th.Theme, icon).Layout(gtx, ink)
 		}, side)
 		if progress >= 0 {
-			drawProgressRule(gtx, e.Th, dims.Size, float32(progress)/100)
+			if e.Th.Engraved() {
+				drawProgressRule(gtx, e.Th, dims.Size, float32(progress)/100)
+			} else {
+				widgets.ProgressRing(gtx, e.Th, dims.Size, float32(progress)/100)
+			}
 		}
 		return dims
 	})
@@ -569,8 +578,7 @@ func firstTrackArtist(track model.Track) (string, string) {
 
 // drawProgressRule draws a download's progress along the foot of its plaque
 // of size: a 2 dp rule from 6 in on each side, the guide wash under it and
-// lapis over the share done. It is square in every design, as the Hub's
-// progress blades are.
+// lapis over the share done.
 func drawProgressRule(gtx layout.Context, th *look.Theme, size image.Point, fraction float32) {
 	fraction = min(max(fraction, 0), 1)
 	inset, tall := gtx.Dp(6), max(1, gtx.Dp(2))

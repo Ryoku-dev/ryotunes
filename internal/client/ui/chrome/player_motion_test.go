@@ -154,21 +154,22 @@ func TestVolumeChasesOutsideChangesAndTracksThePointerExactly(t *testing.T) {
 }
 
 func TestPlayerFactsBuildOnlyOnChange(t *testing.T) {
+	th := newPlayerHarness(t).theme
 	var facts playerFacts
-	facts.update(model.ProviderYouTube, 3, 12)
+	facts.update(th, model.ProviderYouTube, 3, 12)
 	if facts.name != "YouTube Music" || facts.place != "04/12" {
 		t.Fatalf("facts = %q %q, want YouTube Music 04/12", facts.name, facts.place)
 	}
 	key := facts.key
-	allocs := testing.AllocsPerRun(100, func() { facts.update(model.ProviderYouTube, 3, 12) })
+	allocs := testing.AllocsPerRun(100, func() { facts.update(th, model.ProviderYouTube, 3, 12) })
 	if allocs != 0 || facts.key != key {
 		t.Fatalf("unchanged facts rebuilt (%v allocations)", allocs)
 	}
-	facts.update(model.ProviderRadio, 0, 1)
+	facts.update(th, model.ProviderRadio, 0, 1)
 	if facts.place != "" {
 		t.Fatalf("a radio station has no place in a queue, got %q", facts.place)
 	}
-	facts.update(model.ProviderSpotify, -1, 0)
+	facts.update(th, model.ProviderSpotify, -1, 0)
 	if facts.place != "" || facts.name != "Spotify" {
 		t.Fatalf("no queue means no place, got %q %q", facts.name, facts.place)
 	}
@@ -215,7 +216,7 @@ func TestQueueEntriesNumberRowsWithinTheirGroups(t *testing.T) {
 		UpNextManual: []state.QueueRow{row("b", 1), row("c", 2)},
 		Continuation: []state.QueueRow{row("d", 3)},
 	}
-	h.frame(func(gtx layout.Context) { queue.buildEntries(gtx, h.theme.Motion.Notch, groups) })
+	h.frame(func(gtx layout.Context) { queue.buildEntries(gtx, h.theme, h.theme.Motion.Notch, groups) })
 	type want struct {
 		kind    queueEntryKind
 		ordinal int

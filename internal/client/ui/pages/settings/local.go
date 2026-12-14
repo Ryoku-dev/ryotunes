@@ -54,7 +54,7 @@ func (p *page) layoutLocal(gtx layout.Context, e *env.Env) layout.Dimensions {
 			count := localTrackCount(folder, p.local.library.Songs)
 			return layout.Flex{Axis: layout.Horizontal, Alignment: layout.Middle}.Layout(gtx,
 				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-					return roll.Layout(gtx, e.Th, e.Th.T.Mono, e.Th.R.Fg2, pluralCount(count, "track"))
+					return roll.Layout(gtx, e.Th, e.Th.Num(), e.Th.R.Fg2, pluralCount(count, "track"))
 				}),
 				layout.Rigid(layout.Spacer{Width: unit.Dp(8)}.Layout),
 				layout.Rigid(func(gtx layout.Context) layout.Dimensions { return button.Layout(gtx, e.Th.Theme) }),

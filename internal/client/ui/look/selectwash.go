@@ -2,6 +2,7 @@ package look
 
 import (
 	"image"
+	"image/color"
 	"time"
 
 	"gioui.org/layout"
@@ -42,9 +43,19 @@ type SelectWash struct {
 func (s *SelectWash) Layout(gtx layout.Context, th *Theme, target image.Rectangle, group, cut int) image.Rectangle {
 	rect, opacity := s.Step(gtx, th, target, group)
 	if opacity > 0 && !rect.Empty() {
-		kit.Fill(gtx, th.Theme, rect, cut, palette.WithAlpha(th.R.Select(), opacity))
+		kit.Fill(gtx, th.Theme, rect, cut, th.SelectInk(opacity))
 	}
 	return rect
+}
+
+// SelectInk is the selection's plane at opacity: Lithic's wash, the style's
+// own chosen row elsewhere.
+func (theme *Theme) SelectInk(opacity float32) color.NRGBA {
+	if theme.Engraved() {
+		return palette.WithAlpha(theme.R.Select(), opacity)
+	}
+	ink := theme.Paint(theme.Spec().Paint.RowOn, theme.R.Slab)
+	return palette.WithAlpha(ink, opacity)
 }
 
 // Step moves the wash toward target without painting, returning where it
@@ -58,10 +69,10 @@ func (s *SelectWash) Step(gtx layout.Context, th *Theme, target image.Rectangle,
 	switch {
 	case !s.started:
 		// the first placement stands
-		s.snap(gtx, move, target, 1)
+		s.snap(gtx, th, move, target, 1)
 	case !s.placed || group != s.group:
 		// arriving in another group: stand at the line and land
-		s.snap(gtx, move, target, 0)
+		s.snap(gtx, th, move, target, 0)
 		s.fade.Set(gtx, 1)
 		s.scale.Set(gtx, 1)
 	default:
@@ -83,18 +94,18 @@ func (s *SelectWash) Step(gtx layout.Context, th *Theme, target image.Rectangle,
 func (s *SelectWash) Rect() image.Rectangle { return s.shown }
 
 // snap stands the wash at target, landed as far as landed says (1: landed).
-func (s *SelectWash) snap(gtx layout.Context, move time.Duration, target image.Rectangle, landed float32) {
-	snapTween(gtx, &s.x, move, float32(target.Min.X))
-	snapTween(gtx, &s.y, move, float32(target.Min.Y))
-	snapTween(gtx, &s.w, move, float32(target.Dx()))
-	snapTween(gtx, &s.h, move, float32(target.Dy()))
-	snapTween(gtx, &s.fade, move, landed)
-	snapTween(gtx, &s.scale, selectLandScale, selectLandFrom+(1-selectLandFrom)*landed)
+func (s *SelectWash) snap(gtx layout.Context, th *Theme, move time.Duration, target image.Rectangle, landed float32) {
+	snapTween(gtx, th, &s.x, move, float32(target.Min.X))
+	snapTween(gtx, th, &s.y, move, float32(target.Min.Y))
+	snapTween(gtx, th, &s.w, move, float32(target.Dx()))
+	snapTween(gtx, th, &s.h, move, float32(target.Dy()))
+	snapTween(gtx, th, &s.fade, move, landed)
+	snapTween(gtx, th, &s.scale, selectLandScale, selectLandFrom+(1-selectLandFrom)*landed)
 }
 
-// snapTween stands an OutCubic tween of duration d at v; its next Set moves.
-func snapTween(gtx layout.Context, tween *anim.Tween, d time.Duration, v float32) {
-	*tween = anim.Tween{Duration: d, Ease: anim.EaseOutCubic}
+// snapTween stands a tween of duration d at v; its next Set moves.
+func snapTween(gtx layout.Context, th *Theme, tween *anim.Tween, d time.Duration, v float32) {
+	*tween = anim.Tween{Duration: d, Ease: th.EaseMove}
 	tween.Set(gtx, v)
 }
 

@@ -112,7 +112,7 @@ func (s *uiShell) environment(now time.Time, theme *look.Theme) *env.Env {
 	}
 	fx := env.Fx{
 		Visualizer: snapshot.Client.VisualizerOn() && motion && visualizerInstalled,
-		Wave:       snapshot.Client.WaveOn() && motion,
+		Wave:       snapshot.Client.WaveOn() && motion && theme.Waves(),
 		Style:      style,
 	}
 	playing := snapshot.Playback.Now != nil && !snapshot.Playback.Paused

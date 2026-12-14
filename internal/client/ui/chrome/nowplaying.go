@@ -10,7 +10,6 @@ import (
 	"gioui.org/unit"
 	"gioui.org/widget"
 
-	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/anim"
 	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/kit"
 	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/palette"
 	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/tokens"
@@ -103,9 +102,12 @@ func (playing *NowPlaying) Layout(gtx layout.Context, e *env.Env) layout.Dimensi
 func (playing *NowPlaying) layoutField(gtx layout.Context, e *env.Env, cuts [4]int, cover string, provider model.Provider, snapshot state.State) layout.Dimensions {
 	return look.FieldBackdrop(gtx, e.Th, e.Th.Accent, cuts, &playing.backdrop, e.Art, cover, func(gtx layout.Context) layout.Dimensions {
 		// a short pane gives the lyrics the colophon's room
-		colophon := gtx.Constraints.Max.Y >= gtx.Dp(nowColophonPane)
+		colophon := e.Th.Engraved() && gtx.Constraints.Max.Y >= gtx.Dp(nowColophonPane)
 		return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+				if !e.Th.Engraved() {
+					return layout.Spacer{Height: 8}.Layout(gtx)
+				}
 				return playing.layoutMasthead(gtx, e, provider)
 			}),
 			layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
@@ -294,7 +296,7 @@ func (playing *NowPlaying) layoutHeadWithUpNext(gtx layout.Context, e *env.Env, 
 // which owns its spacing, in the whole area under the tabs; a change of tab
 // crossfades with the Hub's short rise on OutCubic.
 func (playing *NowPlaying) layoutStage(gtx layout.Context, e *env.Env, inset layout.Inset) layout.Dimensions {
-	playing.stage.Ease = anim.EaseOutCubic
+	playing.stage.Ease = e.Th.Ease
 	return playing.stage.Layout(gtx, e.Th, nowStageKeys[min(max(playing.stageTab, 0), 1)], 8, e.Th.Motion.Move, func(gtx layout.Context, key string) layout.Dimensions {
 		if key == nowStageKeys[1] {
 			return playing.queue.LayoutList(gtx, e, inset)

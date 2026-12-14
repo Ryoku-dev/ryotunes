@@ -341,7 +341,7 @@ func sidebarCaption(e *env.Env, item sidebarCollection, likedCount int, selected
 		}
 		return func(gtx layout.Context) layout.Dimensions {
 			return kit.Sentence(gtx, e.Th.Theme, e.Th.T.Caption, ink, []kit.Span{
-				{Text: widgets.Count(likedCount), Mono: true},
+				{Text: widgets.Count(likedCount), Mono: e.Th.Engraved()},
 				{Text: sidebarSongsSuffix(likedCount)},
 			})
 		}
@@ -353,7 +353,7 @@ func sidebarCaption(e *env.Env, item sidebarCollection, likedCount int, selected
 			return func(gtx layout.Context) layout.Dimensions {
 				return kit.Sentence(gtx, e.Th.Theme, e.Th.T.Caption, ink, []kit.Span{
 					{Text: "Playlist · "},
-					{Text: widgets.Count(count), Mono: true},
+					{Text: widgets.Count(count), Mono: e.Th.Engraved()},
 					{Text: sidebarSongsSuffix(count)},
 				})
 			}
@@ -373,7 +373,7 @@ func (sidebar *Sidebar) layoutCollectionArt(gtx layout.Context, e *env.Env, row 
 	if item.liked {
 		bounds := image.Rectangle{Max: image.Pt(size, size)}
 		look.FillArt(gtx, e.Th, bounds.Size(), look.Shape{Cut: 3}, e.Th.Accent.Field)
-		glyph(gtx, look.Icon.Heart, e.Th.Accent.Ink, gtx.Dp(18), size/2, size/2, 0, 1)
+		glyph(gtx, e.Th, look.Icon.Heart, e.Th.Accent.Ink, gtx.Dp(18), size/2, size/2, 0, 1)
 		return layout.Dimensions{Size: bounds.Size()}
 	}
 	thumbnail := ""

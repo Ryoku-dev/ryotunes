@@ -175,10 +175,10 @@ func playlistRowLayout(gtx layout.Context, e *env.Env, row *playlistRow, index, 
 	return row.click.Layout(rowGTX, func(gtx layout.Context) layout.Dimensions {
 		bounds := image.Rectangle{Max: size}
 		hair := max(1, gtx.Dp(1))
-		if index+1 < count {
+		if index+1 < count && th.Engraved() {
 			paint.FillShape(gtx.Ops, th.R.Line(), clip.Rect(image.Rect(0, height-hair, size.X, height)).Op())
 		}
-		row.wash.Paint(gtx, th, image.Rect(0, hair, size.X, height-hair), gtx.Dp(th.Cut.Small))
+		row.wash.PaintOn(gtx, th, &row.click, image.Rect(0, hair, size.X, height-hair), gtx.Dp(th.Cut.Small))
 		lean := op.Offset(image.Pt(row.wash.Lean(gtx)+gtx.Dp(8), 0)).Push(gtx.Ops)
 		x := 0
 		place := func(w layout.Widget) {
@@ -192,12 +192,14 @@ func playlistRowLayout(gtx layout.Context, e *env.Env, row *playlistRow, index, 
 			offset.Pop()
 			x += dims.Size.X
 		}
+		if th.Engraved() {
+			place(func(gtx layout.Context) layout.Dimensions {
+				return kit.Label{Style: th.Num(), Color: th.R.Fg3, MaxLines: 1}.Layout(gtx, th.Theme, row.ordinal)
+			})
+			x += gtx.Dp(13)
+		}
 		place(func(gtx layout.Context) layout.Dimensions {
-			return kit.Label{Style: th.T.Mono, Color: th.R.Fg3, MaxLines: 1}.Layout(gtx, th.Theme, row.ordinal)
-		})
-		x += gtx.Dp(13)
-		place(func(gtx layout.Context) layout.Dimensions {
-			return drawScaledIcon(gtx, look.Icon.Playlist, th.R.Fg2, 18, row.wash.GlyphScale())
+			return drawScaledIcon(gtx, th, look.Icon.Playlist, th.R.Fg2, 18, row.wash.GlyphScale())
 		})
 		x += gtx.Dp(12)
 		place(func(gtx layout.Context) layout.Dimensions {
@@ -240,7 +242,7 @@ func (d *AddToPlaylistDialog) body(gtx layout.Context, e *env.Env) layout.Dimens
 			gtx.Constraints.Min.X = gtx.Constraints.Max.X
 			mark := ""
 			if d.loaded && len(d.playlists) > 0 {
-				mark = kit.Pad2(len(d.playlists))
+				mark = look.Count(e.Th, len(d.playlists))
 			}
 			return RuledHead(gtx, e, "Your playlists", mark, nil)
 		}),

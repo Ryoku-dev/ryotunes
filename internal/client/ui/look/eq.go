@@ -199,7 +199,7 @@ func drawGraphLabels(gtx layout.Context, th *Theme, bounds image.Rectangle) {
 		labelGTX.Constraints.Min = image.Pt(gtx.Dp(40), 0)
 		labelGTX.Constraints.Max = image.Pt(gtx.Dp(40), gtx.Dp(18))
 		offset := op.Offset(image.Pt(labelX, bounds.Max.Y+tick+gtx.Dp(3))).Push(gtx.Ops)
-		kit.Label{Style: th.T.MonoSm, Color: th.R.Fg3, MaxLines: 1, Align: align}.Layout(labelGTX, th.Theme, graphFrequencyLabels[index])
+		kit.Label{Style: th.NumSm(), Color: th.R.Fg3, MaxLines: 1, Align: align}.Layout(labelGTX, th.Theme, graphFrequencyLabels[index])
 		offset.Pop()
 	}
 	labelWidth := max(0, bounds.Min.X-gtx.Dp(14))
@@ -209,7 +209,7 @@ func drawGraphLabels(gtx layout.Context, th *Theme, bounds image.Rectangle) {
 		labelGTX.Constraints.Min = image.Pt(labelWidth, 0)
 		labelGTX.Constraints.Max = image.Pt(labelWidth, gtx.Dp(16))
 		offset := op.Offset(image.Pt(gtx.Dp(8), y)).Push(gtx.Ops)
-		kit.Label{Style: th.T.MonoSm, Color: th.R.Fg3, MaxLines: 1, Align: text.End}.Layout(labelGTX, th.Theme, graphGainLabels[index])
+		kit.Label{Style: th.NumSm(), Color: th.R.Fg3, MaxLines: 1, Align: text.End}.Layout(labelGTX, th.Theme, graphGainLabels[index])
 		offset.Pop()
 	}
 }
@@ -266,17 +266,28 @@ func diamondPath(ops *op.Ops, center f32.Point, radius float32) clip.PathSpec {
 	return path.End()
 }
 
-// drawDiamond draws a node: a sharp diamond (the notch family, angular in
-// every design), filled unless hollow, with a rim of width.
-func drawDiamond(ops *op.Ops, center f32.Point, radius float32, fill, rim color.NRGBA, width float32, hollow bool) {
+// drawNode draws a band's node: a sharp diamond in Lithic, a dot in the round
+// styles, filled unless hollow, with a rim of width.
+func drawNode(ops *op.Ops, th *Theme, center f32.Point, radius float32, fill, rim color.NRGBA, width float32, hollow bool) {
 	if radius <= 0 {
 		return
 	}
+	outline := func() clip.PathSpec {
+		if th.Engraved() {
+			return diamondPath(ops, center, radius)
+		}
+		var path clip.Path
+		path.Begin(ops)
+		path.MoveTo(center.Sub(f32.Pt(0, radius)))
+		path.ArcTo(center, center, 2*math.Pi)
+		path.Close()
+		return path.End()
+	}
 	if !hollow && fill.A > 0 {
-		paint.FillShape(ops, fill, clip.Outline{Path: diamondPath(ops, center, radius)}.Op())
+		paint.FillShape(ops, fill, clip.Outline{Path: outline()}.Op())
 	}
 	if rim.A > 0 && width > 0 {
-		paint.FillShape(ops, rim, clip.Stroke{Path: diamondPath(ops, center, radius), Width: width}.Op())
+		paint.FillShape(ops, rim, clip.Stroke{Path: outline(), Width: width}.Op())
 	}
 }
 

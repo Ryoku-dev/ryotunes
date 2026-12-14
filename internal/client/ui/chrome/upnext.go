@@ -46,6 +46,7 @@ type upNext struct {
 
 	place          string
 	placeAt, total int
+	engraved       bool
 }
 
 type upNextRowState struct {
@@ -91,7 +92,7 @@ func (u *upNext) Layout(gtx layout.Context, e *env.Env, track model.Track) layou
 	headGTX := gtx
 	headGTX.Constraints = layout.Exact(image.Pt(size.X, head))
 	if upcoming > 0 {
-		u.updatePlace(snapshot.Queue.CurrentIndex+1, len(snapshot.Queue.Items))
+		u.updatePlace(e.Th, snapshot.Queue.CurrentIndex+1, len(snapshot.Queue.Items))
 		ruledHead(headGTX, e.Th, "Up next", "", u.place, upNextHead, nil)
 	} else {
 		source := ""
@@ -153,7 +154,7 @@ func (u *upNext) travelled(gtx layout.Context, e *env.Env, trackID string) float
 	if trackID != u.trackID {
 		moved := u.trackID != ""
 		u.trackID = trackID
-		u.travel = anim.Tween{Duration: e.Th.Motion.Move, Ease: anim.EaseOutCubic}
+		u.travel = anim.Tween{Duration: e.Th.Motion.Move, Ease: e.Th.Ease}
 		if moved {
 			u.travel.Set(gtx, 1)
 		}
@@ -163,12 +164,15 @@ func (u *upNext) travelled(gtx layout.Context, e *env.Env, trackID string) float
 }
 
 // updatePlace writes the queue's place, "31 / 67", when it changes.
-func (u *upNext) updatePlace(at, total int) {
-	if at == u.placeAt && total == u.total && u.place != "" {
+func (u *upNext) updatePlace(th *look.Theme, at, total int) {
+	if at == u.placeAt && u.engraved == th.Engraved() && total == u.total && u.place != "" {
 		return
 	}
-	u.placeAt, u.total = at, total
+	u.placeAt, u.total, u.engraved = at, total, th.Engraved()
 	u.place = kit.Ordinal(at, total)
+	if !u.engraved {
+		u.place = queuePlace(th, at, total)
+	}
 }
 
 // fitSpecs is the track's spec strip, as many figures as fit width.
@@ -205,7 +209,7 @@ func (u *upNext) layoutRow(gtx layout.Context, e *env.Env, row *upNextRowState, 
 	size := gtx.Constraints.Max
 	bounds := image.Rectangle{Max: size}
 	row.wash.Update(gtx, e.Th, row.click.Hovered(), row.click.Pressed())
-	row.wash.Paint(gtx, e.Th, bounds, gtx.Dp(queueRowCut))
+	row.wash.PaintOn(gtx, e.Th, &row.click, bounds, gtx.Dp(queueRowCut))
 	lean := op.Offset(image.Pt(row.wash.Lean(gtx), 0)).Push(gtx.Ops)
 	row.click.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 		inset := (size.Y - gtx.Dp(upNextCover)) / 2
@@ -227,7 +231,7 @@ func (u *upNext) layoutRow(gtx layout.Context, e *env.Env, row *upNextRowState, 
 					)
 				}),
 				layout.Rigid(layout.Spacer{Width: 8}.Layout),
-				layout.Rigid(kit.Text(e.Th.Theme, e.Th.T.Mono, e.Th.R.Fg3, optionalString(queued.Item.Duration))),
+				layout.Rigid(kit.Text(e.Th.Theme, e.Th.Num(), e.Th.R.Fg3, optionalString(queued.Item.Duration))),
 			)
 		})
 	})

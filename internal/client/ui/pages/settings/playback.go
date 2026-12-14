@@ -58,7 +58,7 @@ func (p *page) layoutPlayback(gtx layout.Context, e *env.Env, snapshot state.Sta
 	if len(p.streamClients) > 0 {
 		rows = append(rows, func(gtx layout.Context) layout.Dimensions {
 			return p.playback.more.layout(gtx, e.Th, "More options", func(gtx layout.Context) layout.Dimensions {
-				return stackRows(gtx, p.streamClientRows(e, snapshot))
+				return p.foldRows(gtx, p.streamClientRows(e, snapshot)...)
 			})
 		})
 	}

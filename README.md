@@ -1,6 +1,6 @@
 # Ryotunes
 
-Ryotunes is Ryoku's music player for YouTube Music, Spotify, SoundCloud, Tidal, internet radio and local files. Playback is audio only. The interface is drawn in [Lithic](https://github.com/ryoku-dev/ryoku/tree/main/docs/lithic) in the Ryoku Settings language and follows the Style page of Ryoku Settings, so its design, colours, light or dark, contrast and motion change with the rest of the desktop.
+Ryotunes is Ryoku's music player for YouTube Music, Spotify, SoundCloud, Tidal, internet radio and local files. Playback is audio only. The interface comes in the four Ryoku styles ([Lithic](https://github.com/ryoku-dev/ryoku/tree/main/docs/lithic), Material, Adwaita and Fluent) and follows the Style page of Ryoku Settings, so its style, colours, light or dark, contrast and motion change with the rest of the desktop.
 
 Ryotunes 2.0 is a rewrite in Go of the 1.x Rust and Quickshell app; settings, library data and sign-ins carry over.
 

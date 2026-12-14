@@ -230,7 +230,7 @@ func (s *Scrubber) hoverValue(gtx layout.Context, th *Theme) float32 {
 		duration = th.Motion.HoverIn
 	}
 	s.hover.Duration = duration
-	s.hover.Ease = anim.EaseChisel
+	s.hover.Ease = th.EaseTint
 	if !s.ready {
 		s.hover.Set(gtx, 0)
 		s.ready = true
@@ -252,7 +252,11 @@ func (s *Scrubber) Layout(gtx layout.Context, th *Theme, value float32, style Sc
 	if width <= 0 {
 		width = gtx.Dp(160)
 	}
-	size := gtx.Constraints.Constrain(image.Pt(width, gtx.Dp(24)))
+	tall := unit.Dp(24)
+	if !th.Engraved() && style.AlwaysHandle {
+		tall = max(tall, unit.Dp(th.Spec().Size.SliderHandleHeight))
+	}
+	size := gtx.Constraints.Constrain(image.Pt(width, gtx.Dp(tall)))
 	width = size.X
 	s.updatePointer(gtx, value, width, style)
 	s.updateKeys(gtx, value, style)
@@ -288,7 +292,20 @@ func (s *Scrubber) Layout(gtx layout.Context, th *Theme, value float32, style Sc
 	}
 
 	area := clip.Rect(image.Rectangle{Max: size}).Push(gtx.Ops)
-	if style.Wave {
+	handleAlpha := hover
+	if style.AlwaysHandle {
+		handleAlpha = 1
+	}
+	handleWidth, handleHeight, handleCut := max(1, gtx.Dp(3)), max(1, gtx.Dp(14)), 0
+	if style.AlwaysHandle {
+		handleWidth, handleHeight, handleCut = max(1, gtx.Dp(10)), max(1, gtx.Dp(10)), gtx.Dp(3)
+	}
+	handleX := int(math.Round(float64(display*float32(width)))) - handleWidth/2
+	var handle image.Rectangle
+	if !th.Engraved() {
+		handle = s.styleFace(gtx, th, size, display, hover, style)
+		handleX, handleWidth = handle.Min.X, handle.Dx()
+	} else if style.Wave {
 		DrawWave(gtx, th, &s.wave, image.Rectangle{Max: size}, display, fillInk, trackInk, thickness, style.Amplitude, style.Wavelength, style.Live && !s.active && !style.Disabled)
 	} else {
 		s.wave.reset()
@@ -299,23 +316,17 @@ func (s *Scrubber) Layout(gtx layout.Context, th *Theme, value float32, style Sc
 			paint.FillShape(gtx.Ops, fillInk, clip.Rect(image.Rect(0, trackY, min(filled, width), trackY+trackHeight)).Op())
 		}
 	}
-	handleAlpha := hover
-	if style.AlwaysHandle {
-		handleAlpha = 1
-	}
-	handleWidth, handleHeight, handleCut := max(1, gtx.Dp(3)), max(1, gtx.Dp(14)), 0
-	if style.AlwaysHandle {
-		handleWidth, handleHeight, handleCut = max(1, gtx.Dp(10)), max(1, gtx.Dp(10)), gtx.Dp(3)
-	}
-	handleX := int(math.Round(float64(display*float32(width)))) - handleWidth/2
-	if handleAlpha > 0 {
-		handle := image.Rect(handleX, (size.Y-handleHeight)/2, handleX+handleWidth, (size.Y+handleHeight)/2)
+	if handleAlpha > 0 && th.Engraved() {
+		handle = image.Rect(handleX, (size.Y-handleHeight)/2, handleX+handleWidth, (size.Y+handleHeight)/2)
 		kit.Fill(gtx, th.Theme, handle, handleCut, palette.WithAlpha(handleInk, handleAlpha))
 	}
 	semantic.Editor.Add(gtx.Ops)
 	semantic.EnabledOp(!style.Disabled).Add(gtx.Ops)
 	event.Op(gtx.Ops, &s.tag)
 	area.Pop()
+	if !th.Engraved() && !s.active && gtx.Focused(&s.tag) {
+		kit.FocusRing(gtx, th.Theme, handle, gtx.Dp(99))
+	}
 
 	if style.Bubble != nil && !style.Disabled && handleAlpha > 0 && (s.hovered || s.active) {
 		at := s.pointer

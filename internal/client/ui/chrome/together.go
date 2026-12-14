@@ -234,7 +234,7 @@ func (together *Together) roomHeader(e *env.Env, lt model.LTState) layout.Widget
 			return layout.Flex{Axis: layout.Horizontal, Alignment: layout.Middle}.Layout(gtx,
 				layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
 					return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
-						layout.Rigid(kit.SpacedCaps(e.Th.Theme, e.Th.T.MonoSm, e.Th.R.Fg3, factTracking, "Room code")),
+						layout.Rigid(look.CapsLabel(e.Th, e.Th.NumSm(), e.Th.R.Fg3, factTracking, "Room code")),
 						layout.Rigid(layout.Spacer{Height: 4}.Layout),
 						layout.Rigid(kit.Text(e.Th.Theme, e.Th.T.Mono, e.Th.R.Fg, code)),
 					)
@@ -258,7 +258,7 @@ func (together *Together) roomHeader(e *env.Env, lt model.LTState) layout.Widget
 // togetherSection is a ruled group head with its count, as the queue's.
 func togetherSection(e *env.Env, title string, count int) layout.Widget {
 	return func(gtx layout.Context) layout.Dimensions {
-		return ruledHead(gtx, e.Th, title, "", kit.Pad2(count), groupHeadTall, nil)
+		return ruledHead(gtx, e.Th, title, "", look.Count(e.Th, count), groupHeadTall, nil)
 	}
 }
 
@@ -395,7 +395,7 @@ func (together *Together) layoutGuest(gtx layout.Context, e *env.Env, snapshot s
 		case 0:
 			return togetherSlab(gtx, e, func(gtx layout.Context) layout.Dimensions {
 				return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
-					layout.Rigid(kit.SpacedCaps(e.Th.Theme, e.Th.T.MonoSm, e.Th.R.Fg3, factTracking, "Host")),
+					layout.Rigid(look.CapsLabel(e.Th, e.Th.NumSm(), e.Th.R.Fg3, factTracking, "Host")),
 					layout.Rigid(layout.Spacer{Height: 4}.Layout),
 					layout.Rigid(kit.Text(e.Th.Theme, e.Th.T.Section, e.Th.R.Fg, host)),
 				)

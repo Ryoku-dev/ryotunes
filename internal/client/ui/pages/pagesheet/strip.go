@@ -3,7 +3,7 @@
 package pagesheet
 
 import (
-	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/kit"
+	"github.com/ryoku-dev/ryotunes/internal/client/ui/look"
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/sheet"
 )
 
@@ -12,9 +12,10 @@ import (
 // (look.CountRoll), so the strip hands it the values as they are; the specs are rebuilt
 // only when a figure changes, so a strip at rest allocates nothing.
 type Strip struct {
-	counts []count
-	specs  []sheet.Spec
-	dirty  bool
+	counts   []count
+	specs    []sheet.Spec
+	dirty    bool
+	engraved bool
 }
 
 type count struct {
@@ -46,9 +47,12 @@ func (s *Strip) Len(n int) {
 
 // Specs returns the strip to hand to the page head, or nil while ready says the counts
 // have not arrived (so no zeros flash before the figures).
-func (s *Strip) Specs(ready bool) []sheet.Spec {
+func (s *Strip) Specs(th *look.Theme, ready bool) []sheet.Spec {
 	if !ready {
 		return nil
+	}
+	if s.engraved != th.Engraved() {
+		s.engraved, s.dirty = th.Engraved(), true
 	}
 	if !s.dirty && len(s.specs) == len(s.counts) {
 		return s.specs
@@ -56,7 +60,7 @@ func (s *Strip) Specs(ready bool) []sheet.Spec {
 	s.dirty = false
 	s.specs = s.specs[:0]
 	for _, figure := range s.counts {
-		s.specs = append(s.specs, sheet.Spec{Label: figure.label, Value: kit.Pad2(figure.value), Lit: figure.lit})
+		s.specs = append(s.specs, sheet.Spec{Label: figure.label, Value: look.Count(th, figure.value), Lit: figure.lit})
 	}
 	return s.specs
 }

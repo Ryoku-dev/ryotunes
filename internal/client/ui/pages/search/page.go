@@ -64,7 +64,7 @@ type page struct {
 	provider       model.Provider
 	spotifyBlocked bool
 	selected       int
-	filters        kit.Filters
+	filters        look.ChipRow
 	retry          kit.Plaque
 	topPlay        kit.Plaque
 	topArt         look.ArtView
@@ -112,7 +112,7 @@ func (p *page) layoutHeader(gtx layout.Context, e *env.Env) layout.Dimensions {
 	if ready {
 		p.strip.Set(0, "Results", counts[p.selected], false)
 	}
-	p.header.Specs = p.strip.Specs(ready)
+	p.header.Specs = p.strip.Specs(e.Th, ready)
 	lead := ""
 	if p.query != "" {
 		lead = "From " + look.ProviderName(p.provider) + "."
@@ -244,7 +244,7 @@ func (p *page) filtersLayout(e *env.Env) layout.Widget {
 		p.filters.Labels = p.labels
 		p.filters.Counts = p.resultCounts()
 		p.filters.Selected = p.selected
-		return p.filters.Layout(gtx, e.Th.Theme)
+		return p.filters.Layout(gtx, e.Th)
 	}
 }
 

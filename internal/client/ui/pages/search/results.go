@@ -107,7 +107,7 @@ func (p *page) topResult(gtx layout.Context, e *env.Env, item model.BrowseItem) 
 					}),
 					layout.Rigid(layout.Spacer{Height: unit.Dp(4)}.Layout),
 					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-						return kit.LayoutSpacedCaps(gtx, e.Th.Theme, e.Th.T.Group, e.Th.R.Fg3, 1.2, resultKind(item))
+						return look.Caps(gtx, e.Th, e.Th.T.Group, e.Th.R.Fg3, 1.2, resultKind(item))
 					}),
 					layout.Rigid(layout.Spacer{Height: unit.Dp(13)}.Layout),
 					layout.Rigid(func(gtx layout.Context) layout.Dimensions { return p.topPlay.Layout(gtx, e.Th.Theme) }),

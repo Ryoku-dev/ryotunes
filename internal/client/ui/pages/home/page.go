@@ -53,7 +53,7 @@ type page struct {
 	pickedWidget    layout.Widget
 	projectionReady bool
 
-	feedFilters   kit.Filters
+	feedFilters   look.ChipRow
 	retry         kit.Plaque
 	signIn        kit.Plaque
 	header        widgets.Header
@@ -110,14 +110,16 @@ func (p *page) cover(gtx layout.Context, e *env.Env) layout.Dimensions {
 		offset.Pop()
 		y += motto.Size.Y + gtx.Dp(th.Sp.S2)
 	}
-	p.motto.Lead = th.R.Sel
-	offset := op.Offset(image.Pt(0, y)).Push(gtx.Ops)
-	ruler := p.motto.Layout(gtx, th.Theme, -1)
-	offset.Pop()
-	y += ruler.Size.Y
+	if th.Engraved() {
+		p.motto.Lead = th.R.Sel
+		offset := op.Offset(image.Pt(0, y)).Push(gtx.Ops)
+		ruler := p.motto.Layout(gtx, th.Theme, -1)
+		offset.Pop()
+		y += ruler.Size.Y
+	}
 	card := gtx
 	card.Constraints.Max.Y = max(0, gtx.Constraints.Max.Y-y)
-	offset = op.Offset(image.Pt(0, y)).Push(gtx.Ops)
+	offset := op.Offset(image.Pt(0, y)).Push(gtx.Ops)
 	dimensions := p.nowPlaying.Layout(card, e)
 	offset.Pop()
 	return layout.Dimensions{Size: image.Pt(gtx.Constraints.Max.X, y+dimensions.Size.Y)}
@@ -286,7 +288,7 @@ func homeSession(snapshot state.State) homeSessionKey {
 
 func (p *page) feedFiltersLayout(e *env.Env) layout.Widget {
 	return func(gtx layout.Context) layout.Dimensions {
-		dimensions := p.feedFilters.Layout(gtx, e.Th.Theme)
+		dimensions := p.feedFilters.Layout(gtx, e.Th)
 		if selected, changed := p.feedFilters.Changed(); changed {
 			p.selectChip(e, selected)
 			gtx.Execute(op.InvalidateCmd{})

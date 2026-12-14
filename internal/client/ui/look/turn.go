@@ -11,6 +11,7 @@ import (
 	"gioui.org/widget"
 
 	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/anim"
+	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/kit"
 )
 
 // Chevron is a folder chevron's quarter turn, as the Hub's tree turns it: 0
@@ -24,7 +25,7 @@ type Chevron struct {
 
 // Angle returns the chevron's rotation in degrees for open.
 func (c *Chevron) Angle(gtx layout.Context, th *Theme, open bool) float32 {
-	c.turn.Duration, c.turn.Ease = th.Motion.Move, EaseOutBackChevron
+	c.turn.Duration, c.turn.Ease = th.Motion.Move, th.EaseBack
 	target := float32(0)
 	if open {
 		target = 90
@@ -49,8 +50,8 @@ type CloseTurn struct {
 // Update moves the glyph toward hovered and pressed and returns its rotation
 // in degrees and its scale.
 func (c *CloseTurn) Update(gtx layout.Context, th *Theme, hovered, pressed bool) (angle, scale float32) {
-	c.turn.Duration, c.turn.Ease = th.Motion.Move, anim.EaseOutCubic
-	c.press.Duration, c.press.Ease = th.Motion.Quick, anim.EaseOutCubic
+	c.turn.Duration, c.turn.Ease = th.Motion.Move, th.Ease
+	c.press.Duration, c.press.Ease = th.Motion.Quick, th.Ease
 	if !c.ready {
 		c.ready = true
 		c.turn.Set(gtx, 0)
@@ -66,12 +67,13 @@ func (c *CloseTurn) Update(gtx layout.Context, th *Theme, hovered, pressed bool)
 }
 
 // DrawGlyph draws icon size pixels square in ink, rotated by angle degrees
-// clockwise and scaled by scale about its centre.
-func DrawGlyph(gtx layout.Context, icon *widget.Icon, ink color.NRGBA, size int, angle, scale float32) layout.Dimensions {
+// clockwise and scaled by scale about its centre, in the style's own drawing.
+func DrawGlyph(gtx layout.Context, th *Theme, icon *widget.Icon, ink color.NRGBA, size int, angle, scale float32) layout.Dimensions {
 	dimensions := layout.Dimensions{Size: image.Pt(size, size)}
 	if icon == nil || size <= 0 {
 		return dimensions
 	}
+	icon = kit.IconIn(th.Theme, icon)
 	child := gtx
 	child.Constraints = layout.Exact(dimensions.Size)
 	if angle == 0 && scale == 1 {

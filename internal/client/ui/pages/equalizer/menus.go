@@ -76,7 +76,7 @@ func (p *Page) openPresetMenu(gtx layout.Context, e *env.Env) {
 		}
 		return dimensions
 	}
-	e.Overlays.Open(&p.presetTag, anchor, look.Placement{Prefer: look.Below, Align: look.End, Width: unit.Dp(260)}, content)
+	e.Overlays.Open(&p.presetTag, anchor, look.Placement{Menu: true, Prefer: look.Below, Align: look.End, Width: unit.Dp(260)}, content)
 }
 
 func (p *Page) openShapeMenu(e *env.Env, band int, at image.Point) {
@@ -93,7 +93,12 @@ func (p *Page) openShapeMenu(e *env.Env, band int, at image.Point) {
 		bandValue := p.working.Bands[current]
 		items := make([]kit.MenuItem, 0, len(shapeTypes)+3)
 		for index, label := range shapeLabels {
-			items = append(items, kit.MenuItem{Label: label, Preview: selectedPreview(shapeTypes[index] == bandValue.Type)})
+			current := shapeTypes[index] == bandValue.Type
+			item := kit.MenuItem{Label: label, Checked: current}
+			if e.Th.Engraved() {
+				item = kit.MenuItem{Label: label, Preview: selectedPreview(current)}
+			}
+			items = append(items, item)
 		}
 		items = append(items, kit.MenuItem{Divider: true})
 		if bandValue.Enabled {
@@ -119,7 +124,7 @@ func (p *Page) openShapeMenu(e *env.Env, band int, at image.Point) {
 		}
 		return dimensions
 	}
-	e.Overlays.OpenAt(&p.shapeTag, at, content)
+	e.Overlays.OpenMenuAt(&p.shapeTag, at, content)
 }
 
 func selectedPreview(selected bool) kit.State {

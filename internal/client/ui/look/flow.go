@@ -21,6 +21,7 @@ type flowChip struct {
 	press anim.Spring
 	hover anim.Spring
 	focus anim.Tween
+	plane kit.PressPlane
 }
 
 // FlowChoice is a single-select set of filter plaques that wraps to fit. The
@@ -88,7 +89,7 @@ func (f *FlowChoice) Layout(gtx layout.Context, th *Theme) layout.Dimensions {
 
 	target := image.Rectangle{Min: f.positions[f.Selected], Max: f.positions[f.Selected].Add(image.Pt(f.sizes[f.Selected].X, gtx.Dp(unit.Dp(tokens.SizeFilterHeight))))}
 	selection, opacity := f.selection.Step(gtx, th, target, 0)
-	if opacity > 0 {
+	if opacity > 0 && !th.Spec().Look.Layer {
 		kit.Fill(gtx, th.Theme, selection, gtx.Dp(th.Cut.Small), flowDisabled(gtx, palette.WithAlpha(th.R.Select(), opacity)))
 	}
 
@@ -103,6 +104,9 @@ func (f *FlowChoice) Layout(gtx layout.Context, th *Theme) layout.Dimensions {
 func (f *FlowChoice) layoutChip(gtx layout.Context, th *Theme, index int, label string) layout.Dimensions {
 	chip := &f.chips[index]
 	selected := index == f.Selected
+	if th.Spec().Look.Layer {
+		return chip.layoutPlate(gtx, th, label, selected)
+	}
 	cut := gtx.Dp(th.Cut.Small)
 	dimensions := chip.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 		semantic.Button.Add(gtx.Ops)
@@ -139,6 +143,49 @@ func (f *FlowChoice) layoutChip(gtx layout.Context, th *Theme, index int, label 
 	})
 	focus := flowTransition(gtx, &chip.focus, gtx.Focused(&chip.Clickable), th.Motion.FocusIn, th.Motion.FocusOut)
 	kit.FocusRingAlpha(gtx, th.Theme, image.Rectangle{Max: dimensions.Size}, cut, focus)
+	return dimensions
+}
+
+// layoutPlate is the round styles' chip, which wears its own plate as
+// kit.Filters' chips do; that row cannot wrap.
+func (chip *flowChip) layoutPlate(gtx layout.Context, th *Theme, label string, selected bool) layout.Dimensions {
+	spec := th.Spec()
+	corner, fill, ink := spec.Corner.Chip, spec.Paint.Chip, spec.Paint.ChipInk
+	if selected {
+		corner, fill, ink = spec.Corner.ChipOn, spec.Paint.ChipOn, spec.Paint.ChipOnInk
+	}
+	dimensions := chip.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+		semantic.Button.Add(gtx.Ops)
+		semantic.LabelOp(label).Add(gtx.Ops)
+		semantic.SelectedOp(selected).Add(gtx.Ops)
+		semantic.EnabledOp(gtx.Source.Enabled()).Add(gtx.Ops)
+		content := func(gtx layout.Context) layout.Dimensions {
+			shown := flowDisabled(gtx, th.R.Paint(ink))
+			parts := make([]layout.FlexChild, 0, 3)
+			if selected && spec.Size.FilterCheck > 0 {
+				parts = append(parts, layout.Rigid(IconWidget(th, Icon.Check, shown, unit.Dp(spec.Size.FilterCheck))),
+					layout.Rigid(layout.Spacer{Width: unit.Dp(spec.Size.PlaqueGap)}.Layout))
+			}
+			parts = append(parts, layout.Rigid(kit.RawText(th.Theme, th.T.Label, shown, label)))
+			return layout.Flex{Alignment: layout.Middle}.Layout(gtx, parts...)
+		}
+		inset, height := unit.Dp(spec.Size.FilterInset), gtx.Dp(unit.Dp(spec.Size.FilterHeight))
+		gtx.Constraints = layout.Constraints{Max: image.Pt(gtx.Constraints.Max.X, height)}
+		record := op.Record(gtx.Ops)
+		inner := layout.Inset{Left: inset, Right: inset}.Layout(gtx, content)
+		call := record.Stop()
+		bounds := image.Rect(0, 0, inner.Size.X, height)
+		kit.FillPart(gtx, th.Theme, bounds, corner, flowDisabled(gtx, th.Paint(fill, th.Planes().Card)))
+		if !selected && spec.Size.FilterStroke > 0 {
+			kit.StrokePart(gtx, th.Theme, bounds, corner, flowDisabled(gtx, th.Paint(spec.Paint.ChipStroke, th.Planes().Card)))
+		}
+		chip.plane.Wash(gtx, th.Theme, &chip.Click, bounds, corner, false)
+		offset := op.Offset(image.Pt(0, (height-inner.Size.Y)/2)).Push(gtx.Ops)
+		call.Add(gtx.Ops)
+		offset.Pop()
+		return layout.Dimensions{Size: bounds.Max}
+	})
+	chip.plane.Ring(gtx, th.Theme, &chip.Click, image.Rectangle{Max: dimensions.Size}, corner)
 	return dimensions
 }
 

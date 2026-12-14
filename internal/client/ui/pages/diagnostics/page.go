@@ -25,8 +25,8 @@ type Page struct {
 	route env.Route
 
 	search        kit.Search
-	levelFilters  kit.Filters
-	sourceFilters kit.Filters
+	levelFilters  look.ChipRow
+	sourceFilters look.ChipRow
 	scroll        look.Scroller
 	header        widgets.Header
 	rows          map[string]*logRow

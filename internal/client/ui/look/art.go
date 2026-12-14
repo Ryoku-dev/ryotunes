@@ -7,6 +7,7 @@ import (
 
 	"gioui.org/f32"
 	"gioui.org/layout"
+	"gioui.org/op"
 	"gioui.org/op/clip"
 	"gioui.org/op/paint"
 	"gioui.org/unit"
@@ -28,27 +29,25 @@ type Shape struct {
 }
 
 // artRadiusShare caps a cover's radius at this share of its shorter side, so
-// a small cover stays a rounded square.
-const artRadiusShare = .25
+// a small cover stays a rounded square: 8 on a 56 dp one, as M3 has it.
+const artRadiusShare = 1. / 7
 
-// artRadius is a cover's corner radius in a round design, in pixels:
-// Lithic.cornerRadius without its pill rule (the cut times the design's
-// scale, never past its maximum), capped at a quarter of the shorter side.
-// The pill rule is for controls; a cover is a picture and never turns into a
-// circle, whatever its size.
-func artRadius(gtx layout.Context, th *Theme, cut unit.Dp, size image.Point) int {
-	profile := th.Design.Profile()
-	if cut <= 0 {
-		return 0
+// artPoster is the side from which a cover stands alone, with a dialog's corner.
+const artPoster unit.Dp = 220
+
+// artRadius is a cover's corner radius in a round style, in pixels: the
+// card's, capped for a small cover.
+func artRadius(gtx layout.Context, th *Theme, size image.Point) int {
+	least, corner := float32(max(0, min(size.X, size.Y))), th.Spec().Corner.Card
+	if least >= float32(gtx.Dp(artPoster)) {
+		corner = th.Spec().Corner.Dialog
 	}
-	radius := min(float32(cut)*profile.Scale, profile.Max)
-	least := float32(max(0, min(size.X, size.Y)))
-	return int(min(float32(gtx.Dp(unit.Dp(radius))), least*artRadiusShare) + .5)
+	return int(min(float32(gtx.Dp(unit.Dp(corner))), least*artRadiusShare) + .5)
 }
 
 func artPath(gtx layout.Context, th *Theme, size image.Point, shape Shape) clip.PathSpec {
 	bounds := image.Rectangle{Max: size}
-	round := th.Design.Profile().Round
+	round := !th.Engraved()
 	if shape.Octagon {
 		if round {
 			return clip.Ellipse(squareIn(bounds)).Path(gtx.Ops)
@@ -61,8 +60,8 @@ func artPath(gtx layout.Context, th *Theme, size image.Point, shape Shape) clip.
 		corners = [4]bool{true, true, true, true}
 	}
 	corner := gtx.Dp(shape.Cut)
-	if round {
-		corner = artRadius(gtx, th, shape.Cut, size)
+	if round && shape.Cut > 0 {
+		corner = artRadius(gtx, th, size)
 	}
 	var at [4]int // northwest, northeast, southeast, southwest
 	for index, enabled := range corners {
@@ -93,13 +92,25 @@ func drawArtPlaceholder(gtx layout.Context, th *Theme, size image.Point, shape S
 	bounds := image.Rectangle{Max: size}
 	path := artPath(gtx, th, size, shape)
 	mask := clip.Outline{Path: path}.Op().Push(gtx.Ops)
-	paint.FillShape(gtx.Ops, th.R.Stone3, clip.Rect(bounds).Op())
-	kit.Hatch(gtx.Ops, path, bounds, max(1, gtx.Dp(8)), max(1, gtx.Dp(1)), palette.WithAlpha(th.R.Fg3, .45))
+	if th.Engraved() {
+		paint.FillShape(gtx.Ops, th.R.Stone3, clip.Rect(bounds).Op())
+		kit.Hatch(gtx.Ops, path, bounds, max(1, gtx.Dp(8)), max(1, gtx.Dp(1)), palette.WithAlpha(th.R.Fg3, .45))
+	} else {
+		paint.FillShape(gtx.Ops, th.R.Field, clip.Rect(bounds).Op())
+		icon, side := Icon.Album, min(size.X, size.Y)
+		if shape.Octagon {
+			icon = Icon.Person
+		}
+		glyph := min(max(side*2/5, 1), gtx.Dp(48))
+		at := op.Offset(image.Pt((size.X-glyph)/2, (size.Y-glyph)/2)).Push(gtx.Ops)
+		DrawGlyph(gtx, th, icon, th.R.Fg3, glyph, 0, 1)
+		at.Pop()
+	}
 	mask.Pop()
 	return layout.Dimensions{Size: size}
 }
 
-// Art draws a centre-cropped cached cover or a quiet Lithic hatch.
+// Art draws a centre-cropped cached cover, or a quiet plate while it is on its way.
 func Art(gtx layout.Context, th *Theme, cache *art.Cache, url string, size image.Point, shape Shape) layout.Dimensions {
 	size.X = min(max(size.X, 0), max(gtx.Constraints.Max.X, 0))
 	size.Y = min(max(size.Y, 0), max(gtx.Constraints.Max.Y, 0))
@@ -119,7 +130,8 @@ func Art(gtx layout.Context, th *Theme, cache *art.Cache, url string, size image
 	return drawArtPlaceholder(gtx, th, size, shape)
 }
 
-// ArtView reveals artwork changes with a diagonal Lithic cut.
+// ArtView reveals artwork changes with a diagonal cut in Lithic, a cross-fade
+// elsewhere.
 type ArtView struct {
 	current       string
 	previous      string
@@ -149,7 +161,7 @@ func (a *ArtView) Layout(gtx layout.Context, th *Theme, cache *art.Cache, url st
 	if loaded && !a.currentLoaded {
 		a.currentLoaded = true
 		a.reveal = a.previous != ""
-		a.transition = anim.Tween{Duration: duration, Ease: anim.EaseChisel}
+		a.transition = anim.Tween{Duration: duration, Ease: th.EaseTint}
 		a.transition.Set(gtx, 0)
 		a.transition.Set(gtx, 1)
 		a.transitioning = duration > 0 && !anim.Reduced()
@@ -172,7 +184,12 @@ func (a *ArtView) Layout(gtx layout.Context, th *Theme, cache *art.Cache, url st
 
 	progress := a.transition.Value(gtx)
 	var dimensions layout.Dimensions
-	if a.reveal {
+	if a.reveal && !th.Engraved() {
+		Art(gtx, th, cache, a.previous, size, shape)
+		incoming := paint.PushOpacity(gtx.Ops, progress)
+		dimensions = Art(gtx, th, cache, a.current, size, shape)
+		incoming.Pop()
+	} else if a.reveal {
 		Art(gtx, th, cache, a.previous, size, shape)
 		points, count := revealMask(size, progress)
 		if count >= 3 {

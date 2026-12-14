@@ -22,6 +22,7 @@ import (
 type discordToggle struct {
 	click kit.Click
 	wash  look.RowWash
+	plane kit.PressPlane
 	tip   look.Tip
 	on    anim.Tween
 	onSet bool
@@ -127,9 +128,9 @@ func (discord *discordToggle) layout(gtx layout.Context, e *env.Env) layout.Dime
 			// cross over th.Motion.Quick.
 			discord.on.Duration = th.Motion.Quick
 			if enabled {
-				discord.on.Ease = look.EaseEmphasizedDecelerate
+				discord.on.Ease = e.Th.EaseOpen
 			} else {
-				discord.on.Ease = look.EaseEmphasizedAccelerate
+				discord.on.Ease = e.Th.EaseClose
 			}
 			target := float32(0)
 			if enabled {
@@ -141,13 +142,18 @@ func (discord *discordToggle) layout(gtx layout.Context, e *env.Env) layout.Dime
 			}
 			discord.on.Set(gtx, target)
 			on := discord.on.Value(gtx)
-			if on < 1 {
+			corner := th.Spec().Corner.IconButton
+			if on < 1 && th.Engraved() {
 				kit.Stroke(gtx, th.Theme, bounds, cut, max(1, gtx.Dp(1)), palette.WithAlpha(th.R.Vein, 1-on))
 			}
 			if on > 0 {
-				kit.Fill(gtx, th.Theme, bounds, cut, palette.WithAlpha(th.R.Select(), on))
+				look.FillPart(gtx, th, bounds, cut, corner, palette.WithAlpha(th.R.Select(), on))
 			}
-			discord.wash.Paint(gtx, th, bounds, cut)
+			if th.Engraved() {
+				discord.wash.Paint(gtx, th, bounds, cut)
+			} else {
+				discord.plane.Wash(gtx, th.Theme, &discord.click, bounds, corner, false)
+			}
 			ink := palette.Mix(palette.Mix(th.R.Fg2, th.R.Fg, hover), th.R.Sel, on)
 			glyphSize := gtx.Dp(18)
 			scale := discord.wash.GlyphScale()
@@ -163,7 +169,9 @@ func (discord *discordToggle) layout(gtx layout.Context, e *env.Env) layout.Dime
 				look.DiscordGlyph(18, ink)(glyphGtx)
 			}
 			at.Pop()
-			if gtx.Focused(&discord.click.Clickable) {
+			if !th.Engraved() {
+				discord.plane.Ring(gtx, th.Theme, &discord.click, bounds, corner)
+			} else if gtx.Focused(&discord.click.Clickable) {
 				kit.FocusRing(gtx, th.Theme, bounds, cut)
 			}
 			return layout.Dimensions{Size: size}

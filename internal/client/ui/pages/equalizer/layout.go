@@ -135,7 +135,7 @@ func (p *Page) handleTitleActions(gtx layout.Context, e *env.Env) {
 	if p.exportButton.Clicked(gtx) {
 		act.CopyText(e, eq.Format(p.working), "Copied the profile")
 	}
-	if p.reset.Clicked(gtx) {
+	if p.reset.Clicked(gtx) || p.resetIcon.Clicked(gtx) {
 		before, target := p.settledEqualizer(), p.resetTarget()
 		p.animateTo(gtx, e, target)
 		p.offerUndo(e, "Reset to a flat curve.", equalizerChange{before: before, after: target, removed: -1})
@@ -167,7 +167,7 @@ func (p *Page) layoutHead(gtx layout.Context, e *env.Env) layout.Dimensions {
 			}),
 			layout.Rigid(layout.Spacer{Height: sheet.SpecStripAbove}.Layout),
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-				return sheet.SpecStrip(gtx, e.Th, p.specStrip())
+				return sheet.SpecStrip(gtx, e.Th, p.specStrip(e.Th))
 			}),
 		)
 	}
@@ -188,9 +188,9 @@ func (p *Page) layoutHead(gtx layout.Context, e *env.Env) layout.Dimensions {
 
 // updateFigures rebuilds the spec strip and the headroom words when what
 // they read has changed, so a page at rest formats nothing.
-func (p *Page) updateFigures() {
+func (p *Page) updateFigures(th *look.Theme) {
 	_, peak := p.graph.Curve(p.working)
-	now := figures{ready: true, enabled: p.working.Enabled, preset: presetName(p.working), bands: len(p.working.Bands), preamp: p.working.Preamp, peak: peak}
+	now := figures{ready: true, engraved: th.Engraved(), enabled: p.working.Enabled, preset: presetName(p.working), bands: len(p.working.Bands), preamp: p.working.Preamp, peak: peak}
 	if now == p.figures {
 		return
 	}
@@ -202,15 +202,15 @@ func (p *Page) updateFigures() {
 	p.specs = append(p.specs[:0],
 		sheet.Spec{Label: "State", Value: state, Lit: now.enabled},
 		sheet.Spec{Label: "Preset", Value: now.preset},
-		sheet.Spec{Label: "Bands", Value: kit.Pad2(now.bands)},
+		sheet.Spec{Label: "Bands", Value: look.Count(th, now.bands)},
 		sheet.Spec{Label: "Preamp", Value: look.FormatGain(now.preamp) + " dB"},
 		sheet.Spec{Label: "Peak", Value: look.FormatGain(now.peak) + " dB", Lit: now.enabled && now.peak > .05},
 	)
 	p.headroomText = "Peaks reach " + look.FormatGain(now.peak) + " dB, so loud passages may clip."
 }
 
-func (p *Page) specStrip() []sheet.Spec {
-	p.updateFigures()
+func (p *Page) specStrip(th *look.Theme) []sheet.Spec {
+	p.updateFigures(th)
 	return p.specs
 }
 
@@ -226,6 +226,7 @@ func (p *Page) layoutTitle(gtx layout.Context, e *env.Env) layout.Dimensions {
 	p.importButton.Kind, p.importButton.Small, p.importButton.Label = kit.PlaqueQuiet, true, "Import"
 	p.exportButton.Kind, p.exportButton.Small, p.exportButton.Label = kit.PlaqueQuiet, true, "Export"
 	p.reset.Kind, p.reset.Small, p.reset.Icon, p.reset.Label = kit.PlaqueQuiet, true, look.Icon.Refresh, "Reset"
+	p.resetIcon.Kind, p.resetIcon.Small, p.resetIcon.Icon, p.resetIcon.Description = kit.PlaqueQuiet, true, look.Icon.Refresh, "Reset"
 
 	gap := layout.Rigid(layout.Spacer{Width: plaqueGap}.Layout)
 	controls := func(gtx layout.Context) layout.Dimensions {
@@ -238,7 +239,12 @@ func (p *Page) layoutTitle(gtx layout.Context, e *env.Env) layout.Dimensions {
 			gap,
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions { return p.exportButton.Layout(gtx, e.Th.Theme) }),
 			gap,
-			layout.Rigid(func(gtx layout.Context) layout.Dimensions { return p.reset.Layout(gtx, e.Th.Theme) }),
+			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+				if e.Th.Class == look.Compact {
+					return p.resetIcon.Layout(gtx, e.Th.Theme)
+				}
+				return p.reset.Layout(gtx, e.Th.Theme)
+			}),
 		)
 	}
 	p.back.Kind, p.back.Small, p.back.Icon, p.back.Description = kit.PlaqueQuiet, true, look.Icon.Back, "Back"
@@ -320,10 +326,10 @@ func (p *Page) layoutStrip(gtx layout.Context, e *env.Env) layout.Dimensions {
 	// between lines: 240 ms on OutCubic
 	selected := p.graph.Selected()
 	p.stripSelection.Duration = e.Th.Motion.Move
-	p.stripSelection.Ease = anim.EaseOutCubic
+	p.stripSelection.Ease = e.Th.Ease
 	if selected >= 0 {
 		if !p.stripSelectionReady {
-			p.stripSelection = anim.Tween{Duration: e.Th.Motion.Move, Ease: anim.EaseOutCubic}
+			p.stripSelection = anim.Tween{Duration: e.Th.Motion.Move, Ease: e.Th.Ease}
 			p.stripSelectionReady = true
 		}
 		p.stripSelection.Set(gtx, float32(selected))
@@ -434,7 +440,7 @@ func (p *Page) unfoldBands(gtx layout.Context, e *env.Env) float32 {
 	for index := range p.working.Bands {
 		control := &p.bands[index]
 		control.unfold.Duration = e.Th.Motion.HubUnfold
-		control.unfold.Ease = anim.EaseOutCubic
+		control.unfold.Ease = e.Th.Ease
 		if !control.ready {
 			if control.existing {
 				control.unfold.Set(gtx, 1)
@@ -476,7 +482,12 @@ func stripColumn(gtx layout.Context, pitch, index int, selectionAt float32, th *
 	wash.Paint(gtx, th, column, cut)
 	x := left + int((selectionAt-float32(index))*float32(pitch))
 	if selected := image.Rect(x, 0, x+content, size.Y); selected.Overlaps(image.Rectangle{Max: size}) {
-		kit.Fill(gtx, th.Theme, selected, cut, th.R.Select())
+		ink := th.R.Select()
+		if !th.Engraved() {
+			// the style's own selection is the colour of a fader's track
+			ink = th.R.Press()
+		}
+		kit.Fill(gtx, th.Theme, selected, cut, ink)
 	}
 	offset := op.Offset(image.Pt(left, 0)).Push(gtx.Ops)
 	call.Add(gtx.Ops)
@@ -511,14 +522,14 @@ func (p *Page) layoutPreamp(gtx layout.Context, e *env.Env) layout.Dimensions {
 		return layout.Inset{Top: unit.Dp(8), Bottom: unit.Dp(8)}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 			return layout.Flex{Axis: layout.Vertical, Alignment: layout.Middle}.Layout(gtx,
 				layout.Rigid(centered(func(gtx layout.Context) layout.Dimensions {
-					return p.preampRoll.Layout(gtx, e.Th, e.Th.T.MonoSm, e.Th.R.Fg2, preamp, look.FormatGain, p.preamp.Held())
+					return p.preampRoll.Layout(gtx, e.Th, e.Th.NumSm(), e.Th.R.Fg2, preamp, look.FormatGain, p.preamp.Held())
 				})),
 				layout.Rigid(layout.Spacer{Height: unit.Dp(6)}.Layout),
 				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 					return p.preamp.Layout(gtx, e.Th, p.working.Preamp, look.FaderStyle{Min: model.EQMinPreamp, Max: model.EQMaxPreamp, Reset: 0, Step: .5, Height: stripFaderHeight(e.Th.Class), Label: "Preamp"})
 				}),
 				layout.Rigid(layout.Spacer{Height: unit.Dp(6)}.Layout),
-				layout.Rigid(centered(kit.SpacedCaps(e.Th.Theme, e.Th.T.MonoSm, e.Th.R.Fg3, 1.2, "Pre"))),
+				layout.Rigid(centered(look.CapsLabel(e.Th, e.Th.NumSm(), e.Th.R.Fg3, 1.2, "Pre"))),
 			)
 		})
 	})
@@ -611,9 +622,9 @@ func (p *Page) layoutBand(gtx layout.Context, e *env.Env, index int, selectionAt
 				dimensions := layout.Flex{Axis: layout.Vertical, Alignment: layout.Middle}.Layout(gtx,
 					layout.Rigid(centered(func(gtx layout.Context) layout.Dimensions {
 						if !band.HasGain() {
-							return kit.Text(e.Th.Theme, e.Th.T.MonoSm, ink, " ")(gtx)
+							return kit.Text(e.Th.Theme, e.Th.NumSm(), ink, " ")(gtx)
 						}
-						return control.gainRoll.Layout(gtx, e.Th, e.Th.T.MonoSm, ink, shown.Gain, look.FormatGain, held || control.fader.Held())
+						return control.gainRoll.Layout(gtx, e.Th, e.Th.NumSm(), ink, shown.Gain, look.FormatGain, held || control.fader.Held())
 					})),
 					layout.Rigid(layout.Spacer{Height: unit.Dp(6)}.Layout),
 					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
@@ -621,7 +632,7 @@ func (p *Page) layoutBand(gtx layout.Context, e *env.Env, index int, selectionAt
 					}),
 					layout.Rigid(layout.Spacer{Height: unit.Dp(6)}.Layout),
 					layout.Rigid(centered(func(gtx layout.Context) layout.Dimensions {
-						return control.freqRoll.Layout(gtx, e.Th, e.Th.T.MonoSm, ink, shown.Frequency, look.FormatFrequency, held)
+						return control.freqRoll.Layout(gtx, e.Th, e.Th.NumSm(), ink, shown.Frequency, look.FormatFrequency, held)
 					})),
 					layout.Rigid(layout.Spacer{Height: unit.Dp(3)}.Layout),
 					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
@@ -631,7 +642,7 @@ func (p *Page) layoutBand(gtx layout.Context, e *env.Env, index int, selectionAt
 					layout.Rigid(centered(func(gtx layout.Context) layout.Dimensions {
 						return control.q.Layout(gtx, e.Th, band.Q, model.EQMinQ, model.EQMaxQ, func(gtx layout.Context) layout.Dimensions {
 							return layout.Inset{Top: unit.Dp(2), Bottom: unit.Dp(2), Left: unit.Dp(4), Right: unit.Dp(4)}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-								return control.qRoll.Layout(gtx, e.Th, e.Th.T.MonoSm, ink, shown.Q, look.FormatQ, control.q.Held())
+								return control.qRoll.Layout(gtx, e.Th, e.Th.NumSm(), ink, shown.Q, look.FormatQ, control.q.Held())
 							})
 						})
 					})),
@@ -729,7 +740,7 @@ func (p *Page) layoutAdd(gtx layout.Context, e *env.Env) layout.Dimensions {
 // 0 dB: a paused claim, the reading in detail fg2, and a quiet plaque that
 // lowers the preamp by the peak.
 func (p *Page) layoutHeadroom(gtx layout.Context, e *env.Env) layout.Dimensions {
-	p.updateFigures()
+	p.updateFigures(e.Th)
 	if !p.working.Enabled || p.figures.peak <= .05 {
 		return layout.Dimensions{}
 	}

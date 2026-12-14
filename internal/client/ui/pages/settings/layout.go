@@ -2,6 +2,7 @@ package settings
 
 import (
 	"image"
+	"strconv"
 
 	"gioui.org/gesture"
 	"gioui.org/io/semantic"
@@ -186,6 +187,9 @@ func (p *page) layoutHead(gtx layout.Context, e *env.Env, snapshot state.State) 
 	title := th.T.Sentence
 	title.Size, title.Line = 32, 40
 	changed := p.changedCount(snapshot)
+	if !th.Engraved() {
+		title = th.T.Sentence
+	}
 	return layout.Inset{Bottom: headBelow}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 		return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
@@ -198,8 +202,20 @@ func (p *page) layoutHead(gtx layout.Context, e *env.Env, snapshot state.State) 
 					return kit.Label{Style: th.T.Body, Color: th.R.Fg2}.Layout(gtx, th.Theme, pageLead)
 				})
 			}),
-			layout.Rigid(layout.Spacer{Height: sheet.SpecStripAbove}.Layout),
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+				if !th.Engraved() {
+					// the head counts only what was changed
+					if changed == 0 {
+						return layout.Dimensions{}
+					}
+					return kit.Label{Style: th.T.Detail, Color: th.R.Fg2}.Layout(gtx, th.Theme, strconv.Itoa(changed)+" changed from the default")
+				}
+				return layout.Spacer{Height: sheet.SpecStripAbove}.Layout(gtx)
+			}),
+			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+				if !th.Engraved() {
+					return layout.Dimensions{}
+				}
 				return p.layoutSpecStrip(gtx, th, changed)
 			}),
 		)
@@ -214,7 +230,7 @@ func (p *page) layoutSpecStrip(gtx layout.Context, th *look.Theme, changed int) 
 	sections := sheet.SpecStrip(gtx, th, p.sectionsFig[:])
 	x := sections.Size.X + gtx.Dp(18)
 	offset := op.Offset(image.Pt(x, 0)).Push(gtx.Ops)
-	label := kit.LayoutSpacedCaps(gtx, th.Theme, th.T.MonoSm, th.R.Fg3, specTracking, "Changed")
+	label := look.Caps(gtx, th, th.NumSm(), th.R.Fg3, specTracking, "Changed")
 	offset.Pop()
 	x += label.Size.X + gtx.Dp(6)
 	ink := th.R.Fg
@@ -222,7 +238,7 @@ func (p *page) layoutSpecStrip(gtx layout.Context, th *look.Theme, changed int) 
 		ink = th.R.Sel
 	}
 	offset = op.Offset(image.Pt(x, 0)).Push(gtx.Ops)
-	value := p.changedRoll.Layout(gtx, th, th.T.MonoSm, ink, kit.Pad2(changed))
+	value := p.changedRoll.Layout(gtx, th, th.NumSm(), ink, look.Count(th, changed))
 	offset.Pop()
 	return layout.Dimensions{Size: image.Pt(x+value.Size.X, max(sections.Size.Y, label.Size.Y, value.Size.Y)), Baseline: label.Baseline}
 }
@@ -319,6 +335,12 @@ func (p *page) readProgress() float32 { return p.scroll.Progress() }
 // Fluent outlines a lifted card.
 func (p *page) settingRows(gtx layout.Context, rows ...layout.Widget) layout.Dimensions {
 	th := p.th
+	if !th.Engraved() {
+		// every row lies on its own plane; a fold past the rows is the foot
+		p.markLast(p.slabStart, p.rowCursor-p.slabStart == len(rows))
+		gtx.Constraints.Min.X = gtx.Constraints.Max.X
+		return stackRows(gtx, rows)
+	}
 	record := op.Record(gtx.Ops)
 	dims := layout.UniformInset(unit.Dp(tokens.SizeSlabInset)).Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 		gtx.Constraints.Min.X = gtx.Constraints.Max.X
@@ -346,6 +368,21 @@ func paintCard(gtx layout.Context, th *look.Theme, bounds image.Rectangle) {
 // is its first and draws no hairline above it.
 func (p *page) newSlab() { p.slabStart = p.rowCursor }
 
+// markLast sets which of the rows made since start closes its group: the
+// newest, when closed says so.
+func (p *page) markLast(start int, closed bool) {
+	rows := p.rows[p.rowSection]
+	for index := start; index < p.rowCursor; index++ {
+		rows[index].last = closed && index == p.rowCursor-1
+	}
+}
+
+// foldRows stacks the rows a disclosure opens, the foot of their slab.
+func (p *page) foldRows(gtx layout.Context, rows ...layout.Widget) layout.Dimensions {
+	p.markLast(p.rowCursor-len(rows), true)
+	return stackRows(gtx, rows)
+}
+
 // stackRows lays rows out one under the other at full width.
 func stackRows(gtx layout.Context, rows []layout.Widget) layout.Dimensions {
 	y, width := 0, gtx.Constraints.Max.X
@@ -372,12 +409,25 @@ type disclosure struct {
 	hover   gesture.Hover
 	wash    look.RowWash
 	chevron look.Chevron
+	plain   kit.SettingRow
 }
 
 // layout draws the fold's head and the rows under it as far as they show.
 func (d *disclosure) layout(gtx layout.Context, th *look.Theme, label string, rows func(gtx layout.Context) layout.Dimensions) layout.Dimensions {
-	if d.head.Clicked(gtx) {
+	if d.head.Clicked(gtx) || d.plain.Row.Clicked(gtx) {
 		d.fold.Open = !d.fold.Open
+	}
+	if !th.Engraved() {
+		d.plain.Title, d.plain.Activatable, d.plain.Last = label, true, !d.fold.Open
+		angle := d.chevron.Angle(gtx, th, d.fold.Open)
+		return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
+			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+				return d.plain.Layout(gtx, th.Theme, func(gtx layout.Context) layout.Dimensions {
+					return look.DrawGlyph(gtx, th, look.Icon.ChevronDown, th.R.Fg2, gtx.Dp(unit.Dp(th.Spec().Size.PlaqueIcon)), angle*2, 1)
+				})
+			}),
+			layout.Rigid(func(gtx layout.Context) layout.Dimensions { return d.fold.Layout(gtx, th.Theme, rows) }),
+		)
 	}
 	hovered := d.hover.Update(gtx.Source)
 	d.wash.Update(gtx, th, hovered, d.head.Pressed())
@@ -410,7 +460,7 @@ func (d *disclosure) layout(gtx layout.Context, th *look.Theme, label string, ro
 	offset = op.Offset(image.Pt(lean, gap+(height-size)/2)).Push(gtx.Ops)
 	// the glyph points down closed and up open: the chevron's quarter turn
 	// (with its OutBack settle) doubled into a half turn
-	look.DrawGlyph(gtx, look.Icon.ChevronDown, th.R.Fg2, size, angle*2, d.wash.GlyphScale())
+	look.DrawGlyph(gtx, th, look.Icon.ChevronDown, th.R.Fg2, size, angle*2, d.wash.GlyphScale())
 	offset.Pop()
 	labelGTX := gtx
 	labelGTX.Constraints.Min = image.Point{}

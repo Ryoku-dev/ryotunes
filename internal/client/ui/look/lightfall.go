@@ -5,9 +5,10 @@ import (
 	"image/color"
 	"math"
 
-	"gioui.org/f32"
 	"sync"
 	"time"
+
+	"gioui.org/f32"
 
 	"gioui.org/layout"
 	"gioui.org/op"

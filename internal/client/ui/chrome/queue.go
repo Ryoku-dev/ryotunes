@@ -114,7 +114,7 @@ func (queue *Queue) Layout(gtx layout.Context, e *env.Env) layout.Dimensions {
 // its spacing, in the whole area.
 func (queue *Queue) LayoutList(gtx layout.Context, e *env.Env, rows layout.Inset) layout.Dimensions {
 	groups := e.Store.QueueGroups()
-	queue.buildEntries(gtx, e.Th.Motion.Notch, groups)
+	queue.buildEntries(gtx, e.Th, e.Th.Motion.Notch, groups)
 	if len(queue.entries) == 0 {
 		return widgets.EmptyState(e, look.Icon.Queue, "Nothing queued", "Play something and the next tracks show here.")(gtx)
 	}
@@ -129,7 +129,7 @@ func (queue *Queue) LayoutList(gtx layout.Context, e *env.Env, rows layout.Inset
 	})
 }
 
-func (queue *Queue) buildEntries(gtx layout.Context, notch time.Duration, groups state.QueueGroups) {
+func (queue *Queue) buildEntries(gtx layout.Context, th *look.Theme, notch time.Duration, groups state.QueueGroups) {
 	if queue.items == nil {
 		queue.items = make(map[queueEntryKey]*queueRowState)
 		queue.seen = make(map[string]int)
@@ -151,7 +151,7 @@ func (queue *Queue) buildEntries(gtx layout.Context, notch time.Duration, groups
 			if item == nil {
 				item = new(queueRowState)
 				item.arrival.Duration = notch
-				item.arrival.Ease = look.EaseEmphasizedDecelerate
+				item.arrival.Ease = th.EaseOpen
 				if queue.initialized {
 					item.arrival.Set(gtx, 0)
 					item.arrival.Set(gtx, 1)
@@ -196,7 +196,7 @@ func (queue *Queue) layoutSection(gtx layout.Context, e *env.Env, entry queueEnt
 			dims := queue.moreGlyph.Layout(gtx, e.Th, &queue.more, look.Icon.More)
 			if queue.more.Clicked(gtx) && e.Overlays != nil {
 				anchor := e.Overlays.AnchorOf(&queue.more.Clickable, dims.Size)
-				e.Overlays.Open(&queue.menuTag, anchor, look.Placement{Prefer: look.Below, Align: look.End, Width: 240}, func(gtx layout.Context) layout.Dimensions {
+				e.Overlays.Open(&queue.menuTag, anchor, look.Placement{Menu: true, Prefer: look.Below, Align: look.End, Width: 240}, func(gtx layout.Context) layout.Dimensions {
 					return queue.layoutMenu(gtx, e)
 				})
 			}
@@ -216,7 +216,7 @@ func (queue *Queue) layoutSection(gtx layout.Context, e *env.Env, entry queueEnt
 	}
 	mark := ""
 	if count >= 0 {
-		mark = kit.Pad2(count)
+		mark = look.Count(e.Th, count)
 	}
 	return ruledHead(gtx, e.Th, entry.title, lead, mark, groupHeadTall, trailing)
 }
@@ -287,11 +287,11 @@ func (queue *Queue) layoutRow(gtx layout.Context, e *env.Env, entry queueEntry) 
 		item.selected.Layout(gtx, e.Th, image.Rectangle{}, 0, cut)
 	}
 	hover, _ := item.wash.Update(gtx, e.Th, item.click.Hovered() || item.drag.active, item.click.Pressed() || item.drag.active)
-	item.wash.Paint(gtx, e.Th, bounds, cut)
+	item.wash.PaintOn(gtx, e.Th, &item.click, bounds, cut)
 
 	// the vein rule under the row, from the art to the end, still while the
 	// row leans
-	if !entry.last && !item.removing {
+	if !entry.last && !item.removing && e.Th.Engraved() {
 		hair := max(1, gtx.Dp(unit.Dp(tokens.SizeHairline)))
 		start := gtx.Dp(8 + queueLead + 8)
 		paint.FillShape(gtx.Ops, e.Th.R.Line(), clip.Rect(image.Rect(start, rowHeight-hair, width-gtx.Dp(8), rowHeight)).Op())
@@ -330,13 +330,13 @@ func (queue *Queue) layoutRow(gtx layout.Context, e *env.Env, entry queueEntry) 
 					if item.remove.Clicked(gtx) && !item.removing {
 						item.removing = true
 						item.removal.Duration = e.Th.Motion.HubUnfold
-						item.removal.Ease = look.EaseEmphasizedAccelerate
+						item.removal.Ease = e.Th.EaseClose
 						item.removal.Set(gtx, 1)
 						item.removal.Set(gtx, 0)
 					}
 					return dims
 				}
-				return kit.Text(e.Th.Theme, e.Th.T.Mono, e.Th.R.Fg3, optionalString(row.Item.Duration))(gtx)
+				return kit.Text(e.Th.Theme, e.Th.Num(), e.Th.R.Fg3, optionalString(row.Item.Duration))(gtx)
 			})
 			// clear the row's minimum height so the length centres on the cover
 			gtx.Constraints.Min.Y = 0
@@ -351,7 +351,7 @@ func (queue *Queue) layoutRow(gtx layout.Context, e *env.Env, entry queueEntry) 
 	item.context.Layout(gtx, bounds.Size())
 	if item.arrivalSet {
 		arrival := item.arrival.Value(gtx)
-		if arrival < 1 {
+		if arrival < 1 && e.Th.Engraved() {
 			kit.Notch(gtx.Ops, image.Point{}, gtx.Dp(e.Th.Cut.Notch), palette.WithAlpha(e.Th.Accent.Ink, 1-arrival))
 		}
 	}
@@ -372,7 +372,7 @@ func (queue *Queue) layoutLead(gtx layout.Context, e *env.Env, item *queueRowSta
 		}
 		side := gtx.Dp(16)
 		offset := op.Offset(image.Pt((size.X-side)/2, (size.Y-side)/2)).Push(gtx.Ops)
-		look.DrawGlyph(gtx, look.Icon.Play, ink, side, 0, 1)
+		look.DrawGlyph(gtx, e.Th, look.Icon.Play, ink, side, 0, 1)
 		offset.Pop()
 		return layout.Dimensions{Size: size}
 	}
@@ -385,7 +385,7 @@ func (queue *Queue) layoutLead(gtx layout.Context, e *env.Env, item *queueRowSta
 		numeral := gtx
 		numeral.Constraints.Min = image.Point{}
 		record := op.Record(gtx.Ops)
-		dims := kit.LayoutSpacedCaps(numeral, e.Th.Theme, e.Th.T.MonoSm, e.Th.R.Fg3, 0, kit.Pad2(entry.ordinal))
+		dims := look.Caps(numeral, e.Th, e.Th.NumSm(), e.Th.R.Fg3, 0, look.Count(e.Th, entry.ordinal))
 		call := record.Stop()
 		offset := op.Offset(image.Pt((size.X-dims.Size.X)/2, (size.Y-dims.Size.Y)/2)).Push(gtx.Ops)
 		call.Add(gtx.Ops)
@@ -485,7 +485,7 @@ func (drag *queueDrag) Layout(gtx layout.Context, th *look.Theme, alpha float32,
 	}
 	side := gtx.Dp(18)
 	offset := op.Offset(image.Pt((size.X-side)/2, (size.Y-side)/2)).Push(gtx.Ops)
-	look.DrawGlyph(gtx, look.Icon.Drag, ink, side, 0, 1)
+	look.DrawGlyph(gtx, th, look.Icon.Drag, ink, side, 0, 1)
 	offset.Pop()
 	region.Pop()
 	return drag.target, moved, layout.Dimensions{Size: size}

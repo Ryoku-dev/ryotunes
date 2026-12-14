@@ -68,12 +68,19 @@ func cardPlane(gtx layout.Context, th *look.Theme, bounds image.Rectangle, corne
 // to gold as hover rises, its cut growing and its glyph pressing with press.
 func playPlateLayout(gtx layout.Context, th *look.Theme, pixels int, hover, press float32, glyph unit.Dp) layout.Dimensions {
 	bounds := image.Rect(0, 0, pixels, pixels)
+	if corner := &th.Spec().Corner; !th.Engraved() {
+		radius := min(corner.IconButton, float32(pixels)/2/max(gtx.Metric.PxPerDp, 1))
+		look.FillPart(gtx, th, bounds, 0, radius+(corner.IconButtonPress-radius)*press, palette.Mix(th.R.Gold, th.R.OnGold, .08*hover))
+		return layout.Center.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+			return drawScaledIcon(gtx, th, look.Icon.Play, th.R.OnGold, glyph, 1)
+		})
+	}
 	cut := gtx.Dp(th.Cut.Small) + int(float32(gtx.Dp(cardPressCut))*press+.5)
 	kit.Fill(gtx, th.Theme, bounds, cut, palette.Mix(th.R.Stone4, th.R.Gold, hover))
 	ink := palette.Mix(th.R.Fg, th.R.OnGold, hover)
 	scale := float32(1 - .14*press)
 	return layout.Center.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-		return drawScaledIcon(gtx, look.Icon.Play, ink, glyph, scale)
+		return drawScaledIcon(gtx, th, look.Icon.Play, ink, glyph, scale)
 	})
 }
 
@@ -206,7 +213,7 @@ func (c *Card) Layout(gtx layout.Context, e *env.Env, item model.BrowseItem, wid
 		bounds := image.Rectangle{Max: size}
 		cut := gtx.Dp(e.Th.Cut.Mid)
 		cardPlane(gtx, e.Th, bounds, [4]int{cut, cut, cut, cut}, reveal)
-		c.wash.Paint(gtx, e.Th, bounds, cut)
+		c.wash.PaintOn(gtx, e.Th, &c.click, bounds, cut)
 		insetGTX := gtx
 		insetGTX.Constraints = layout.Exact(image.Pt(artSize, max(0, size.Y-2*padding)))
 		offset := op.Offset(image.Pt(padding, padding)).Push(gtx.Ops)
@@ -281,7 +288,7 @@ func (s *Shelf) header(gtx layout.Context, e *env.Env, title string, more *env.R
 		s.mark, s.markOf = "", [2]int{}
 	} else if s.markOf != [2]int{s.Number, s.Of} {
 		s.markOf = [2]int{s.Number, s.Of}
-		s.mark = kit.Ordinal(s.Number, s.Of)
+		s.mark = look.Ordinal(e.Th, s.Number, s.Of)
 	}
 	if more == nil && !steps {
 		return RuledHead(gtx, e, title, s.mark, nil)
@@ -466,14 +473,20 @@ func (q *QuickTile) Layout(gtx layout.Context, e *env.Env, item model.BrowseItem
 	dims := q.click.Layout(childGTX, func(gtx layout.Context) layout.Dimensions {
 		bounds := image.Rectangle{Max: size}
 		cut := gtx.Dp(e.Th.Cut.Small)
-		cardPlane(gtx, e.Th, bounds, [4]int{cut, 0, 0, 0}, 1)
-		if hover > 0 {
-			kit.FillCorners(gtx, e.Th.Theme, bounds, cut, 0, 0, 0, q.wash.Ink(e.Th))
+		corners, artCorners := [4]int{cut, 0, 0, 0}, [4]bool{true, false, false, false}
+		if !e.Th.Engraved() {
+			corners, artCorners = [4]int{cut, cut, cut, cut}, [4]bool{true, false, false, true}
+		}
+		cardPlane(gtx, e.Th, bounds, corners, 1)
+		if !e.Th.Engraved() {
+			q.wash.PaintOn(gtx, e.Th, &q.click, bounds, cut)
+		} else if hover > 0 {
+			kit.FillCorners(gtx, e.Th.Theme, bounds, corners[0], corners[1], corners[2], corners[3], q.wash.Ink(e.Th))
 		}
 		artSize := min(size.Y, size.X)
 		children := q.children[:3]
 		children[0] = layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-			return q.art.Layout(gtx, e.Th, e.Art, textValue(item.Thumbnail), image.Pt(artSize, artSize), look.Shape{Cut: e.Th.Cut.Small, Corners: [4]bool{true, false, false, false}}, e.Th.Motion.Navigate)
+			return q.art.Layout(gtx, e.Th, e.Art, textValue(item.Thumbnail), image.Pt(artSize, artSize), look.Shape{Cut: e.Th.Cut.Small, Corners: artCorners}, e.Th.Motion.Navigate)
 		})
 		children[1] = layout.Rigid(layout.Spacer{Width: unit.Dp(13)}.Layout)
 		children[2] = layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {

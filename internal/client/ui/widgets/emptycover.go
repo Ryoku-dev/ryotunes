@@ -21,7 +21,7 @@ func EmptyCover(gtx layout.Context, th *look.Theme, size image.Point, shape look
 	glyph := min(max(side*2/5, 1), gtx.Dp(48))
 	if icon != nil && side > 0 {
 		offset := op.Offset(image.Pt((size.X-glyph)/2, (size.Y-glyph)/2)).Push(gtx.Ops)
-		look.DrawGlyph(gtx, icon, th.R.Fg3, glyph, 0, 1)
+		look.DrawGlyph(gtx, th, icon, th.R.Fg3, glyph, 0, 1)
 		offset.Pop()
 	}
 	return layout.Dimensions{Size: size}

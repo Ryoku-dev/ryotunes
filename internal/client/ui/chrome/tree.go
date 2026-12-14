@@ -10,6 +10,7 @@ import (
 	"gioui.org/op"
 	"gioui.org/op/clip"
 	"gioui.org/op/paint"
+	"gioui.org/unit"
 	"gioui.org/widget"
 
 	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/anim"
@@ -62,7 +63,11 @@ const (
 
 // outlineRoom is how tall the outline may stand in a sidebar height pixels tall: what the
 // foot can take while the tree keeps its reserve.
-func (t *tree) outlineRoom(gtx layout.Context, height int) int {
+func (t *tree) outlineRoom(gtx layout.Context, th *look.Theme, height int) int {
+	if !th.Engraved() {
+		m := treeMeasure(gtx, th, 0, 0)
+		return max(0, height-gtx.Dp(treeBodyTop)-(treeReserveLines+3)*m.line-m.cover-gtx.Dp(treeFootGap))
+	}
 	reserve := treeReserveLines * gtx.Dp(treeLine)
 	if t.open || !t.openSet {
 		reserve += gtx.Dp(treeLeaf) + treeReserveCovers*gtx.Dp(treeCoverLeaf)
@@ -75,8 +80,8 @@ func (t *tree) outlineRoom(gtx layout.Context, height int) int {
 // (at least three sections, scrolling within the room for more) under Settings while the
 // tree keeps its places and the first playlists. Below it the outline stays off and the
 // Settings page keeps its own section chips.
-func (sidebar *Sidebar) OutlineFits(gtx layout.Context, height int) bool {
-	return sidebar.tree.outlineRoom(gtx, height) >= treeOutlineLeast*gtx.Dp(treeOutlineRow)+gtx.Dp(4)
+func (sidebar *Sidebar) OutlineFits(gtx layout.Context, th *look.Theme, height int) bool {
+	return sidebar.tree.outlineRoom(gtx, th, height) >= treeOutlineLeast*treeMeasure(gtx, th, 0, 0).outlineRow+gtx.Dp(4)
 }
 
 // OutlineOpen reports whether the reader keeps the Settings outline unfolded under
@@ -160,14 +165,33 @@ func (sidebar *Sidebar) SetOutline(outline SettingsOutline) {
 // treeMetrics are the tree's line heights at a fold amount (0: the tree, 1: the rail).
 type treeMetrics struct {
 	width, line, leaf, cover, outlineRow int
-	rail, labels, tiles                  float32
+	// edge is the rows' distance from the sidebar's edges, art a collection's cover
+	edge, art           int
+	plain               bool
+	rail, labels, tiles float32
 }
 
-func treeMeasure(gtx layout.Context, width int, rail float32) treeMetrics {
+func treeMeasure(gtx layout.Context, th *look.Theme, width int, rail float32) treeMetrics {
 	rail = min(max(rail, 0), 1)
 	tile := gtx.Dp(treeRailTile)
+	if !th.Engraved() {
+		size := &th.Spec().Size
+		row, railLine := gtx.Dp(unit.Dp(size.NavHeight)), tile
+		if size.RailMarkWidth > 0 {
+			// the indicator over its label
+			railLine = gtx.Dp(unit.Dp(size.RailMarkHeight)+16) + gtx.Sp(th.T.Caption.Line)
+		}
+		edge := lerp(gtx.Dp(plainEdge), gtx.Dp(4), rail)
+		return treeMetrics{
+			width: width - 2*edge, edge: edge, art: gtx.Dp(40), plain: true,
+			line: lerp(row, railLine, rail), leaf: lerp(row, railLine, rail), cover: lerp(gtx.Dp(56), tile, rail),
+			outlineRow: row, rail: rail, labels: max(0, 1-2*rail), tiles: max(0, 2*rail-1),
+		}
+	}
 	return treeMetrics{
-		width:      width,
+		width:      width - 2*gtx.Dp(treeInset),
+		edge:       gtx.Dp(treeInset),
+		art:        gtx.Dp(treeCover),
 		line:       lerp(gtx.Dp(treeLine), tile, rail),
 		leaf:       lerp(gtx.Dp(treeLeaf), tile, rail),
 		cover:      lerp(gtx.Dp(treeCoverLeaf), tile, rail),
@@ -181,6 +205,9 @@ func treeMeasure(gtx layout.Context, width int, rail float32) treeMetrics {
 // washSpan is where a line's wash stands across a row of width w: from the line's step in
 // plus 4 to the edge in the tree, inset 8 a side in the rail.
 func (m treeMetrics) washSpan(gtx layout.Context, depth int) (int, int) {
+	if m.plain {
+		return 0, m.width
+	}
 	left := lerp(depth*gtx.Dp(treeIndent)+gtx.Dp(treeInset), gtx.Dp(8), m.rail)
 	right := lerp(m.width, m.width-gtx.Dp(8), m.rail)
 	return left, right
@@ -223,7 +250,7 @@ func (sidebar *Sidebar) layoutTree(gtx layout.Context, e *env.Env, rail float32,
 	t := &sidebar.tree
 	t.initialize()
 	size := gtx.Constraints.Max
-	m := treeMeasure(gtx, size.X-2*gtx.Dp(treeInset), rail)
+	m := treeMeasure(gtx, e.Th, size.X, rail)
 	collections := sidebar.collections(snapshot)
 	selection := treeSelected(e.Nav.Current(), collections)
 
@@ -253,12 +280,12 @@ func (sidebar *Sidebar) layoutTree(gtx layout.Context, e *env.Env, rail float32,
 	}
 	available := t.outline != nil && selection.footer && len(t.outlineNames) >= 2 && m.rail == 0
 	shown := available && sidebar.OutlineOpen()
-	room := t.outlineRoom(gtx, size.Y)
+	room := t.outlineRoom(gtx, e.Th, size.Y)
 	outlineMax := min(len(t.outlineNames)*m.outlineRow+gtx.Dp(4), room)
 	outlineHeight := t.outlineHeight(gtx, e, shown, outlineMax)
 	footHeight := m.line + outlineHeight
 	footY := max(gtx.Dp(treeBodyTop), size.Y-gtx.Dp(treeFootGap)-footHeight)
-	inset := gtx.Dp(treeInset)
+	inset := m.edge
 
 	body := image.Rect(inset, gtx.Dp(treeBodyTop), size.X-inset, footY-gtx.Dp(4))
 	t.bodyRect, t.footY = body, footY
@@ -278,7 +305,11 @@ func (sidebar *Sidebar) layoutTree(gtx layout.Context, e *env.Env, rail float32,
 // layoutHead draws the mark and Ryotunes' name, quiet, as the Hub's title line.
 func (sidebar *Sidebar) layoutHead(gtx layout.Context, e *env.Env, width int, m treeMetrics) {
 	mark := gtx.Dp(treeHeadMark)
-	x := lerp(gtx.Dp(treeHeadMarkX), (width-mark)/2, m.rail)
+	left := gtx.Dp(treeHeadMarkX)
+	if m.plain {
+		left = m.edge + gtx.Dp(unit.Dp(e.Th.Spec().Size.NavInset))
+	}
+	x := lerp(left, (width-mark)/2, m.rail)
 	centre := gtx.Dp(treeHeadTop) + gtx.Dp(treeHeadHeight)/2
 	offset := op.Offset(image.Pt(x, centre-mark/2)).Push(gtx.Ops)
 	look.RyokuMark(treeHeadMark, e.Th.R.Fg)(gtx)
@@ -290,9 +321,13 @@ func (sidebar *Sidebar) layoutHead(gtx layout.Context, e *env.Env, width int, m 
 	if e.Gloss() {
 		name += "  " + treeAppGloss
 	}
-	words := spaced(gtx, e.Th, e.Th.T.Group, e.Th.R.Fg2, trackTreeHead, name)
+	style, ink := e.Th.T.Group, e.Th.R.Fg2
+	if m.plain {
+		style, ink = e.Th.T.Title, e.Th.R.Fg
+	}
+	words := spaced(gtx, e.Th, style, ink, trackTreeHead, name)
 	right := width - gtx.Dp(12)
-	left := x + mark + gtx.Dp(10)
+	left = x + mark + gtx.Dp(10)
 	if right <= left {
 		return
 	}
@@ -318,7 +353,7 @@ func (sidebar *Sidebar) layoutBody(gtx layout.Context, e *env.Env, body image.Re
 		}
 		gtx.Execute(op.InvalidateCmd{})
 	}
-	t.unfold.Duration, t.unfold.Ease = e.Th.Motion.HubUnfold, anim.EaseOutCubic
+	t.unfold.Duration, t.unfold.Ease = e.Th.Motion.HubUnfold, e.Th.Ease
 	target := float32(0)
 	if t.open {
 		target = 1
@@ -360,6 +395,9 @@ func (sidebar *Sidebar) layoutBody(gtx layout.Context, e *env.Env, body image.Re
 	case selection.place >= 0:
 		left, right := m.washSpan(gtx, 0)
 		target2 = image.Rect(left, selection.place*m.line, right, (selection.place+1)*m.line)
+		if m.plain {
+			target2 = m.markRect(gtx, e.Th, selection.place*m.line, m.line)
+		}
 	case selection.leaf >= 0 && !holds:
 		left, right := m.washSpan(gtx, 1)
 		top := leafTops[selection.leaf+1]
@@ -368,9 +406,19 @@ func (sidebar *Sidebar) layoutBody(gtx layout.Context, e *env.Env, body image.Re
 	case holds:
 		left, right := m.washSpan(gtx, 0)
 		target2 = image.Rect(left, places*m.line, right, (places+1)*m.line)
+		if m.plain {
+			target2 = m.markRect(gtx, e.Th, places*m.line, m.line)
+		}
 	}
 	wash, washAlpha := t.bodyWash.Step(gtx, e.Th, target2, group)
 	washInk := palette.WithAlpha(e.Th.R.Select(), washAlpha)
+	corner := e.Th.Spec().Corner.Nav
+	if m.plain {
+		washInk = palette.WithAlpha(e.Th.R.Paint(e.Th.Spec().Paint.NavOn), washAlpha)
+		if group == 1 {
+			corner = e.Th.Spec().Corner.Row
+		}
+	}
 	cut := gtx.Dp(treeRowCut)
 
 	count := places + 1
@@ -397,7 +445,9 @@ func (sidebar *Sidebar) layoutBody(gtx layout.Context, e *env.Env, body image.Re
 		}
 		area := clip.Rect(image.Rectangle{Max: size}).Push(gtx.Ops)
 		if !wash.Empty() && washAlpha > 0 {
-			kit.Fill(gtx, e.Th.Theme, wash.Sub(image.Pt(0, top)), cut, washInk)
+			mark := wash.Sub(image.Pt(0, top))
+			look.FillPart(gtx, e.Th, mark, cut, corner, washInk)
+			navBar(gtx, e.Th, mark, washAlpha)
 		}
 		switch {
 		case index < places:
@@ -452,7 +502,7 @@ func treeEntry(gtx layout.Context, e *env.Env, entered time.Time, index int) (in
 	}
 	progress := float32(0)
 	if elapsed > 0 {
-		progress = anim.EaseOutCubic(float32(elapsed) / float32(move))
+		progress = e.Th.Ease(float32(elapsed) / float32(move))
 	}
 	return -int(float32(gtx.Dp(treeSlide))*(1-progress) + .5), progress
 }
@@ -467,7 +517,7 @@ func (sidebar *Sidebar) layoutPlace(gtx layout.Context, e *env.Env, place *treeP
 	trailing, flake := "", false
 	if place.kind == env.RouteDownloads {
 		if count := snapshot.Downloads.ActiveCount + snapshot.Downloads.QueuedCount; count > 0 {
-			trailing, flake = treeCount(count), true
+			trailing, flake = treeCount(e.Th, count), true
 		}
 	}
 	sidebar.layoutNumbered(gtx, e, &place.row, m, treeNumbered{
@@ -487,12 +537,16 @@ type treeNumbered struct {
 // layoutNumbered draws a numbered line into the row's clip, the wash already under it.
 func (sidebar *Sidebar) layoutNumbered(gtx layout.Context, e *env.Env, row *treeRow, m treeMetrics, line treeNumbered) {
 	th := e.Th
+	if m.plain {
+		sidebar.plainLine(gtx, e, row, m, line)
+		return
+	}
 	size := gtx.Constraints.Max
 	body := func(gtx layout.Context) layout.Dimensions {
 		return row.click.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 			row.update(gtx, th, line.selected)
 			left, right := m.washSpan(gtx, 0)
-			row.wash.Paint(gtx, th, image.Rect(left, 0, right, size.Y), gtx.Dp(treeRowCut))
+			row.wash.PaintOn(gtx, th, &row.click, image.Rect(left, 0, right, size.Y), gtx.Dp(treeRowCut))
 			accent := th.R.Sel
 			lit := max(row.sel, boolFloat(line.holds || (line.folder && line.open)))
 			centre := size.Y / 2
@@ -504,11 +558,11 @@ func (sidebar *Sidebar) layoutNumbered(gtx layout.Context, e *env.Env, row *tree
 					chevronX := gtx.Dp(treeInset) + gtx.Dp(8)
 					angle := row.chevron.Angle(gtx, th, line.open)
 					chevron := gtx.Dp(treeChevron)
-					glyph(gtx, look.Icon.ChevronDown, palette.Mix(th.R.Fg3, th.R.Fg, row.hover), chevron, chevronX+chevron/2, centre, angle-90, 1)
+					glyph(gtx, e.Th, look.Icon.ChevronDown, palette.Mix(th.R.Fg3, th.R.Fg, row.hover), chevron, chevronX+chevron/2, centre, angle-90, 1)
 					x = chevronX + chevron + gtx.Dp(4)
 				}
 				x += lean
-				numeral := spaced(gtx, th, th.T.MonoSm, mixInk(th.R.Fg3, th.R.Fg, accent, row.hover, lit), 0, line.number)
+				numeral := spaced(gtx, th, th.NumSm(), mixInk(th.R.Fg3, th.R.Fg, accent, row.hover, lit), 0, line.number)
 				numeral.at(gtx, x, centre)
 				x += numeral.size.X + gtx.Dp(10)
 				style := th.T.Group
@@ -526,7 +580,7 @@ func (sidebar *Sidebar) layoutNumbered(gtx layout.Context, e *env.Env, row *tree
 				tailRight := size.X - gtx.Dp(treeTail)
 				tailX := tailRight
 				if line.trailing != "" {
-					count := spaced(gtx, th, th.T.MonoSm, th.R.Fg3, 0, line.trailing)
+					count := spaced(gtx, th, th.NumSm(), th.R.Fg3, 0, line.trailing)
 					tailX = tailRight - count.size.X
 					shown := float32(1)
 					if line.folder && line.open {
@@ -569,8 +623,8 @@ func (sidebar *Sidebar) layoutNumbered(gtx layout.Context, e *env.Env, row *tree
 				}
 				ink := mixInk(th.R.Fg2, th.R.Fg, accent, row.hover, max(row.sel, boolFloat(line.holds)))
 				iconSize := gtx.Dp(20)
-				glyph(gtx, icon, ink, iconSize, size.X/2, centre-gtx.Dp(7), 0, row.wash.GlyphScale())
-				numeral := spaced(gtx, th, th.T.MonoSm, mixInk(th.R.Fg3, th.R.Fg2, accent, row.hover, lit), 0, line.number)
+				glyph(gtx, e.Th, icon, ink, iconSize, size.X/2, centre-gtx.Dp(7), 0, row.wash.GlyphScale())
+				numeral := spaced(gtx, th, th.NumSm(), mixInk(th.R.Fg3, th.R.Fg2, accent, row.hover, lit), 0, line.number)
 				numeral.at(gtx, (size.X-numeral.size.X)/2, centre+gtx.Dp(12))
 				if line.flake {
 					treeFlake(gtx, e, size.X-gtx.Dp(18), gtx.Dp(10))
@@ -592,7 +646,7 @@ func (sidebar *Sidebar) layoutFolder(gtx layout.Context, e *env.Env, m treeMetri
 	t := &sidebar.tree
 	sidebar.layoutNumbered(gtx, e, &t.folder, m, treeNumbered{
 		number: sheet.Playlists.Number, name: sheet.Playlists.Name, gloss: sheet.Playlists.GlossIf(e.Gloss()),
-		icon: look.Icon.Folder, trailing: treeCount(count), folder: true, open: open, holds: holds,
+		icon: look.Icon.Folder, trailing: treeCount(e.Th, count), folder: true, open: open, holds: holds,
 	})
 }
 
@@ -603,8 +657,13 @@ func (sidebar *Sidebar) leafFrame(gtx layout.Context, e *env.Env, row *treeRow, 
 	th := e.Th
 	size := gtx.Constraints.Max
 	row.update(gtx, th, selected)
+	if m.plain {
+		look.FillPart(gtx, th, image.Rectangle{Max: size}, 0, th.Spec().Corner.Row, row.wash.Ink(th))
+		plainEntry(gtx, slide, alpha, func(gtx layout.Context) { body(gtx, gtx.Dp(plainCoverInset)) })
+		return
+	}
 	left, right := m.washSpan(gtx, 1)
-	row.wash.Paint(gtx, th, image.Rect(left, 0, right, size.Y), gtx.Dp(treeRowCut))
+	row.wash.PaintOn(gtx, th, &row.click, image.Rect(left, 0, right, size.Y), gtx.Dp(treeRowCut))
 	if m.labels > 0 {
 		guide := th.R.Guide()
 		if holdsPage {
@@ -643,6 +702,12 @@ func (sidebar *Sidebar) layoutAddLeaf(gtx layout.Context, e *env.Env, m treeMetr
 		sidebar.newPlaylistRequested = true
 	}
 	th := e.Th
+	if m.plain {
+		plainEntry(gtx, slide, alpha, func(gtx layout.Context) {
+			sidebar.plainLine(gtx, e, &t.add, m, treeNumbered{icon: look.Icon.Add, name: "New playlist"})
+		})
+		return
+	}
 	full := image.Pt(gtx.Constraints.Max.X, m.leaf)
 	body := func(gtx layout.Context) layout.Dimensions {
 		return t.add.click.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
@@ -652,14 +717,14 @@ func (sidebar *Sidebar) layoutAddLeaf(gtx layout.Context, e *env.Env, m treeMetr
 				if m.labels > 0 {
 					fade := paint.PushOpacity(gtx.Ops, m.labels)
 					size := gtx.Dp(17)
-					glyph(gtx, look.Icon.Add, ink, size, x+size/2, centre, 0, t.add.wash.GlyphScale())
+					glyph(gtx, e.Th, look.Icon.Add, ink, size, x+size/2, centre, 0, t.add.wash.GlyphScale())
 					words := line(gtx, th, th.T.Detail, ink, "New playlist", full.X-x-size-gtx.Dp(10)-gtx.Dp(treeTail))
 					words.at(gtx, x+size+gtx.Dp(10), centre)
 					fade.Pop()
 				}
 				if m.tiles > 0 {
 					fade := paint.PushOpacity(gtx.Ops, m.tiles)
-					glyph(gtx, look.Icon.Add, ink, gtx.Dp(20), full.X/2, centre, 0, t.add.wash.GlyphScale())
+					glyph(gtx, e.Th, look.Icon.Add, ink, gtx.Dp(20), full.X/2, centre, 0, t.add.wash.GlyphScale())
 					fade.Pop()
 				}
 			})
@@ -698,7 +763,7 @@ func (sidebar *Sidebar) layoutCollectionLeaf(gtx layout.Context, e *env.Env, m t
 		dimensions := row.row.click.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 			sidebar.leafFrame(gtx, e, &row.row, m, m.cover, selected, slide, alpha, last, holdsPage, func(gtx layout.Context, x int) {
 				centre := m.cover / 2
-				cover := min(gtx.Dp(treeCover), m.cover-gtx.Dp(8))
+				cover := min(m.art, m.cover-gtx.Dp(8))
 				coverX := lerp(x, (width-cover)/2, m.rail)
 				coverAt := op.Offset(image.Pt(coverX, centre-cover/2)).Push(gtx.Ops)
 				sidebar.layoutCollectionArt(gtx, e, row, item, cover)
@@ -717,7 +782,12 @@ func (sidebar *Sidebar) layoutCollectionLeaf(gtx layout.Context, e *env.Env, m t
 					ink = th.Accent.Ink
 				}
 				style := th.T.Detail
-				if selected {
+				if m.plain {
+					style = navLabel(th)
+					if !playing {
+						ink = mixInk(th.R.Paint(th.Spec().Paint.NavInk), th.R.Fg, th.R.Paint(th.Spec().Paint.NavOnInk), row.row.hover, row.row.sel)
+					}
+				} else if selected {
 					style = bold(style)
 				}
 				title := line(gtx, th, style, ink, item.card.Title, textRight-textX)
@@ -730,7 +800,7 @@ func (sidebar *Sidebar) layoutCollectionLeaf(gtx layout.Context, e *env.Env, m t
 				caption.at(gtx, textX, centre-stack/2+title.size.Y+caption.size.Y/2)
 				if playing {
 					size := gtx.Dp(16)
-					glyph(gtx, look.Icon.VolumeUp, th.Accent.Ink, size, width-gtx.Dp(treeTail)-size/2, centre, 0, 1)
+					glyph(gtx, e.Th, look.Icon.VolumeUp, th.Accent.Ink, size, width-gtx.Dp(treeTail)-size/2, centre, 0, 1)
 				}
 				fade.Pop()
 			})
@@ -753,7 +823,7 @@ func (sidebar *Sidebar) layoutCollectionLeaf(gtx layout.Context, e *env.Env, m t
 // outlineHeight moves the outline's unfold toward shown over the Hub's unfold (260
 // OutCubic) and returns its height now, most pixels when unfolded.
 func (t *tree) outlineHeight(gtx layout.Context, e *env.Env, shown bool, most int) int {
-	t.outlineUnfold.Duration, t.outlineUnfold.Ease = e.Th.Motion.HubUnfold, anim.EaseOutCubic
+	t.outlineUnfold.Duration, t.outlineUnfold.Ease = e.Th.Motion.HubUnfold, e.Th.Ease
 	target := float32(0)
 	if shown {
 		target = 1
@@ -785,25 +855,43 @@ func (sidebar *Sidebar) layoutFoot(gtx layout.Context, e *env.Env, m treeMetrics
 		left, right := m.washSpan(gtx, 0)
 		target = image.Rect(left, 0, right, m.line)
 	}
-	t.footWash.Layout(gtx, th, target, 0, gtx.Dp(treeRowCut))
+	if m.plain {
+		// the section being read carries the mark while the outline shows
+		if target = (image.Rectangle{}); selection.footer && !shown {
+			target = m.markRect(gtx, th, 0, m.line)
+		}
+		mark, alpha := t.footWash.Step(gtx, th, target, 0)
+		if alpha > 0 && !mark.Empty() {
+			look.FillPart(gtx, th, mark, 0, th.Spec().Corner.Nav, palette.WithAlpha(th.R.Paint(th.Spec().Paint.NavOn), alpha))
+			navBar(gtx, th, mark, alpha)
+		}
+	} else {
+		t.footWash.Layout(gtx, th, target, 0, gtx.Dp(treeRowCut))
+	}
 	lineGtx := gtx
 	lineGtx.Constraints = layout.Exact(image.Pt(m.width, m.line))
 	area := clip.Rect(image.Rectangle{Max: lineGtx.Constraints.Max}).Push(gtx.Ops)
 	trailing := ""
-	if available {
-		trailing = treeCount(len(names))
+	if available && !m.plain {
+		trailing = treeCount(e.Th, len(names))
 	}
 	sidebar.layoutNumbered(lineGtx, e, &t.settings.row, m, treeNumbered{
 		number: sheet.Settings.Number, name: sheet.Settings.Name, gloss: sheet.Settings.GlossIf(e.Gloss()),
-		icon: t.settings.icon, selected: selection.footer, folder: true, open: shown, trailing: trailing,
+		icon: t.settings.icon, selected: selection.footer && (!m.plain || !shown), holds: m.plain && selection.footer && shown, folder: true, open: shown, trailing: trailing,
 	})
 	if m.rail == 0 {
 		// the chevron's own target, over the line's: it folds instead of opening
-		chevronGtx := lineGtx
+		chevronGtx, chevronX := lineGtx, 0
 		chevronGtx.Constraints = layout.Exact(image.Pt(gtx.Dp(treeInset)+gtx.Dp(8)+gtx.Dp(treeChevron)+gtx.Dp(4), m.line))
+		if m.plain {
+			chevronGtx.Constraints = layout.Exact(image.Pt(m.line, m.line))
+			chevronX = m.width - m.line
+		}
+		offset := op.Offset(image.Pt(chevronX, 0)).Push(gtx.Ops)
 		t.chevron.Layout(chevronGtx, func(gtx layout.Context) layout.Dimensions {
 			return layout.Dimensions{Size: gtx.Constraints.Max}
 		})
+		offset.Pop()
 	}
 	area.Pop()
 	if outlineHeight <= 0 || len(names) < 2 {
@@ -841,7 +929,9 @@ func (sidebar *Sidebar) layoutFoot(gtx layout.Context, e *env.Env, m treeMetrics
 		if index == len(names)-1 {
 			bottom = row / 2
 		}
-		vline(gtx, threadX, 0, bottom, th.R.Guide())
+		if !m.plain {
+			vline(gtx, threadX, 0, bottom, th.R.Guide())
+		}
 		slide, alpha := treeEntry(gtx, e, t.outlineEntered, index)
 		if alpha < 1 {
 			entering = true
@@ -852,9 +942,22 @@ func (sidebar *Sidebar) layoutFoot(gtx layout.Context, e *env.Env, m treeMetrics
 			section.row.update(gtx, th, here)
 			fade := paint.PushOpacity(gtx.Ops, alpha)
 			shift := op.Offset(image.Pt(slide, 0)).Push(gtx.Ops)
-			section.row.wash.Paint(gtx, th, image.Rect(gtx.Dp(46), 0, m.width-gtx.Dp(4), row), gtx.Dp(treeRowCut))
+			if m.plain {
+				spec := th.Spec()
+				bounds := image.Rectangle{Max: size}
+				look.FillPart(gtx, th, bounds, 0, spec.Corner.Nav, palette.WithAlpha(th.R.Paint(spec.Paint.NavOn), section.row.sel))
+				navBar(gtx, th, bounds, section.row.sel)
+				look.FillPart(gtx, th, bounds, 0, spec.Corner.Nav, section.row.wash.Ink(th))
+				x := gtx.Dp(unit.Dp(spec.Size.NavInset + spec.Size.NavIcon + spec.Size.NavGap))
+				ink := palette.Mix(th.R.Paint(spec.Paint.NavInk), th.R.Paint(spec.Paint.NavOnInk), section.row.sel)
+				line(gtx, th, navLabel(th), ink, name, size.X-x-gtx.Dp(treeTail)).at(gtx, x, row/2)
+				shift.Pop()
+				fade.Pop()
+				return layout.Dimensions{Size: size}
+			}
+			section.row.wash.PaintOn(gtx, th, &section.row.click, image.Rect(gtx.Dp(46), 0, m.width-gtx.Dp(4), row), gtx.Dp(treeRowCut))
 			// the node grows as its section is read, OutBack 2
-			section.node.Duration, section.node.Ease = th.Motion.Move, look.EaseOutBackNode
+			section.node.Duration, section.node.Ease = th.Motion.Move, th.EaseBack
 			nodeSize := float32(gtx.Dp(treeNodeRest))
 			if here {
 				nodeSize = float32(gtx.Dp(treeNodeHere))
@@ -899,9 +1002,9 @@ func treeFlake(gtx layout.Context, e *env.Env, cx, cy int) {
 }
 
 // treeCount writes a count as the tree's mono figures: two digits below 100.
-func treeCount(count int) string {
+func treeCount(th *look.Theme, count int) string {
 	if count < 100 {
-		return kit.Pad2(count)
+		return look.Count(th, count)
 	}
 	return widgets.Count(count)
 }

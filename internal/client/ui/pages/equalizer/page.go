@@ -64,6 +64,7 @@ type Page struct {
 	back                                     kit.IconPlaque
 	toggle                                   kit.Toggle
 	reset, importButton, exportButton, lower kit.Plaque
+	resetIcon                                kit.IconPlaque
 	add                                      kit.Plaque
 	addTip                                   look.Tip
 	shapeMenu                                kit.Menu
@@ -109,12 +110,13 @@ type Page struct {
 
 // figures is what the page head's spec strip and the headroom line say.
 type figures struct {
-	ready   bool
-	enabled bool
-	preset  string
-	bands   int
-	preamp  float64
-	peak    float64
+	ready    bool
+	engraved bool
+	enabled  bool
+	preset   string
+	bands    int
+	preamp   float64
+	peak     float64
 }
 
 // New constructs the retained Equalizer page.

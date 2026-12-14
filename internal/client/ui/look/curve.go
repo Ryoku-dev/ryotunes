@@ -1,11 +1,12 @@
 package look
 
 import (
+	"math"
+
 	"gioui.org/f32"
 	"gioui.org/layout"
 	"gioui.org/op/clip"
 	"gioui.org/op/paint"
-	"math"
 
 	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/palette"
 )

@@ -46,6 +46,8 @@ const (
 	treeNodeHere    unit.Dp = 7
 	// treeInset is the rows' distance from the sidebar's edges (HubSidebar body x 4)
 	treeInset unit.Dp = 4
+	// plainEdge is that distance in the other styles
+	plainEdge unit.Dp = 12
 	// treeSlide is how far a leaf slides in from as its folder opens
 	treeSlide unit.Dp = 8
 )
@@ -77,7 +79,7 @@ type treeRow struct {
 func (row *treeRow) update(gtx layout.Context, th *look.Theme, selected bool) {
 	enabled := gtx.Source.Enabled()
 	row.hover, row.press = row.wash.Update(gtx, th, enabled && row.click.Hovered(), enabled && row.click.Pressed())
-	row.lit.Duration, row.lit.Ease = th.Motion.Quick, anim.EaseOutCubic
+	row.lit.Duration, row.lit.Ease = th.Motion.Quick, th.Ease
 	target := float32(0)
 	if selected {
 		target = 1
@@ -133,7 +135,7 @@ func spaced(gtx layout.Context, th *look.Theme, style kitStyle, ink color.NRGBA,
 		return recorded{}
 	}
 	return record(gtx, func(gtx layout.Context) layout.Dimensions {
-		return kit.LayoutSpacedCaps(gtx, th.Theme, style, ink, tracking, value)
+		return look.Caps(gtx, th, style, ink, tracking, value)
 	})
 }
 
@@ -181,12 +183,12 @@ func vline(gtx layout.Context, x, y0, y1 int, ink color.NRGBA) {
 }
 
 // glyph draws icon size pixels square with its middle at (cx, cy), scaled by scale.
-func glyph(gtx layout.Context, icon *widget.Icon, ink color.NRGBA, size, cx, cy int, angle, scale float32) {
+func glyph(gtx layout.Context, th *look.Theme, icon *widget.Icon, ink color.NRGBA, size, cx, cy int, angle, scale float32) {
 	if icon == nil || size <= 0 {
 		return
 	}
 	offset := op.Offset(image.Pt(cx-size/2, cy-size/2)).Push(gtx.Ops)
-	look.DrawGlyph(gtx, icon, ink, size, angle, scale)
+	look.DrawGlyph(gtx, th, icon, ink, size, angle, scale)
 	offset.Pop()
 }
 

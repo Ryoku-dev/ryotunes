@@ -31,6 +31,7 @@ var topProviders = [...]model.Provider{
 type providerCell struct {
 	click kit.Click
 	wash  look.RowWash
+	plane kit.PressPlane
 	tip   look.Tip
 }
 
@@ -141,7 +142,12 @@ func providerGlyphCell(gtx layout.Context, e *env.Env, cell *providerCell, provi
 		hover, _ := cell.wash.Update(gtx, e.Th, enabled && cell.click.Hovered() && !active, enabled && cell.click.Pressed())
 		bounds := image.Rectangle{Max: size}
 		cut := gtx.Dp(e.Th.Cut.Small)
-		cell.wash.Paint(gtx, e.Th, bounds, cut)
+		corner := e.Th.Spec().Corner.IconButton
+		if e.Th.Engraved() {
+			cell.wash.Paint(gtx, e.Th, bounds, cut)
+		} else if !active {
+			cell.plane.Wash(gtx, e.Th.Theme, &cell.click, bounds, corner, false)
+		}
 		ink := palette.Mix(e.Th.R.Fg3, e.Th.R.Fg2, hover)
 		if active {
 			ink = e.Th.Src.Ink
@@ -154,13 +160,15 @@ func providerGlyphCell(gtx layout.Context, e *env.Env, cell *providerCell, provi
 		if scale != 1 {
 			centre := f32.Pt(float32(glyphSize)/2, float32(glyphSize)/2)
 			stack := op.Affine(f32.AffineId().Scale(centre, f32.Pt(scale, scale))).Push(gtx.Ops)
-			look.ProviderGlyph(provider, 20, ink)(glyphGtx)
+			look.ProviderGlyph(e.Th, provider, 20, ink)(glyphGtx)
 			stack.Pop()
 		} else {
-			look.ProviderGlyph(provider, 20, ink)(glyphGtx)
+			look.ProviderGlyph(e.Th, provider, 20, ink)(glyphGtx)
 		}
 		at.Pop()
-		if gtx.Focused(&cell.click.Clickable) {
+		if !e.Th.Engraved() {
+			cell.plane.Ring(gtx, e.Th.Theme, &cell.click, bounds, corner)
+		} else if gtx.Focused(&cell.click.Clickable) {
 			kit.FocusRing(gtx, e.Th.Theme, bounds, cut)
 		}
 		return layout.Dimensions{Size: size}
@@ -185,19 +193,23 @@ func (switcher *providerSwitcher) layoutExpanded(gtx layout.Context, e *env.Env)
 	gtx.Constraints = layout.Exact(size)
 	area := clip.Rect(image.Rectangle{Max: size}).Push(gtx.Ops)
 	// one paper: the switcher is drawn by its hairline, the chosen provider by its plate
-	kit.Stroke(gtx, e.Th.Theme, image.Rectangle{Max: size}, gtx.Dp(6), max(1, gtx.Dp(1)), e.Th.R.Vein)
+	if e.Th.Engraved() {
+		kit.Stroke(gtx, e.Th.Theme, image.Rectangle{Max: size}, gtx.Dp(6), max(1, gtx.Dp(1)), e.Th.R.Vein)
+	}
 
 	cellWidth, cellHeight, gap := gtx.Dp(40), gtx.Dp(32), gtx.Dp(4)
 	activeIndex := providerIndex(active)
 	if activeIndex >= 0 {
 		switcher.plate.Duration = e.Th.Motion.Move
-		switcher.plate.Ease = anim.EaseOutCubic
+		switcher.plate.Ease = e.Th.Ease
 		switcher.plate.Set(gtx, float32(activeIndex))
 		plateAt := switcher.plate.Value(gtx)
 		plateX := gtx.Dp(4) + int(plateAt*float32(cellWidth+gap)+.5)
 		plateRect := image.Rect(plateX, gtx.Dp(4), plateX+cellWidth, gtx.Dp(4)+cellHeight)
-		kit.Fill(gtx, e.Th.Theme, plateRect, gtx.Dp(e.Th.Cut.Small), palette.Mix(e.Th.Planes().Side, e.Th.Src.Fill, .22))
-		kit.Stroke(gtx, e.Th.Theme, plateRect, gtx.Dp(e.Th.Cut.Small), max(1, gtx.Dp(1)), palette.WithAlpha(e.Th.Src.Ink, .55))
+		look.FillPart(gtx, e.Th, plateRect, gtx.Dp(e.Th.Cut.Small), e.Th.Spec().Corner.IconButton, palette.Mix(e.Th.Planes().Side, e.Th.Src.Fill, .22))
+		if e.Th.Engraved() {
+			kit.Stroke(gtx, e.Th.Theme, plateRect, gtx.Dp(e.Th.Cut.Small), max(1, gtx.Dp(1)), palette.WithAlpha(e.Th.Src.Ink, .55))
+		}
 	}
 
 	for index, provider := range topProviders {
@@ -234,7 +246,7 @@ func (switcher *providerSwitcher) openCompactMenu(gtx layout.Context, e *env.Env
 		}
 		return dimensions
 	}
-	e.Overlays.Open(&switcher.menuTag, anchor, look.Placement{Prefer: look.Below, Align: look.End, Gap: 8, Width: unit.Dp(260)}, content)
+	e.Overlays.Open(&switcher.menuTag, anchor, look.Placement{Menu: true, Prefer: look.Below, Align: look.End, Gap: 8, Width: unit.Dp(260)}, content)
 }
 
 func (switcher *providerSwitcher) layoutCompact(gtx layout.Context, e *env.Env, anchor image.Rectangle) layout.Dimensions {
@@ -244,7 +256,9 @@ func (switcher *providerSwitcher) layoutCompact(gtx layout.Context, e *env.Env, 
 	dimensions := switcher.compact.tip.Layout(gtx, e.Th, e.Overlays, providerTip(snapshot, active), func(gtx layout.Context) layout.Dimensions {
 		gtx.Constraints = layout.Exact(size)
 		bounds := image.Rectangle{Max: size}
-		kit.Stroke(gtx, e.Th.Theme, bounds, gtx.Dp(6), max(1, gtx.Dp(1)), e.Th.R.Vein)
+		if e.Th.Engraved() {
+			kit.Stroke(gtx, e.Th.Theme, bounds, gtx.Dp(6), max(1, gtx.Dp(1)), e.Th.R.Vein)
+		}
 		return providerGlyphCell(gtx, e, &switcher.compact, active, true, size)
 	})
 	if switcher.compact.click.Clicked(gtx) && e.Overlays != nil {

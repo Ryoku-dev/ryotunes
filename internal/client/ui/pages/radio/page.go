@@ -27,7 +27,7 @@ type Page struct {
 	scroll   look.Scroller
 	header   widgets.Header
 	filter   kit.TextField
-	filters  kit.Filters
+	filters  look.ChipRow
 	tiles    map[string]*stationTile
 	retry    kit.Plaque
 	moreTry  kit.Plaque

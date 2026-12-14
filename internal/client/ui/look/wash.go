@@ -35,6 +35,10 @@ type RowWash struct {
 	ready        bool
 	hovered      float32
 	pressed      float32
+	// still: the style neither leans a row nor shrinks its glyph
+	still bool
+	lit   bool
+	plane kit.PressPlane
 }
 
 // Update moves the wash toward hovered and pressed and returns how far each
@@ -46,6 +50,7 @@ func (w *RowWash) Update(gtx layout.Context, th *Theme, hovered, pressed bool) (
 		w.hover.Snap(0)
 		w.press.Snap(0)
 	}
+	w.still, w.lit = !th.Engraved(), hovered
 	w.hover.Set(boolValue(hovered))
 	w.press.Set(boolValue(pressed))
 	w.hovered, w.pressed = w.hover.Value(gtx), w.press.Value(gtx)
@@ -67,14 +72,32 @@ func (w *RowWash) Paint(gtx layout.Context, th *Theme, bounds image.Rectangle, c
 	kit.Fill(gtx, th.Theme, bounds, cut, w.Ink(th))
 }
 
+// PaintOn is Paint for a row that is one button: a style with a ripple or a state layer of
+// its own answers click with that.
+func (w *RowWash) PaintOn(gtx layout.Context, th *Theme, click *kit.Click, bounds image.Rectangle, cut int) {
+	if th.Engraved() {
+		w.Paint(gtx, th, bounds, cut)
+		return
+	}
+	scale := max(gtx.Metric.PxPerDp, 1)
+	corner := th.Design.Corner(float32(cut)/scale, float32(bounds.Dx())/scale, float32(bounds.Dy())/scale)
+	w.plane.Wash(gtx, th.Theme, click, bounds, corner, w.lit)
+}
+
 // Lean is the row's rightward lean, in pixels, at the current hover.
 func (w *RowWash) Lean(gtx layout.Context) int {
+	if w.still {
+		return 0
+	}
 	return int(float32(gtx.Dp(rowLean))*w.hovered + .5)
 }
 
 // GlyphScale is the row glyph's scale at the current press: 1 at rest, .86
 // held.
 func (w *RowWash) GlyphScale() float32 {
+	if w.still {
+		return 1
+	}
 	return 1 - (1-glyphPressed)*w.pressed
 }
 

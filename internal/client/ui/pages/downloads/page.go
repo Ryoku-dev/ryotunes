@@ -15,12 +15,13 @@ type Page struct {
 	route       env.Route
 	scroll      look.Scroller
 	header      widgets.Header
-	filter      kit.Filters
+	filter      look.ChipRow
 	filterIndex int
 	rows        map[string]*downloadRow
 	collections map[string]*collectionCard
 
 	openFolder kit.Plaque
+	openIcon   kit.IconPlaque
 	clear      kit.Plaque
 	settings   kit.Plaque
 

@@ -249,7 +249,7 @@ func (p *Page) layoutPopularHeader(gtx layout.Context, e *env.Env) layout.Dimens
 		trailing = func(gtx layout.Context) layout.Dimensions { return p.showAll.Layout(gtx, e.Th.Theme) }
 	}
 	return p.inset(e, 34, 13, func(gtx layout.Context) layout.Dimensions {
-		return widgets.RuledHead(gtx, e, "Popular", kit.Ordinal(1, p.parts), trailing)
+		return widgets.RuledHead(gtx, e, "Popular", look.Ordinal(e.Th, 1, p.parts), trailing)
 	})(gtx)
 }
 
@@ -288,7 +288,7 @@ func (p *Page) handleActions(gtx layout.Context, e *env.Env) {
 	}
 	if p.more.Clicked(gtx) && e.Overlays != nil {
 		anchor := e.Overlays.AnchorOf(&p.more.Clickable, image.Pt(gtx.Dp(40), gtx.Dp(40)))
-		e.Overlays.Open(&p.moreTag, anchor, look.Placement{Prefer: look.Below, Align: look.End}, p.layoutMore(e))
+		e.Overlays.Open(&p.moreTag, anchor, look.Placement{Menu: true, Prefer: look.Below, Align: look.End}, p.layoutMore(e))
 	}
 	if p.showAll.Clicked(gtx) {
 		if p.page.TopSongsID != nil {

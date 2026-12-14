@@ -128,19 +128,9 @@ func fillPolygon(ops *op.Ops, points []f32.Point, ink color.NRGBA) {
 	paint.FillShape(ops, ink, clip.Outline{Path: path.End()}.Op())
 }
 
-// DrawWave draws a chiselled played wave and its square unplayed track.
-func DrawWave(gtx layout.Context, th *Theme, state *WaveState, rect image.Rectangle, fraction float32, fill, track color.NRGBA, thickness, amplitude, wavelength unit.Dp, live bool) {
-	if state == nil || rect.Empty() {
-		return
-	}
-	thickness, amplitude, wavelength = waveDefaults(thickness, amplitude, wavelength)
-	thicknessPx := float32(gtx.Dp(thickness))
-	amplitudePx := float32(gtx.Dp(amplitude))
-	wavelengthPx := float32(gtx.Dp(wavelength))
-	if thicknessPx <= 0 || wavelengthPx <= 0 {
-		return
-	}
-
+// step moves the wave toward its height while live, flat otherwise, and
+// returns the height it has now, in pixels.
+func (state *WaveState) step(gtx layout.Context, th *Theme, amplitudePx, wavelengthPx float32, live bool) float32 {
 	duration := th.Motion.Field
 	if duration <= 0 {
 		duration = time.Millisecond
@@ -184,6 +174,23 @@ func DrawWave(gtx layout.Context, th *Theme, state *WaveState, rect image.Rectan
 		}
 		gtx.Execute(op.InvalidateCmd{At: gtx.Now.Add(interval)})
 	}
+	return currentAmplitude
+}
+
+// DrawWave draws a chiselled played wave and its square unplayed track.
+func DrawWave(gtx layout.Context, th *Theme, state *WaveState, rect image.Rectangle, fraction float32, fill, track color.NRGBA, thickness, amplitude, wavelength unit.Dp, live bool) {
+	if state == nil || rect.Empty() {
+		return
+	}
+	thickness, amplitude, wavelength = waveDefaults(thickness, amplitude, wavelength)
+	thicknessPx := float32(gtx.Dp(thickness))
+	amplitudePx := float32(gtx.Dp(amplitude))
+	wavelengthPx := float32(gtx.Dp(wavelength))
+	if thicknessPx <= 0 || wavelengthPx <= 0 {
+		return
+	}
+
+	currentAmplitude := state.step(gtx, th, amplitudePx, wavelengthPx, live)
 
 	fraction = clampFraction(fraction)
 	start := float32(rect.Min.X)

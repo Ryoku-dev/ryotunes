@@ -17,6 +17,7 @@ import (
 	"gioui.org/widget"
 
 	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/anim"
+	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/kit"
 )
 
 // Hover reports pointer presence as a zero-to-one transition without taking
@@ -67,7 +68,7 @@ func (h *Hover) Layout(gtx layout.Context, th *Theme, w layout.Widget) (layout.D
 }
 
 // Swap crossfades keyed content with a short vertical exchange. Ease is its
-// curve; nil means the chisel curve, anim.EaseOutCubic the Hub's.
+// curve; nil means the style's tint curve, th.Ease the Hub's.
 type Swap struct {
 	Ease     func(float32) float32
 	current  string
@@ -96,7 +97,7 @@ func addFadedOffset(ops *op.Ops, call op.CallOp, alpha float32, offset image.Poi
 }
 
 // Layout draws only the current key at rest and both keys during a change.
-func (s *Swap) Layout(gtx layout.Context, _ *Theme, key string, rise unit.Dp, duration time.Duration, w func(gtx layout.Context, key string) layout.Dimensions) layout.Dimensions {
+func (s *Swap) Layout(gtx layout.Context, th *Theme, key string, rise unit.Dp, duration time.Duration, w func(gtx layout.Context, key string) layout.Dimensions) layout.Dimensions {
 	if !s.ready {
 		s.current = key
 		s.ready = true
@@ -107,7 +108,7 @@ func (s *Swap) Layout(gtx layout.Context, _ *Theme, key string, rise unit.Dp, du
 		s.current = key
 		ease := s.Ease
 		if ease == nil {
-			ease = anim.EaseChisel
+			ease = th.EaseTint
 		}
 		s.tween = anim.Tween{Duration: duration, Ease: ease}
 		s.tween.Set(gtx, 0)
@@ -129,10 +130,10 @@ func (s *Swap) Layout(gtx layout.Context, _ *Theme, key string, rise unit.Dp, du
 	// over a corpse; the body that arrives decelerates across all of it on
 	// the caller's curve (the Hub's OutCubic, or the emphasized decelerate
 	// where none is set).
-	exit := EaseEmphasizedAccelerate(min(progress/.6, 1))
+	exit := th.EaseClose(min(progress/.6, 1))
 	enter := s.Ease
 	if enter == nil {
-		enter = EaseEmphasizedDecelerate
+		enter = th.EaseOpen
 	}
 	oldRecord := op.Record(gtx.Ops)
 	oldDimensions := w(gtx.Disabled(), s.previous)
@@ -155,7 +156,7 @@ type Morph struct {
 	tween    anim.Tween
 }
 
-func drawMorphIcon(gtx layout.Context, icon *widget.Icon, ink color.NRGBA, size int, scale, alpha float32) layout.Dimensions {
+func drawMorphIcon(gtx layout.Context, th *Theme, icon *widget.Icon, ink color.NRGBA, size int, scale, alpha float32) layout.Dimensions {
 	dimensions := layout.Dimensions{Size: image.Pt(size, size)}
 	if icon == nil || alpha <= 0 {
 		return dimensions
@@ -165,7 +166,7 @@ func drawMorphIcon(gtx layout.Context, icon *widget.Icon, ink color.NRGBA, size 
 	opacity := paint.PushOpacity(gtx.Ops, min(alpha, 1))
 	centre := f32.Pt(float32(size)/2, float32(size)/2)
 	transform := op.Affine(f32.AffineId().Scale(centre, f32.Pt(scale, scale))).Push(gtx.Ops)
-	icon.Layout(child, ink)
+	kit.IconIn(th.Theme, icon).Layout(child, ink)
 	transform.Pop()
 	opacity.Pop()
 	return dimensions
@@ -177,27 +178,27 @@ func (m *Morph) Layout(gtx layout.Context, th *Theme, icon *widget.Icon, ink col
 	if !m.ready {
 		m.current = icon
 		m.ready = true
-		return drawMorphIcon(gtx, icon, ink, pixels, 1, 1)
+		return drawMorphIcon(gtx, th, icon, ink, pixels, 1, 1)
 	}
 	if icon != m.current {
 		m.previous = m.current
 		m.current = icon
-		m.tween = anim.Tween{Duration: th.Motion.Notch, Ease: anim.EaseChisel}
+		m.tween = anim.Tween{Duration: th.Motion.Notch, Ease: th.EaseTint}
 		m.tween.Set(gtx, 0)
 		m.tween.Set(gtx, 1)
 		m.moving = th.Motion.Notch > 0 && !anim.Reduced()
 	}
 	if !m.moving {
-		return drawMorphIcon(gtx, m.current, ink, pixels, 1, 1)
+		return drawMorphIcon(gtx, th, m.current, ink, pixels, 1, 1)
 	}
 	progress := m.tween.Value(gtx)
 	if progress >= 1 {
 		m.previous = nil
 		m.moving = false
-		return drawMorphIcon(gtx, m.current, ink, pixels, 1, 1)
+		return drawMorphIcon(gtx, th, m.current, ink, pixels, 1, 1)
 	}
-	drawMorphIcon(gtx, m.previous, ink, pixels, 1-.15*progress, 1-progress)
-	return drawMorphIcon(gtx, m.current, ink, pixels, .85+.15*progress, progress)
+	drawMorphIcon(gtx, th, m.previous, ink, pixels, 1-.15*progress, 1-progress)
+	return drawMorphIcon(gtx, th, m.current, ink, pixels, .85+.15*progress, progress)
 }
 
 // Fill reveals a filled glyph through a circle growing from its centre.
@@ -211,9 +212,9 @@ type Fill struct {
 func (f *Fill) Layout(gtx layout.Context, th *Theme, on bool, off, onW layout.Widget) layout.Dimensions {
 	f.tween.Duration = th.Motion.Notch
 	if on {
-		f.tween.Ease = EaseEmphasizedDecelerate
+		f.tween.Ease = th.EaseOpen
 	} else {
-		f.tween.Ease = EaseEmphasizedAccelerate
+		f.tween.Ease = th.EaseClose
 	}
 	if !f.ready {
 		initial := float32(0)

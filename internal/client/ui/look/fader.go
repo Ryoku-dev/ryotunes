@@ -43,6 +43,8 @@ type FaderStyle struct {
 	Height          unit.Dp
 	Label           string
 	Disabled        bool
+
+	handle unit.Dp
 }
 
 // Fader is a vertical pointer-grabbing control with precise live preview.
@@ -50,8 +52,8 @@ type FaderStyle struct {
 // It is the Hub's slider stood upright and drawn through the kit's style-aware
 // painters: a field track that brightens under the pointer, the stretch from
 // the reset value to the value in fg2, an engraved vein scale (a long tick at
-// the reset value), and a sel handle, a 45 degree lozenge in Lithic and a
-// pill in the round designs. Hover grows the handle and brightens it over
+// the reset value), and a sel handle, a 45 degree lozenge. Outside Lithic it
+// is the style's own slider stood upright (faderFace). Hover grows the handle and brightens it over
 // 120 ms in, 240 out on OutCubic; a press deepens it over the press time.
 // A held handle stands exactly under the pointer (R2); a step it is not held
 // through (a wheel notch, a key, a double-click reset) glides it there
@@ -105,7 +107,7 @@ func (fader *Fader) set(value float64) {
 // faderValueAt is the value under a pointer at y, read along the handle's
 // travel.
 func faderValueAt(gtx layout.Context, y float32, size image.Point, style FaderStyle) float64 {
-	top, travel := faderTravel(gtx, size)
+	top, travel := faderTravel(gtx, size, style.handle)
 	return faderValue(y-float32(top), travel, style)
 }
 
@@ -234,7 +236,7 @@ func (fader *Fader) update(gtx layout.Context, value float64, style FaderStyle, 
 // times the run it starts.
 func (fader *Fader) motion(gtx layout.Context, th *Theme, disabled bool) (hover, press float32) {
 	on := (fader.hovered || fader.active) && !disabled
-	fader.hover.Ease, fader.press.Ease = anim.EaseOutCubic, anim.EaseOutCubic
+	fader.hover.Ease, fader.press.Ease = th.Ease, th.Ease
 	if !fader.hoverReady {
 		fader.hover.Set(gtx, 0)
 		fader.press.Set(gtx, 0)
@@ -258,10 +260,10 @@ func faderTicks(style FaderStyle) float64 {
 	return 12
 }
 
-// faderTravel is where the handle's centre runs: half a handle in from each
-// end, so the handle never leaves the fader.
-func faderTravel(gtx layout.Context, size image.Point) (top, travel int) {
-	handle := max(1, gtx.Dp(faderHandleH))
+// faderTravel is where the centre of a handle this tall runs: half a handle in
+// from each end, so the handle never leaves the fader.
+func faderTravel(gtx layout.Context, size image.Point, tall unit.Dp) (top, travel int) {
+	handle := max(1, gtx.Dp(tall))
 	return handle / 2, max(1, size.Y-handle)
 }
 
@@ -281,42 +283,12 @@ func faderHandle(ops *op.Ops, bounds image.Rectangle) clip.PathSpec {
 	return path.End()
 }
 
-// Layout draws and operates a vertical fader.
-func (fader *Fader) Layout(gtx layout.Context, th *Theme, value float64, style FaderStyle) layout.Dimensions {
-	width := gtx.Constraints.Max.X
-	if width <= 0 {
-		width = gtx.Dp(40)
-	}
-	height := gtx.Dp(style.Height)
-	if height <= 0 {
-		height = gtx.Dp(112)
-	}
-	size := gtx.Constraints.Constrain(image.Pt(width, height))
-	fader.update(gtx, value, style, size)
-	display := min(max(value, style.Min), style.Max)
-	if fader.active || fader.keyEditing {
-		display = fader.preview
-	}
-	fraction := float32(faderFraction(display, style))
-	if !fader.chaseReady || fader.active {
-		// a held handle stands under the pointer (R2); only a step it is
-		// not held through (a key, a wheel notch, a reset) glides
-		fader.chase.Snap(fraction)
-		fader.chaseReady = true
-	} else {
-		fader.chase.Set(fraction)
-	}
-	shown := fader.chase.Value(gtx)
-	hover, press := fader.motion(gtx, th, style.Disabled)
-
-	top, travel := faderTravel(gtx, size)
-	at := func(fraction float32) int { return top + int(float32(travel)*(1-fraction)+.5) }
-	y := at(shown)
-
-	area := clip.Rect(image.Rectangle{Max: size}).Push(gtx.Ops)
+// engravedFader draws Lithic's fader and returns the handle's box: at gives a
+// fraction's height, y the value's and from the resting value's.
+func engravedFader(gtx layout.Context, th *Theme, size image.Point, style FaderStyle, at func(float32) int, y, from int, hover, press float32) image.Rectangle {
 	trackWidth := max(1, gtx.Dp(faderTrack))
 	trackX := (size.X - trackWidth) / 2
-	track := image.Rect(trackX, top, trackX+trackWidth, top+travel)
+	track := image.Rect(trackX, at(1), trackX+trackWidth, at(0))
 	kit.Fill(gtx, th.Theme, track, 0, palette.Mix(th.R.Field, th.R.Fg, tokens.AlphaHoverPlane*hover))
 
 	// the engraved scale, a long tick at the reset value
@@ -335,7 +307,6 @@ func (fader *Fader) Layout(gtx layout.Context, th *Theme, value float64, style F
 
 	if !style.Disabled {
 		// the stretch from the reset value to the value
-		from := at(float32(faderFraction(style.Reset, style)))
 		if low, high := min(from, y), max(from, y); high > low {
 			kit.Fill(gtx, th.Theme, image.Rect(trackX, low, trackX+trackWidth, high), 0, th.R.Fg2)
 		}
@@ -348,11 +319,53 @@ func (fader *Fader) Layout(gtx layout.Context, th *Theme, value float64, style F
 	if !style.Disabled {
 		handleInk = palette.Mix(th.R.Sel, th.R.Fg, tokens.AlphaHoverFill*(hover+press))
 	}
-	handleCut := min(handle.Dx(), handle.Dy()) / 2
-	if th.Design.Profile().Round {
-		kit.Fill(gtx, th.Theme, handle, handleCut, handleInk)
+	paint.FillShape(gtx.Ops, handleInk, clip.Outline{Path: faderHandle(gtx.Ops, handle)}.Op())
+	return handle
+}
+
+// Layout draws and operates a vertical fader.
+func (fader *Fader) Layout(gtx layout.Context, th *Theme, value float64, style FaderStyle) layout.Dimensions {
+	width := gtx.Constraints.Max.X
+	if width <= 0 {
+		width = gtx.Dp(40)
+	}
+	height := gtx.Dp(style.Height)
+	if height <= 0 {
+		height = gtx.Dp(112)
+	}
+	size := gtx.Constraints.Constrain(image.Pt(width, height))
+	style.handle = faderHandleH
+	if !th.Engraved() {
+		style.handle = unit.Dp(th.Spec().Size.SliderHandleWidth)
+	}
+	fader.update(gtx, value, style, size)
+	display := min(max(value, style.Min), style.Max)
+	if fader.active || fader.keyEditing {
+		display = fader.preview
+	}
+	fraction := float32(faderFraction(display, style))
+	if !fader.chaseReady || fader.active {
+		// a held handle stands under the pointer (R2); only a step it is
+		// not held through (a key, a wheel notch, a reset) glides
+		fader.chase.Snap(fraction)
+		fader.chaseReady = true
 	} else {
-		paint.FillShape(gtx.Ops, handleInk, clip.Outline{Path: faderHandle(gtx.Ops, handle)}.Op())
+		fader.chase.Set(fraction)
+	}
+	shown := fader.chase.Value(gtx)
+	hover, press := fader.motion(gtx, th, style.Disabled)
+
+	top, travel := faderTravel(gtx, size, style.handle)
+	at := func(fraction float32) int { return top + int(float32(travel)*(1-fraction)+.5) }
+	y := at(shown)
+
+	area := clip.Rect(image.Rectangle{Max: size}).Push(gtx.Ops)
+	from := at(float32(faderFraction(style.Reset, style)))
+	var handle image.Rectangle
+	if th.Engraved() {
+		handle = engravedFader(gtx, th, size, style, at, y, from, hover, press)
+	} else {
+		handle = faderFace(gtx, th, size, y, from, hover, style.Disabled)
 	}
 	semantic.Editor.Add(gtx.Ops)
 	semantic.LabelOp(style.Label).Add(gtx.Ops)
@@ -365,7 +378,7 @@ func (fader *Fader) Layout(gtx layout.Context, th *Theme, value float64, style F
 	}
 	area.Pop()
 	if gtx.Focused(&fader.tag) {
-		kit.FocusRing(gtx, th.Theme, handle, handleCut)
+		kit.FocusRing(gtx, th.Theme, handle, min(handle.Dx(), handle.Dy())/2)
 	}
 	if hover > 0 && !style.Disabled {
 		Bubble(gtx, th, image.Pt(size.X/2, handle.Min.Y), fmt.Sprintf("%+.1f dB", display), hover)

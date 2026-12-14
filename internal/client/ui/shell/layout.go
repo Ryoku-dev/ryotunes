@@ -12,7 +12,6 @@ import (
 	"gioui.org/op/paint"
 	"gioui.org/unit"
 
-	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/anim"
 	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/kit"
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/chrome"
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/env"
@@ -56,7 +55,7 @@ func (s *uiShell) layout(gtx layout.Context, e *env.Env, widthDP float32) layout
 	docked := panel != env.PanelNone && dockEligible && !e.Nav.NowPlaying()
 
 	s.panelMotion.Duration = e.Th.Motion.HubUnfold
-	s.panelMotion.Ease = anim.EaseOutCubic
+	s.panelMotion.Ease = e.Th.Ease
 	dockTarget := float32(0)
 	if docked {
 		dockTarget = 1
@@ -71,9 +70,10 @@ func (s *uiShell) layout(gtx layout.Context, e *env.Env, widthDP float32) layout
 	bottomNavHeight := 0
 	if class == look.Compact {
 		playerHeight = gtx.Dp(look.PlayerCompact)
-		bottomNavHeight = gtx.Dp(look.BottomNav)
+		bottomNavHeight = gtx.Dp(e.Th.BottomNavHeight())
 	}
 	snapshot := e.Store.Snapshot()
+	s.playerMotion.Ease = e.Th.Ease
 	playerProgress := s.playerBarProgress(
 		gtx, e.Th.Motion.HubUnfold, snapshot.Provider != "", snapshot.Playback.Now != nil,
 	)
@@ -93,17 +93,17 @@ func (s *uiShell) layout(gtx layout.Context, e *env.Env, widthDP float32) layout
 			target = 1
 		}
 		s.sidebarMotion.Duration = e.Th.Motion.Move
-		s.sidebarMotion.Ease = anim.EaseOutCubic
+		s.sidebarMotion.Ease = e.Th.Ease
 		if !s.sidebarMotionReady {
 			s.sidebarMotion.Set(gtx, target)
 			s.sidebarMotionReady = true
 		}
 		s.sidebarMotion.Set(gtx, target)
 		sidebarProgress = s.sidebarMotion.Value(gtx)
-		expanded, rail := gtx.Dp(look.SidebarExpanded), gtx.Dp(look.SidebarMedium)
+		expanded, rail := gtx.Dp(look.SidebarExpanded), gtx.Dp(unit.Dp(e.Th.Spec().Size.RailMedium))
 		sidebarWidth = expanded + int(float32(rail-expanded)*sidebarProgress+.5)
 	case look.Medium:
-		sidebarWidth, sidebarProgress = gtx.Dp(look.SidebarMedium), 1
+		sidebarWidth, sidebarProgress = gtx.Dp(unit.Dp(e.Th.Spec().Size.RailMedium)), 1
 	}
 
 	panelWidth := int(float32(gtx.Dp(look.Panel))*panelProgress + .5)
@@ -197,7 +197,7 @@ func (s *uiShell) settingsOutline(gtx layout.Context, e *env.Env, unfolded bool,
 	if !ok {
 		return nil
 	}
-	available := unfolded && s.sidebar.OutlineFits(gtx, height)
+	available := unfolded && s.sidebar.OutlineFits(gtx, e.Th, height)
 	page.SetOutline(available && s.sidebar.OutlineOpen())
 	if !available {
 		return nil
@@ -211,7 +211,6 @@ func (s *uiShell) playerBarProgress(gtx layout.Context, duration time.Duration, 
 		target = 1
 	}
 	s.playerMotion.Duration = duration
-	s.playerMotion.Ease = anim.EaseOutCubic
 	if !s.playerMotionReady {
 		if !snapshotReady {
 			return 0
@@ -366,7 +365,8 @@ func mastheadProvider(route env.Route, e *env.Env) string {
 // layoutContent draws the page pane's sheet: the registration sheet under the page, the
 // masthead over it, the colophon at its foot, and the page on the stage between, rising
 // in as it changes (fade 240, 14 dp from the right over 300, OutCubic). Now playing takes
-// the whole pane for its cover and draws its own head.
+// the whole pane for its cover and draws its own head. Only Lithic lays the sheet; in the
+// other styles the page has the pane to itself.
 func (s *uiShell) layoutContent(gtx layout.Context, e *env.Env) layout.Dimensions {
 	size := gtx.Constraints.Max
 	route := e.Nav.Current()
@@ -382,7 +382,7 @@ func (s *uiShell) layoutContent(gtx layout.Context, e *env.Env) layout.Dimension
 	}
 	page := s.page(route)
 	key := routeKey(route) + "\x1e" + string(e.Th.Src.Provider)
-	if size.Y < gtx.Dp(sheetMinimum) {
+	if size.Y < gtx.Dp(sheetMinimum) || !e.Th.Engraved() {
 		return s.pageRise.Layout(gtx, key, func(gtx layout.Context) layout.Dimensions {
 			return page.Layout(gtx, e)
 		})
@@ -397,12 +397,15 @@ func (s *uiShell) layoutContent(gtx layout.Context, e *env.Env) layout.Dimension
 		})
 	})
 
-	provider := mastheadProvider(route, e)
+	head, progress := pageSheet(route, page, mastheadProvider(route, e))
 	if size.X < gtx.Dp(mastheadFacts) {
-		// a narrow pane keeps its place and clock; the provider shows on the player
-		provider = ""
+		// a narrow pane keeps its place and clock; the provider shows on the player, and a
+		// named part's gloss would run under the page number
+		head.Provider = ""
+		if head.Part != "" {
+			head.Place.Gloss, head.PartGloss = "", ""
+		}
 	}
-	head, progress := pageSheet(route, page, provider)
 	x := gtx.Dp(mastheadX)
 	layoutAt(gtx, image.Pt(x, gtx.Dp(mastheadY)), image.Pt(max(0, size.X-x-gtx.Dp(mastheadEnd)), gtx.Dp(mastheadHeight)), func(gtx layout.Context) layout.Dimensions {
 		return s.masthead.Layout(gtx, e.Th, head, progress)
@@ -450,6 +453,12 @@ func (s *uiShell) layoutSidebarSheet(gtx layout.Context, e *env.Env, medium bool
 	extent := min(gtx.Dp(look.SidebarExpanded), size.X)
 	s.sidebarDrawer.Layout(gtx, e.Th, open, look.DrawerLeft, extent, func(gtx layout.Context) layout.Dimensions {
 		bounds := image.Rectangle{Max: gtx.Constraints.Max}
+		if !e.Th.Engraved() {
+			// past the window's edge, so only the far corners show
+			sheet := image.Rect(-bounds.Dx(), 0, bounds.Max.X, bounds.Max.Y)
+			look.FillPart(gtx, e.Th, sheet, 0, e.Th.Spec().Corner.Drawer, e.Th.Planes().Side)
+			return s.sidebarSheet.Layout(gtx, e, look.Expanded, 0)
+		}
 		paint.FillShape(gtx.Ops, e.Th.Planes().Side, clip.Rect(bounds).Op())
 		paint.FillShape(gtx.Ops, e.Th.R.Vein, clip.Rect(image.Rect(bounds.Max.X-max(1, gtx.Dp(1)), 0, bounds.Max.X, bounds.Max.Y)).Op())
 		return s.sidebarSheet.Layout(gtx, e, look.Expanded, 0)
@@ -464,7 +473,7 @@ func (s *uiShell) layoutSidebarSheet(gtx layout.Context, e *env.Env, medium bool
 // sheetStroke is a drawer's edge: the design's pane stroke, or the vein where the design
 // draws planes by their fill alone, so a drawer over a scrim keeps its edge.
 func sheetStroke(th *look.Theme) color.NRGBA {
-	if stroke := th.Planes().PaneStroke; stroke.A > 0 {
+	if stroke := th.Planes().PaneStroke; stroke.A > 0 || !th.Engraved() {
 		return stroke
 	}
 	return th.R.Vein

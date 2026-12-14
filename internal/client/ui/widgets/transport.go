@@ -5,6 +5,7 @@ import (
 	"image/color"
 
 	"gioui.org/f32"
+	"gioui.org/io/semantic"
 	"gioui.org/layout"
 	"gioui.org/op"
 	"gioui.org/unit"
@@ -164,21 +165,21 @@ func (g *PressGlyph) Layout(gtx layout.Context, th *look.Theme, plaque *kit.Icon
 	plaque.Icon = nil
 	dimensions := plaque.Layout(gtx, th.Theme)
 	pressed := g.Value(gtx, th, plaque.Pressed() && !plaque.Busy)
-	size := tokens.SizeIconPlaqueIcon
+	size := th.Spec().Size.IconPlaqueIcon
 	if plaque.Small {
-		size = tokens.SizeIconPlaqueIconSmall
+		size = th.Spec().Size.IconPlaqueIconSmall
 	}
 	ink := PlaqueInk(gtx, th, plaque.Kind)
 	DrawPressedGlyph(gtx, dimensions.Size, pressed, func(gtx layout.Context) layout.Dimensions {
 		side := gtx.Dp(unit.Dp(size))
-		return look.DrawGlyph(gtx, icon, ink, side, 0, 1)
+		return look.DrawGlyph(gtx, th, icon, ink, side, 0, 1)
 	}, gtx.Dp(unit.Dp(size)))
 	return dimensions
 }
 
 // Value moves the press toward pressed and returns it, 0..1.
 func (g *PressGlyph) Value(gtx layout.Context, th *look.Theme, pressed bool) float32 {
-	g.press.Duration, g.press.Ease = th.Motion.Press, anim.EaseOutCubic
+	g.press.Duration, g.press.Ease = th.Motion.Press, th.Ease
 	target := float32(0)
 	if pressed {
 		target = 1
@@ -213,20 +214,20 @@ func DrawPressedGlyph(gtx layout.Context, size image.Point, pressed float32, gly
 	offset.Pop()
 }
 
-// PlaqueInk is the glyph ink kit gives a plaque of kind: fg2 on a quiet
-// plaque, on-sel on an on plaque, on-gold on the gold one, faded when the
-// plaque is disabled.
+// PlaqueInk is the glyph ink kit gives a plaque of kind, faded when the plaque
+// is disabled.
 func PlaqueInk(gtx layout.Context, th *look.Theme, kind kit.PlaqueKind) color.NRGBA {
-	ink := th.R.Fg2
+	paints := &th.Spec().Paint
+	ink := th.R.Paint(paints.IconInk)
 	switch kind {
 	case kit.PlaqueOn:
 		ink = th.R.OnSel
 	case kit.PlaqueGold:
 		ink = th.R.OnGold
 	case kit.PlaqueTonal:
-		ink = th.R.Fg
+		ink = th.R.Paint(paints.ButtonTonalInk)
 	case kit.PlaqueLine:
-		ink = th.R.GoldInk
+		ink = th.R.Paint(paints.ButtonLineInk)
 	case kit.PlaqueDanger:
 		ink = palette.InkOn(th.R.Jasper)
 	case kit.PlaqueDangerLine:
@@ -240,8 +241,15 @@ func PlaqueInk(gtx layout.Context, th *look.Theme, kind kit.PlaqueKind) color.NR
 
 // PlayButton is the gold play and pause plaque: its glyph morphs between the
 // two and presses as the Hub's icon buttons do.
+//
+// Where the style's buttons change shape (Material) it is M3's wide filled
+// icon button: round at rest, a rounded square while music plays.
 type PlayButton struct {
 	Plaque kit.IconPlaque
+	plane  kit.PressPlane
+	square anim.Tween
+	press  anim.Tween
+	placed bool
 	morph  look.Morph
 	glyph  PressGlyph
 }
@@ -255,6 +263,9 @@ func (p *PlayButton) Layout(gtx layout.Context, th *look.Theme, icon *widget.Ico
 	p.Plaque.Kind = kit.PlaqueGold
 	p.Plaque.Icon = nil
 	p.Plaque.Description = description
+	if corner := &th.Spec().Corner; !th.Engraved() && corner.ButtonPress < corner.Button {
+		return p.layoutShaped(gtx, th, icon)
+	}
 	dimensions := p.Plaque.Layout(gtx, th.Theme)
 	pressed := p.glyph.Value(gtx, th, p.Plaque.Pressed())
 	side := gtx.Dp(20)
@@ -262,6 +273,43 @@ func (p *PlayButton) Layout(gtx layout.Context, th *look.Theme, icon *widget.Ico
 	DrawPressedGlyph(gtx, dimensions.Size, pressed, func(gtx layout.Context) layout.Dimensions {
 		return p.morph.Layout(gtx, th, icon, ink, 20)
 	}, side)
+	return dimensions
+}
+
+// layoutShaped draws the button whose corners follow playback and the press:
+// 52 by 40 with corners 20, 12 and 8.
+func (p *PlayButton) layoutShaped(gtx layout.Context, th *look.Theme, icon *widget.Icon) layout.Dimensions {
+	size, round, square, held := image.Pt(gtx.Dp(52), gtx.Dp(40)), float32(20), float32(12), float32(8)
+	target := func(on bool) float32 {
+		if on {
+			return 1
+		}
+		return 0
+	}
+	p.square.Duration, p.square.Ease = th.Motion.Move, th.EaseBack
+	p.press.Duration, p.press.Ease = th.Motion.Press, th.Ease
+	if !p.placed {
+		p.placed = true
+		p.press.Set(gtx, 0)
+	}
+	p.square.Set(gtx, target(icon == look.Icon.Pause))
+	p.press.Set(gtx, target(p.Plaque.Pressed()))
+	corner := round + (square-round)*p.square.Value(gtx)
+	corner += (held - corner) * p.press.Value(gtx)
+	bounds := image.Rectangle{Max: size}
+	gtx.Constraints = layout.Exact(size)
+	dimensions := p.Plaque.Click.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+		semantic.Button.Add(gtx.Ops)
+		semantic.DescriptionOp(p.Plaque.Description).Add(gtx.Ops)
+		look.FillPart(gtx, th, bounds, 0, corner, th.R.Gold)
+		p.plane.Wash(gtx, th.Theme, &p.Plaque.Click, bounds, corner, false)
+		glyph := gtx.Dp(24)
+		offset := op.Offset(size.Sub(image.Pt(glyph, glyph)).Div(2)).Push(gtx.Ops)
+		p.morph.Layout(gtx, th, icon, PlaqueInk(gtx, th, kit.PlaqueGold), 24)
+		offset.Pop()
+		return layout.Dimensions{Size: size}
+	})
+	p.plane.Ring(gtx, th.Theme, &p.Plaque.Click, bounds, corner)
 	return dimensions
 }
 

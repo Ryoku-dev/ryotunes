@@ -11,14 +11,16 @@ import (
 
 	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/kit"
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/env"
+	"github.com/ryoku-dev/ryotunes/internal/client/ui/look"
 	"github.com/ryoku-dev/ryotunes/internal/model"
 )
 
 // RuledHead draws a ruled section head as the Hub's Section: the title in
 // section type, a vein hairline 13 after it running to 13 before the mark
-// (an ordinal such as kit.Ordinal(2, 6), small mono fg3), then trailing (a
+// (an ordinal such as look.Ordinal(e.Th, 2, 6), small mono fg3), then trailing (a
 // shelf's Show all and steps) 13 after the mark. It fills the width given;
-// mark and trailing are optional.
+// mark and trailing are optional. Only Lithic draws the hairline; elsewhere the
+// mark, a count, follows the title.
 func RuledHead(gtx layout.Context, e *env.Env, title, mark string, trailing layout.Widget) layout.Dimensions {
 	th := e.Th
 	gtx.Constraints.Min = image.Point{}
@@ -38,13 +40,22 @@ func RuledHead(gtx layout.Context, e *env.Env, title, mark string, trailing layo
 	markSize := image.Point{}
 	if mark != "" {
 		record := op.Record(gtx.Ops)
-		markSize = kit.LayoutSpacedCaps(gtx, th.Theme, th.T.MonoSm, th.R.Fg3, 0, mark).Size
+		markSize = look.Caps(gtx, th, th.NumSm(), th.R.Fg3, 0, mark).Size
 		markCall = record.Stop()
 		markWidth = markSize.X
 		if trailing != nil {
 			end -= gap
 		}
 		end -= markWidth
+	}
+	if !th.Engraved() && mark != "" {
+		// the mark gives way where the title would lose letters
+		record := op.Record(gtx.Ops)
+		need := kit.Label{Style: th.T.Section, MaxLines: 1}.Layout(gtx, th.Theme, title).Size.X
+		record.Stop()
+		if need+gap > end {
+			mark, end = "", end+markWidth
+		}
 	}
 	titleGTX := gtx
 	titleGTX.Constraints.Max.X = max(0, end-gap)
@@ -59,6 +70,15 @@ func RuledHead(gtx layout.Context, e *env.Env, title, mark string, trailing layo
 		offset.Pop()
 	}
 	place(titleCall, 0, titleDims.Size.Y)
+	if trailing != nil {
+		place(trailingCall, width-trailingSize.X, trailingSize.Y)
+	}
+	if !th.Engraved() {
+		if mark != "" {
+			place(markCall, titleDims.Size.X+gtx.Dp(th.Sp.S2), markSize.Y)
+		}
+		return layout.Dimensions{Size: image.Pt(width, height)}
+	}
 	start := titleDims.Size.X + gap
 	ruleEnd := end - gap
 	if mark == "" && trailing == nil {
@@ -70,9 +90,6 @@ func RuledHead(gtx layout.Context, e *env.Env, title, mark string, trailing layo
 	}
 	if mark != "" {
 		place(markCall, end, markSize.Y)
-	}
-	if trailing != nil {
-		place(trailingCall, width-trailingSize.X, trailingSize.Y)
 	}
 	return layout.Dimensions{Size: image.Pt(width, height)}
 }

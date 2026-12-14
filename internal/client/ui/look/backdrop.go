@@ -76,7 +76,7 @@ func (b *Backdrop) paintSource(gtx layout.Context, theme *Theme, source *image.R
 	if !b.started {
 		b.started = true
 		b.shown = backdropLayer{source: source}
-		b.fade = anim.Tween{Duration: theme.Motion.Field, Ease: anim.EaseChisel}
+		b.fade = anim.Tween{Duration: theme.Motion.Field, Ease: theme.EaseTint}
 		b.fade.Set(gtx, 1)
 	} else if source != b.shown.source {
 		b.change(gtx, theme, source)
@@ -117,7 +117,7 @@ func (b *Backdrop) change(gtx layout.Context, theme *Theme, source *image.RGBA) 
 		b.leavingFrom = leaving
 	}
 	b.shown = backdropLayer{source: source}
-	b.fade = anim.Tween{Duration: theme.Motion.Field, Ease: anim.EaseChisel}
+	b.fade = anim.Tween{Duration: theme.Motion.Field, Ease: theme.EaseTint}
 	b.fade.Set(gtx, 0)
 	b.fade.Set(gtx, 1)
 }

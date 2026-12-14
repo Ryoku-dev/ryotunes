@@ -101,14 +101,14 @@ type heart struct {
 func (h *heart) scale(gtx layout.Context, th *look.Theme, liked bool) float32 {
 	if !h.ready {
 		h.ready, h.liked = true, liked
-		h.pop = anim.Tween{Duration: th.Motion.Field, Ease: look.EaseOutBackChevron}
+		h.pop = anim.Tween{Duration: th.Motion.Field, Ease: th.EaseBack}
 		h.pop.Set(gtx, 1)
 		return 1
 	}
 	if liked != h.liked {
 		h.liked = liked
 		if liked {
-			h.pop = anim.Tween{Duration: th.Motion.Field, Ease: look.EaseOutBackChevron}
+			h.pop = anim.Tween{Duration: th.Motion.Field, Ease: th.EaseBack}
 			h.pop.Set(gtx, 0)
 			h.pop.Set(gtx, 1)
 		}
@@ -130,8 +130,12 @@ func (h *heart) Layout(gtx layout.Context, th *look.Theme, liked bool, side int)
 		defer op.Affine(f32.AffineId().Scale(centre, f32.Pt(scale, scale))).Push(gtx.Ops).Pop()
 	}
 	return h.fill.Layout(gtx, th, liked,
-		func(gtx layout.Context) layout.Dimensions { return look.Icon.HeartOutline.Layout(gtx, th.R.Fg2) },
-		func(gtx layout.Context) layout.Dimensions { return look.Icon.Heart.Layout(gtx, th.Accent.Ink) },
+		func(gtx layout.Context) layout.Dimensions {
+			return kit.IconIn(th.Theme, look.Icon.HeartOutline).Layout(gtx, th.R.Fg2)
+		},
+		func(gtx layout.Context) layout.Dimensions {
+			return kit.IconIn(th.Theme, look.Icon.Heart).Layout(gtx, th.Accent.Ink)
+		},
 	)
 }
 
@@ -182,7 +186,7 @@ func (l *textLink) Layout(gtx layout.Context, th *look.Theme, w layout.Widget) l
 	call := record.Stop()
 	l.wash.Update(gtx, th, l.click.Hovered() && gtx.Source.Enabled(), l.click.Pressed())
 	padX, padY := gtx.Dp(4), gtx.Dp(1)
-	l.wash.Paint(gtx, th, image.Rect(-padX, -padY, dimensions.Size.X+padX, dimensions.Size.Y+padY), gtx.Dp(th.Cut.Token))
+	l.wash.PaintOn(gtx, th, &l.click, image.Rect(-padX, -padY, dimensions.Size.X+padX, dimensions.Size.Y+padY), gtx.Dp(th.Cut.Token))
 	call.Add(gtx.Ops)
 	return dimensions
 }
@@ -201,7 +205,7 @@ const (
 
 // ruledHead lays out one ruled group head across the width given, tall
 // high: name, then lead (a sentence-case phrase such as the queue's source,
-// fg2), the leader, the mark in the smallest mono (a count "06", a place
+// fg2), the leader (Lithic), the mark in the smallest mono (a count "06", a place
 // "31 / 67"; none when empty) and trailing (may be nil), all centred.
 func ruledHead(gtx layout.Context, th *look.Theme, name, lead, mark string, tall unit.Dp, trailing layout.Widget) layout.Dimensions {
 	width := gtx.Constraints.Max.X
@@ -225,9 +229,9 @@ func ruledHead(gtx layout.Context, th *look.Theme, name, lead, mark string, tall
 	}
 	measure := gtx
 	measure.Constraints = layout.Constraints{Max: image.Pt(width, height)}
-	if mark != "" {
+	if mark != "" && th.Engraved() {
 		record := op.Record(gtx.Ops)
-		dims := kit.LayoutSpacedCaps(measure, th.Theme, th.T.MonoSm, th.R.Fg3, 0, mark)
+		dims := look.Caps(measure, th, th.NumSm(), th.R.Fg3, 0, mark)
 		call := record.Stop()
 		right -= dims.Size.X
 		offset := op.Offset(image.Pt(right, (height-dims.Size.Y)/2)).Push(gtx.Ops)
@@ -237,8 +241,15 @@ func ruledHead(gtx layout.Context, th *look.Theme, name, lead, mark string, tall
 	}
 
 	// the name and its lead, left to right
+	ink := th.R.Fg3
+	if !th.Engraved() {
+		ink = th.R.Paint(th.Spec().Paint.Section)
+		if mark != "" {
+			lead = strings.TrimSpace(mark + "  " + lead)
+		}
+	}
 	record := op.Record(gtx.Ops)
-	nameDims := kit.LayoutSpacedCaps(measure, th.Theme, th.T.Group, th.R.Fg3, groupTracking, name)
+	nameDims := look.Caps(measure, th, th.T.Group, ink, groupTracking, name)
 	call := record.Stop()
 	offset := op.Offset(image.Pt(0, (height-nameDims.Size.Y)/2)).Push(gtx.Ops)
 	call.Add(gtx.Ops)
@@ -258,7 +269,7 @@ func ruledHead(gtx layout.Context, th *look.Theme, name, lead, mark string, tall
 
 	// the vein leader between them
 	start, end := left+gap, right
-	if end-start > gap {
+	if end-start > gap && th.Engraved() {
 		hair := max(1, gtx.Dp(unit.Dp(tokens.SizeHairline)))
 		top := (height - hair) / 2
 		paint.FillShape(gtx.Ops, th.R.Vein, clip.Rect(image.Rect(start, top, end, top+hair)).Op())

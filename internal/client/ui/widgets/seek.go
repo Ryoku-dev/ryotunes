@@ -200,7 +200,7 @@ func PlaybackDuration(reported float64, value *string) float64 {
 // the digit count, the type size or the display scale changes.
 func (s *Seek) timeBox(gtx layout.Context, e *env.Env, runes int) int {
 	runes = max(runes, len("0:00"))
-	key := seekTimeKey{runes: runes, size: e.Th.T.Mono.Size, scale: gtx.Metric.PxPerSp}
+	key := seekTimeKey{runes: runes, size: e.Th.Num().Size, scale: gtx.Metric.PxPerSp}
 	if key != s.timeKey || s.timeWidth == 0 {
 		s.timeKey = key
 		s.timeWidth = measureMono(gtx, e, seekTimeTemplate(runes))
@@ -229,7 +229,7 @@ func measureMono(gtx layout.Context, e *env.Env, value string) int {
 	measure := gtx
 	measure.Constraints = layout.Constraints{Max: image.Pt(1<<20, 1<<20)}
 	record := op.Record(gtx.Ops)
-	dims := kit.Label{Style: e.Th.T.Mono, Color: e.Th.R.Fg3, MaxLines: 1}.Layout(measure, e.Th.Theme, value)
+	dims := kit.Label{Style: e.Th.Num(), Color: e.Th.R.Fg3, MaxLines: 1}.Layout(measure, e.Th.Theme, value)
 	record.Stop()
 	return dims.Size.X
 }
@@ -238,6 +238,6 @@ func seekTime(e *env.Env, value string, align text.Alignment, width int) layout.
 	return func(gtx layout.Context) layout.Dimensions {
 		width := min(width, max(0, gtx.Constraints.Max.X))
 		gtx.Constraints.Min.X, gtx.Constraints.Max.X = width, width
-		return kit.Label{Style: e.Th.T.Mono, Color: e.Th.R.Fg3, MaxLines: 1, Align: align}.Layout(gtx, e.Th.Theme, value)
+		return kit.Label{Style: e.Th.Num(), Color: e.Th.R.Fg3, MaxLines: 1, Align: align}.Layout(gtx, e.Th.Theme, value)
 	}
 }

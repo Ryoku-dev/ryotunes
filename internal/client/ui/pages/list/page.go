@@ -63,7 +63,7 @@ func (p *page) Layout(gtx layout.Context, e *env.Env) layout.Dimensions {
 	children := []layout.Widget{func(gtx layout.Context) layout.Dimensions {
 		p.header.Place = sheet.Library
 		p.strip.Set(0, "Items", len(p.items), false)
-		p.header.Specs = p.strip.Specs(p.loaded)
+		p.header.Specs = p.strip.Specs(e.Th, p.loaded)
 		return p.header.Layout(gtx, e, p.Title(), "", nil)
 	}}
 	stateIndex := -1

@@ -75,6 +75,10 @@ type settingRow struct {
 	description string
 	descFor     [2]string
 	widget      layout.Widget
+
+	// plain is the row outside Lithic, the kit's own; last opens its foot
+	plain kit.SettingRow
+	last  bool
 }
 
 func newSettingRow() *settingRow {
@@ -129,6 +133,9 @@ func (r *settingRow) layoutWidget(gtx layout.Context) layout.Dimensions {
 // Layout draws the row across the width given.
 func (r *settingRow) Layout(gtx layout.Context, th *look.Theme) layout.Dimensions {
 	spec := &r.spec
+	if !th.Engraved() {
+		return r.layoutPlain(gtx, th)
+	}
 	r.hovered = r.hover.Update(gtx.Source)
 	activatable := spec.activate != nil
 	if activatable && r.row.Clicked(gtx) {
@@ -240,7 +247,7 @@ func (r *settingRow) Layout(gtx layout.Context, th *look.Theme) layout.Dimension
 		// retarget on the running leg's duration, then give the new leg its
 		// own, so a reversal mid-way carries on from where it stands
 		shown := r.hovered || focusWithin
-		r.resetShow.Ease = anim.EaseOutCubic
+		r.resetShow.Ease = th.Ease
 		r.resetShow.Set(gtx, boolFloat(shown))
 		r.resetShow.Duration = th.Motion.Move
 		if shown {
@@ -274,7 +281,7 @@ func (r *settingRow) Layout(gtx layout.Context, th *look.Theme) layout.Dimension
 	area.Pop()
 
 	if activatable {
-		r.focus.Ease = anim.EaseOutCubic
+		r.focus.Ease = th.Ease
 		r.focus.Set(gtx, boolFloat(rowFocused))
 		r.focus.Duration = th.Motion.FocusOut
 		if rowFocused {
@@ -283,6 +290,22 @@ func (r *settingRow) Layout(gtx layout.Context, th *look.Theme) layout.Dimension
 		kit.FocusRingAlpha(gtx, th.Theme, bleed, cut, r.focus.Value(gtx))
 	}
 	return layout.Dimensions{Size: image.Pt(width, gap+height)}
+}
+
+// layoutPlain is the row in the styles whose setting groups the kit draws.
+func (r *settingRow) layoutPlain(gtx layout.Context, th *look.Theme) layout.Dimensions {
+	spec, plain := &r.spec, &r.plain
+	plain.Title, plain.Detail = spec.title, spec.detail
+	plain.First, plain.Last = r.first, r.last
+	plain.Activatable, plain.Stacked = spec.activate != nil, spec.wide
+	plain.Changed = spec.changed && spec.reset != nil
+	if plain.Activatable && plain.Row.Clicked(gtx) {
+		spec.activate()
+	}
+	if plain.Changed && plain.Reset.Clicked(gtx) {
+		spec.reset()
+	}
+	return plain.Layout(gtx, th.Theme, spec.control)
 }
 
 // layoutText draws the title (with "Changed" beside it on a changed row)

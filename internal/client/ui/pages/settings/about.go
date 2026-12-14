@@ -67,6 +67,9 @@ func (p *page) layoutAbout(gtx layout.Context, e *env.Env) layout.Dimensions {
 	if p.update != nil && p.update.Notes != "" {
 		rows = append(rows, func(gtx layout.Context) layout.Dimensions {
 			return p.about.notes.layout(gtx, e.Th, "Release notes", func(gtx layout.Context) layout.Dimensions {
+				if !e.Th.Engraved() {
+					return p.foldRows(gtx, p.settingRow(e.Th, "What changed", p.update.Notes, nil))
+				}
 				return layout.Inset{Top: e.Th.Sp.S2, Bottom: e.Th.Sp.S2}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 					return kit.Label{Style: e.Th.T.Detail, Color: e.Th.R.Fg2}.Layout(gtx, e.Th.Theme, p.update.Notes)
 				})

@@ -27,7 +27,9 @@ func (r *logRow) layout(gtx layout.Context, e *env.Env, entry model.LogEntry) la
 		facts += " · " + entry.Target
 	}
 	return r.tablet.Layout(gtx, e.Th.Theme, kit.TabletContent{
-		Mark:  func(gtx layout.Context) layout.Dimensions { return icon.Layout(gtx, e.Th.R.Stone(tone)) },
+		Mark: func(gtx layout.Context) layout.Dimensions {
+			return kit.IconIn(e.Th.Theme, icon).Layout(gtx, e.Th.R.Stone(tone))
+		},
 		Title: entry.Message, Facts: facts, FactsMono: true, Claim: claim, Tone: tone, Progress: -1,
 	}, false, false)
 }

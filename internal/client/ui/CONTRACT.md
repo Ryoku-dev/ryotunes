@@ -144,40 +144,29 @@ painters (`kit.Fill`, `Stroke`, `FillCorners`, `StrokeCorners`, `Shape`), so
 Material, Adwaita and Fluent change corners and planes exactly as the Hub
 does. It never calls `th.Corner` itself.
 
-`th.Planes()` (library `palette/planes.go`):
+`th.Planes()` gives the window paper, the pane, the card and their strokes.
+Every other fact about a style (sizes, corners, paints, motion, which drawing
+a part takes) comes from `th.Spec()`, which the library reads from the style
+files in the Ryoku repository. Nothing in this repository names a style.
 
-| Design | Side (window paper) | Pane | Pane stroke | Card | Card stroke |
-|---|---|---|---|---|---|
-| Lithic | ground | stone2 | vein, 1 px | slab | vein |
-| Material | ground | stone1 | none | stone3 | none |
-| Adwaita | stone3 | ground | none | stone4 | none |
-| Fluent | ground | stone3 | vein | stone4 | vein at .7 |
-
-Corners (library `design/design.go`): Lithic cuts at 45 degrees by the cut
-itself. The round designs turn a cut into a radius of `cut × Scale`, at most
-`Max` and half the shorter side, and a shape whose shorter side is at most
-`Pill` becomes a pill:
-
-| Design | Scale | Max | Pill | Pane top 16 / foot 7 become |
-|---|---|---|---|---|
-| Material | 2.6 | 28 | 56 | 28 / 18 |
-| Adwaita | 1.6 | 14 | 26 | 14 / 11 |
-| Fluent | .75 | 8 | 22 | 8 / 5 |
-
-The cut tokens are fixed: Large 16, Notch 12, Menu 8, Mid 7, Small 6,
-Tooltip 4, Token 3. A cut of 0 stays square in every design.
-
-- Covers (`look/art.go` `artRadius`) take the radius rule without the pill:
-  `min(cut × Scale, Max)`, capped at a quarter of the cover's shorter side, so
-  a cover is a rounded square in the round designs and never a circle. Artist
-  portraits (octagons in Lithic) are circles there. `look.FillArt` draws the
-  Liked songs tile in the same shape.
-- Stay angular in every design: the visualizer's blades and peak caps (R10,
-  `chrome/doc.go`), the 45 degree art reveal sweep, `kit.Notch`, blades and
-  flakes, the seek handle (cut 0) and the download rule on the player bar.
-- The volume handle (10 dp, cut 3) and equalizer fader handles fall under the
-  pill size in the round designs and turn into a circle and a pill; the
-  equalizer's nodes stay diamonds.
+- `th.Engraved()` (`Look.Engraved`) asks for Lithic's ornaments: the sheet,
+  its masthead and colophon, numerals, spaced capitals, glosses, flakes,
+  notches, hatching and the diamond equalizer nodes. The other styles draw
+  none of them, and the space they took is closed.
+- A cut handed to the kit painters (Large 16, Mid 7, Small 6, Token 3) is a 45
+  degree cut in Lithic and the style's own radius elsewhere. A shape that is a
+  known part (a card, a menu line, a chip, an icon button) takes that part's
+  `Spec().Corner` through `look.FillPart`.
+- `th.Waves()` (a style whose progress is wavy) and `Look.Slider` decide the
+  seek bar, the volume and the faders (`look/scrubface.go`).
+- `look.RowWash.PaintOn` gives a row the style's hover, press and ripple.
+- Covers (`look/art.go` `artRadius`) are capped at a quarter of the cover's
+  shorter side, so a cover is a rounded square and never a circle. Artist
+  portraits (octagons in Lithic) are circles.
+- The visualizer's blades and peak caps stay angular in every style (R10).
+- `shell/styles_test.go` lays out every page and overlay in the four styles at
+  two widths. `RYOTUNES_SHOTS=<dir>` saves the pictures, `RYOTUNES_ONLY=a,b`
+  picks some.
 
 ### Roles
 
@@ -745,7 +734,7 @@ end square. Seek uses a 2 thick track and a 3 × 14 vertical blade
 handle (cut 0, fg) that fades in on hover or drag without changing the track
 thickness; its fill is `Accent.Ink` while playing, fg2 while paused. Volume
 uses a 2 thick track at rest, 3 on hover, and an always visible 10 square
-handle cut 3 (a circle in the round designs). The track ink is
+handle cut 3 (the style's own handle elsewhere). The track ink is
 `Mix(ground, fg, .25)` so it reads on the one paper in every design. Press
 anywhere jumps there and grabs the pointer (`pointer.GrabCmd`) so the drag
 continues outside the 24 band until release. A bubble (stone4, cut 4,
@@ -1249,7 +1238,7 @@ on.
     (OutCubic), the hatch greys, and "Bypassed" with an amber flake stands at
     the card's top right. While playing, the spectrum feed's bands lie behind
     on the log axis as sharp line-wash blades.
-  - Nodes: a 12 diamond per band (shapes without gain sit on the curve),
+  - Nodes: a 12 diamond per band (a dot outside Lithic) (shapes without gain sit on the curve),
     hollow with a rim in the curve's ink; disabled bands have an fg3 rim; the
     selected band's node is filled sel and a register ring lands around it
     over `Motion.Move`. Hover grows a node by 30 % and draws guide lines to
@@ -1266,7 +1255,7 @@ on.
     stay 56 wide and centred in it: gain in `MonoSm` above, a vertical fader
     (`look.Fader`: a 4 field track that brightens on hover, the stretch from
     0 dB in fg2, an engraved scale with a long tick at 0, a 20 × 8 sel handle,
-    a lozenge in Lithic and a pill in the round designs, growing on hover;
+    a lozenge in Lithic and the style's own handle elsewhere, growing on hover;
     double click resets the gain to 0), the frequency in mono ("1.2k"), a
     32 × 28 shape button outlined in vein with the row wash (glyphs drawn in
     `look`) that opens the shape menu, and "Q 1.40" that steps with the wheel

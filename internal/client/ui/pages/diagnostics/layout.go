@@ -92,7 +92,7 @@ func (p *Page) layoutHeader(gtx layout.Context, e *env.Env) layout.Dimensions {
 	p.strip.Set(0, "Entries", p.logs.Total, false)
 	p.strip.Set(1, "Errors", p.logs.Errors, p.logs.Errors > 0)
 	p.strip.Set(2, "Warnings", p.logs.Warnings, false)
-	p.header.Specs = p.strip.Specs(p.loaded)
+	p.header.Specs = p.strip.Specs(e.Th, p.loaded)
 	return p.header.Layout(gtx, e, "Diagnostics", "Recent daemon and client evidence.", p.headerActions(e))
 }
 
@@ -112,7 +112,7 @@ func (p *Page) layoutElement(gtx layout.Context, e *env.Env, index, count int, i
 			return layout.Inset{Top: unit.Dp(21)}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 				return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-						return widgets.RuledHead(gtx, e, "Runtime", kit.Ordinal(1, 2), nil)
+						return widgets.RuledHead(gtx, e, "Runtime", look.Ordinal(e.Th, 1, 2), nil)
 					}),
 					layout.Rigid(layout.Spacer{Height: e.Th.Sp.S3}.Layout),
 					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
@@ -132,11 +132,11 @@ func (p *Page) layoutElement(gtx layout.Context, e *env.Env, index, count int, i
 			return layout.Inset{Top: unit.Dp(13), Bottom: gap}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 				return layout.Flex{Axis: layout.Vertical, Alignment: layout.Start}.Layout(gtx,
 					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-						return widgets.RuledHead(gtx, e, "Log entries", kit.Ordinal(2, 2), nil)
+						return widgets.RuledHead(gtx, e, "Log entries", look.Ordinal(e.Th, 2, 2), nil)
 					}),
 					layout.Rigid(layout.Spacer{Height: unit.Dp(4)}.Layout),
 					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-						return kit.LayoutSpacedCaps(gtx, e.Th.Theme, e.Th.T.MonoSm, e.Th.R.Fg3, 1.2, p.totals())
+						return look.Caps(gtx, e.Th, e.Th.T.MonoSm, e.Th.R.Fg3, 1.2, p.totals(e))
 					}),
 				)
 			})
@@ -189,19 +189,19 @@ func (p *Page) filterLayout(gtx layout.Context, e *env.Env) layout.Dimensions {
 				return p.search.Layout(gtx, e.Th.Theme)
 			}),
 			layout.Rigid(layout.Spacer{Height: unit.Dp(13)}.Layout),
-			layout.Rigid(func(gtx layout.Context) layout.Dimensions { return p.levelFilters.Layout(gtx, e.Th.Theme) }),
+			layout.Rigid(func(gtx layout.Context) layout.Dimensions { return p.levelFilters.Layout(gtx, e.Th) }),
 			layout.Rigid(layout.Spacer{Height: unit.Dp(8)}.Layout),
-			layout.Rigid(func(gtx layout.Context) layout.Dimensions { return p.sourceFilters.Layout(gtx, e.Th.Theme) }),
+			layout.Rigid(func(gtx layout.Context) layout.Dimensions { return p.sourceFilters.Layout(gtx, e.Th) }),
 		)
 	})
 }
 
 func (p *Page) runtimeFacts(e *env.Env) []kit.Fact {
-	facts := []kit.Fact{{Label: "Client version", Value: version.Version, Mono: true}}
+	facts := []kit.Fact{{Label: "Client version", Value: version.Version, Mono: e.Th.Engraved()}}
 	if p.helloLoaded {
 		facts = append(facts,
-			kit.Fact{Label: "Daemon version", Value: p.hello.Daemon, Mono: true},
-			kit.Fact{Label: "Protocol", Value: strconv.Itoa(p.hello.Protocol), Mono: true},
+			kit.Fact{Label: "Daemon version", Value: p.hello.Daemon, Mono: e.Th.Engraved()},
+			kit.Fact{Label: "Protocol", Value: strconv.Itoa(p.hello.Protocol), Mono: e.Th.Engraved()},
 		)
 	}
 	connected := "No"
@@ -213,7 +213,7 @@ func (p *Page) runtimeFacts(e *env.Env) []kit.Fact {
 		kit.Fact{Label: "Socket", Value: protocol.SocketPath(), Mono: true},
 	)
 	if p.logs.EngineVersion != "" {
-		facts = append(facts, kit.Fact{Label: "Engine", Value: p.logs.EngineVersion, Mono: true})
+		facts = append(facts, kit.Fact{Label: "Engine", Value: p.logs.EngineVersion, Mono: e.Th.Engraved()})
 	}
 	mpris := "Unavailable"
 	if p.logs.MPRIS {
@@ -227,18 +227,18 @@ func (p *Page) runtimeFacts(e *env.Env) []kit.Fact {
 		facts = append(facts, kit.Fact{Label: "Palette source", Value: source})
 	}
 	facts = append(facts,
-		kit.Fact{Label: "Renderer", Value: p.renderer, Mono: true},
-		kit.Fact{Label: "Log size", Value: formatBytes(p.logs.FileBytes), Mono: true},
+		kit.Fact{Label: "Renderer", Value: p.renderer, Mono: e.Th.Engraved()},
+		kit.Fact{Label: "Log size", Value: formatBytes(p.logs.FileBytes), Mono: e.Th.Engraved()},
 	)
 	return facts
 }
 
 // totals is the line under the log's head: what the filters show and the file's size, kept
 // until the log changes.
-func (p *Page) totals() string {
-	key := totalsKey{shown: len(p.logs.Entries), total: p.logs.Total, bytes: p.logs.FileBytes}
+func (p *Page) totals(e *env.Env) string {
+	key := totalsKey{shown: len(p.logs.Entries), total: p.logs.Total, bytes: p.logs.FileBytes, engraved: e.Th.Engraved()}
 	if key != p.totalsKey || p.totalsText == "" {
-		p.totalsKey, p.totalsText = key, totalsLine(p.logs)
+		p.totalsKey, p.totalsText = key, totalsLine(e.Th, p.logs)
 	}
 	return p.totalsText
 }
@@ -246,10 +246,11 @@ func (p *Page) totals() string {
 type totalsKey struct {
 	shown, total int
 	bytes        int64
+	engraved     bool
 }
 
-func totalsLine(logs model.LogsResult) string {
-	return fmt.Sprintf("Showing %s of %s · log %s", kit.Pad2(len(logs.Entries)), kit.Pad2(logs.Total), formatBytes(logs.FileBytes))
+func totalsLine(th *look.Theme, logs model.LogsResult) string {
+	return fmt.Sprintf("Showing %s of %s · log %s", look.Count(th, len(logs.Entries)), look.Count(th, logs.Total), formatBytes(logs.FileBytes))
 }
 
 func formatBytes(bytes int64) string {

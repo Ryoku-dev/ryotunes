@@ -107,6 +107,7 @@ func (c *Confirm) Layout(gtx layout.Context, th *theme.Theme, title, body, actio
 		c.accept.Preview = c.Preview
 		return c.accept.Layout(gtx, th)
 	}
+	layered := th.Spec().Look.Layer
 	bodyWidget := func(gtx layout.Context) layout.Dimensions {
 		children := []layout.FlexChild{
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
@@ -116,6 +117,10 @@ func (c *Confirm) Layout(gtx layout.Context, th *theme.Theme, title, body, actio
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 				return kit.Label{Style: th.T.Body, Color: th.R.Fg2}.Layout(gtx, th, body)
 			}),
+		}
+		if layered {
+			// the kit sets the title and the actions where the style has them
+			children = children[2:]
 		}
 		if typeToConfirm != "" {
 			children = append(children,
@@ -128,13 +133,19 @@ func (c *Confirm) Layout(gtx layout.Context, th *theme.Theme, title, body, actio
 				}),
 			)
 		}
-		children = append(children,
-			layout.Rigid(layout.Spacer{Height: dialogConfirmActions}.Layout),
-			layout.Rigid(DialogActions(keep, accept)),
-		)
+		if !layered {
+			children = append(children,
+				layout.Rigid(layout.Spacer{Height: dialogConfirmActions}.Layout),
+				layout.Rigid(DialogActions(keep, accept)),
+			)
+		}
 		return layout.Flex{Axis: layout.Vertical}.Layout(gtx, children...)
 	}
-	c.Dialog.Layout(gtx, th, "", bodyWidget)
+	if layered {
+		c.Dialog.Layout(gtx, th, title, bodyWidget, keep, accept)
+	} else {
+		c.Dialog.Layout(gtx, th, "", bodyWidget)
+	}
 
 	if c.Dialog.Closed() {
 		c.field.SetText("")

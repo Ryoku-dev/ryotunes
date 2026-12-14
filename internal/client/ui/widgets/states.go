@@ -91,9 +91,13 @@ func waitFor(gtx layout.Context, e *env.Env, shape LoadingShape) (time.Duration,
 	return elapsed, clock
 }
 
-// outline draws a block's vein outline in the design's corners: the shape
-// of what will arrive, never a flash of grey.
+// outline draws a block in the shape of what will arrive: a vein outline in
+// Lithic, a quiet tonal plate in the other styles.
 func outline(gtx layout.Context, e *env.Env, bounds image.Rectangle, cut unit.Dp) {
+	if !e.Th.Engraved() {
+		kit.Fill(gtx, e.Th.Theme, bounds, gtx.Dp(cut), e.Th.R.Field)
+		return
+	}
 	kit.Stroke(gtx, e.Th.Theme, bounds, gtx.Dp(cut), max(1, gtx.Dp(1)), e.Th.R.Vein)
 }
 
@@ -369,7 +373,7 @@ func stateCopy(gtx layout.Context, e *env.Env, icon *widget.Icon, title, body st
 		count++
 	}
 	if icon != nil {
-		add(func(gtx layout.Context) layout.Dimensions { return drawIcon(gtx, icon, th.R.Fg3, 24) })
+		add(func(gtx layout.Context) layout.Dimensions { return look.DrawIcon(gtx, th, icon, th.R.Fg3, 24) })
 	}
 	if title != "" {
 		add(func(gtx layout.Context) layout.Dimensions {

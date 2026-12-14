@@ -77,21 +77,19 @@ card, tiles, Settings and equalizer cards) use the design's card plane.
 
 ### The four styles
 
-Every shape Ryotunes draws goes through the library's style-aware painters,
-so each design changes corners and planes exactly as the Hub does.
+In Lithic, Ryotunes is the engraved sheet described below: 45 degree cuts,
+hairlines, numerals, spaced capitals and the gloss. In Material, Adwaita and
+Fluent it is an app of that style: its type, sizes, corners, planes, controls
+and motion come from the style files in the Ryoku repository, and none of the
+sheet's ornaments are drawn.
 
-| Design | Corners | Window paper | Pane | Card |
-|---|---|---|---|---|
-| Lithic | 45 degree cuts (16 top, 7 foot on panes) | ground | stone2 with a vein hairline | slab with a vein hairline |
-| Material | round, cut × 2.6, at most 28, pill under 56 | ground | stone1 | stone3 |
-| Adwaita | round, cut × 1.6, at most 14, pill under 26 | stone3 | ground | stone4 |
-| Fluent | round, cut × .75, at most 8, pill under 22 | ground | stone3 with a vein hairline | stone4 with a vein hairline at .7 |
+In Material the play button is round at rest and a rounded square while music
+plays, and the played part of the seek bar is a wave while it moves. Adwaita
+and Fluent draw a plain track with their own knob.
 
-Covers follow the round designs as rounded squares, never circles: the
-corner is capped at a quarter of the cover. Artist portraits become circles.
-Some things stay angular in every design on purpose: the visualizer's blades
-(an owner ruling), the 45 degree sweep that reveals a new cover, notches,
-blades and flakes, and the equalizer's diamond nodes.
+Covers are rounded squares outside Lithic, never circles: the corner is capped
+at a quarter of the cover. Artist portraits become circles. The visualizer's
+blades stay angular in every style (an owner ruling).
 
 ### The sidebar tree
 

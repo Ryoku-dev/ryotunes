@@ -25,7 +25,7 @@ func (p *page) layoutAccount(gtx layout.Context, e *env.Env, snapshot state.Stat
 		p.tidalRow(e, snapshot),
 		func(gtx layout.Context) layout.Dimensions {
 			return p.accounts.more.layout(gtx, e.Th, "More options", func(gtx layout.Context) layout.Dimensions {
-				return stackRows(gtx, []layout.Widget{p.tidalCredentialsRow(e)})
+				return p.foldRows(gtx, p.tidalCredentialsRow(e))
 			})
 		})
 }
@@ -259,7 +259,7 @@ func providerButton(gtx layout.Context, e *env.Env, button *kit.Plaque, kind kit
 }
 
 func accountControl(gtx layout.Context, e *env.Env, tone palette.Tone, claim string, action layout.Widget) layout.Dimensions {
-	return layout.Flex{Axis: layout.Horizontal, Alignment: layout.Start}.Layout(gtx,
+	return layout.Flex{Axis: layout.Horizontal, Alignment: layout.Middle}.Layout(gtx,
 		layout.Rigid(kit.Claim(e.Th.Theme, tone, claim)),
 		layout.Rigid(layout.Spacer{Width: unit.Dp(8)}.Layout),
 		layout.Rigid(action),

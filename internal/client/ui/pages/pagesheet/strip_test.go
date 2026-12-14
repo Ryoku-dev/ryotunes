@@ -34,29 +34,30 @@ func (f *frames) wakeup() (time.Time, bool) {
 }
 
 func TestStripPadsFiguresAndRestsWithoutWork(t *testing.T) {
+	th := look.NewTheme(palette.Signature(true), libtheme.Comfortable)
 	var strip Strip
 	strip.Set(0, "Songs", 1204, false)
 	strip.Set(1, "Failed", 3, true)
-	if specs := strip.Specs(false); specs != nil {
+	if specs := strip.Specs(th, false); specs != nil {
 		t.Fatalf("specs before the counts arrive = %v", specs)
 	}
-	first := strip.Specs(true)
+	first := strip.Specs(th, true)
 	if len(first) != 2 || first[0].Value != "1204" || first[1].Value != "03" || !first[1].Lit || first[0].Label != "Songs" {
 		t.Fatalf("strip = %+v", first)
 	}
-	rest := strip.Specs(true)
+	rest := strip.Specs(th, true)
 	if &rest[0] != &first[0] {
 		t.Fatal("a strip at rest rebuilt its specs")
 	}
-	if allocs := testing.AllocsPerRun(50, func() { strip.Specs(true) }); allocs != 0 {
+	if allocs := testing.AllocsPerRun(50, func() { strip.Specs(th, true) }); allocs != 0 {
 		t.Fatalf("a strip at rest allocates %.0f times a frame", allocs)
 	}
 	strip.Set(0, "Songs", 1205, false)
-	if again := strip.Specs(true); again[0].Value != "1205" {
+	if again := strip.Specs(th, true); again[0].Value != "1205" {
 		t.Fatalf("changed figure = %q", again[0].Value)
 	}
 	strip.Len(1)
-	if got := strip.Specs(true); len(got) != 1 {
+	if got := strip.Specs(th, true); len(got) != 1 {
 		t.Fatalf("Len(1) left %d figures", len(got))
 	}
 }

@@ -22,7 +22,7 @@ func Bubble(gtx layout.Context, th *Theme, at image.Point, value string, alpha f
 	measure.Constraints.Max = image.Pt(max(0, gtx.Constraints.Max.X), 1<<20)
 	record := op.Record(gtx.Ops)
 	dimensions := layout.Inset{Top: 4, Bottom: 4, Left: 8, Right: 8}.Layout(measure, func(gtx layout.Context) layout.Dimensions {
-		return kit.Label{Style: th.T.Mono, Color: th.R.Fg, MaxLines: 1, Align: text.Middle}.Layout(gtx, th.Theme, value)
+		return kit.Label{Style: th.Num(), Color: th.R.Paint(th.Spec().Paint.TooltipInk), MaxLines: 1, Align: text.Middle}.Layout(gtx, th.Theme, value)
 	})
 	content := record.Stop()
 
@@ -33,7 +33,7 @@ func Bubble(gtx layout.Context, th *Theme, at image.Point, value string, alpha f
 	overlay := op.Record(gtx.Ops)
 	opacity := paint.PushOpacity(gtx.Ops, alpha)
 	move := op.Offset(image.Pt(x, y)).Push(gtx.Ops)
-	kit.Fill(gtx, th.Theme, image.Rectangle{Max: dimensions.Size}, gtx.Dp(th.Cut.Tooltip), th.R.Stone4)
+	FillPart(gtx, th, image.Rectangle{Max: dimensions.Size}, gtx.Dp(th.Cut.Tooltip), th.Spec().Corner.Tooltip, th.R.Paint(th.Spec().Paint.Tooltip))
 	content.Add(gtx.Ops)
 	move.Pop()
 	opacity.Pop()

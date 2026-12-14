@@ -78,7 +78,7 @@ func claimsOf(desktop palette.Desktop) styleClaims {
 		claims[claimMode] = "Light"
 	}
 	claims[claimContrast] = nameOr(contrastNames[:], int(desktop.Look.Contrast), "Standard")
-	if desktop.Colours == palette.Wallpaper && desktop.Design == design.Lithic {
+	if desktop.Colours == palette.Wallpaper && design.For(desktop.Design).Look.Engraved {
 		claims[claimTint] = nameOr(tintNames[:], int(desktop.Look.Tint), "Off")
 	}
 	claims[claimMotion] = "Off"
@@ -180,6 +180,12 @@ func (p *page) layoutOwnLook(gtx layout.Context, e *env.Env, snapshot state.Stat
 	styleLabels, styleValues := visualizerStyleOptions(spectrumInstalled, scopeInstalled)
 	visualizerStyleDetail := visualizerStylePreferenceDetail(spectrumInstalled, scopeInstalled)
 	waveDetail := "A sharp travelling wave marks the played part of every seek bar."
+	if !e.Th.Engraved() {
+		waveDetail = "A travelling wave marks the played part of every seek bar."
+	}
+	if !e.Th.Waves() {
+		waveDetail = "This style draws a straight seek bar. The wave shows in Lithic and Material."
+	}
 	if reduced {
 		waveDetail += " Reduced motion pauses it without changing this setting."
 	} else if lowResource {

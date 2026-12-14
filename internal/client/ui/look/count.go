@@ -33,7 +33,7 @@ func (c *CountUp) Fraction(gtx layout.Context, th *Theme, ready bool) float32 {
 			return 0
 		}
 		c.started = true
-		c.tween = anim.Tween{Duration: th.Motion.CountUp, Ease: anim.EaseChisel}
+		c.tween = anim.Tween{Duration: th.Motion.CountUp, Ease: th.EaseTint}
 		c.tween.Set(gtx, 0)
 		c.tween.Set(gtx, 1)
 	}
@@ -64,7 +64,7 @@ func (c *CountRoll) Layout(gtx layout.Context, th *Theme, style libtheme.TextSty
 		c.ready, c.shown = true, value
 	} else if value != c.shown {
 		c.leaving, c.shown = c.shown, value
-		c.roll = anim.Tween{Duration: th.Motion.Move, Ease: anim.EaseOutCubic}
+		c.roll = anim.Tween{Duration: th.Motion.Move, Ease: th.Ease}
 		c.roll.Set(gtx, 0)
 		c.roll.Set(gtx, 1)
 	}

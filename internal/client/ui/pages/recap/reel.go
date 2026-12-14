@@ -114,7 +114,7 @@ func (r *reel) build(p *Page, e *env.Env, revision uint64) {
 	r.pages = append(r.pages, reelPage{id: "intro", cover: anchor, draw: func(gtx layout.Context, e *env.Env, since time.Duration) layout.Dimensions {
 		th := e.Th
 		return r.stack(gtx, th, since,
-			reelText(th, th.T.MonoSm, th.R.Fg2, strings.ToUpper(dayRange(week.FirstDate))),
+			reelHead(th, dayRange(week.FirstDate)),
 			reelText(th, th.T.Section, th.R.Fg, "Your week in music"),
 			reelText(th, th.T.Body, th.R.Fg2, listenTime(week.TotalMs)+" across "+plural(week.Plays, "play")),
 		)
@@ -142,7 +142,7 @@ func (r *reel) build(p *Page, e *env.Env, revision uint64) {
 				draw: func(gtx layout.Context, e *env.Env, since time.Duration) layout.Dimensions {
 					th := e.Th
 					return r.stack(gtx, th, since,
-						reelText(th, th.T.MonoSm, th.R.Fg2, "THE VOICE OF THE WEEK"),
+						reelHead(th, "The voice of the week"),
 						reelText(th, th.T.Section, th.R.Fg, artist.Name),
 						reelText(th, th.T.Body, th.R.Fg2, listenTime(artist.Ms)+" · "+plural(artist.Songs, "song")),
 					)
@@ -297,7 +297,7 @@ func (r *reel) chrome(gtx layout.Context, e *env.Env, th *look.Theme, size image
 	stack2 := op.Offset(image.Pt(0, size.Y-gtx.Dp(36))).Push(gtx.Ops)
 	layout.Center.Layout(hintCell, func(gtx layout.Context) layout.Dimensions {
 		alpha := clampF(float32(gtx.Now.Sub(r.started)-storyHintDelay) / float32(400*time.Millisecond))
-		return kit.Label{Style: th.T.MonoSm, Color: palette.WithAlpha(th.R.Fg3, alpha), MaxLines: 1}.Layout(gtx, th.Theme,
+		return kit.Label{Style: th.NumSm(), Color: palette.WithAlpha(th.R.Fg3, alpha), MaxLines: 1}.Layout(gtx, th.Theme,
 			"click to continue · esc to end")
 	})
 	stack2.Pop()
@@ -329,7 +329,7 @@ func (r *reel) stack(gtx layout.Context, th *look.Theme, since time.Duration, li
 	for index, line := range lines {
 		step, child := index, line
 		children = append(children, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-			progress := storyProgress(since, step)
+			progress := storyProgress(th, since, step)
 			rise := float32(gtx.Dp(storyRise)) * (1 - progress)
 			stack := op.Affine(f32.AffineId().Offset(f32.Pt(0, rise))).Push(gtx.Ops)
 			opacity := paint.PushOpacity(gtx.Ops, progress)
@@ -369,7 +369,7 @@ func (r *reel) songPage(gtx layout.Context, e *env.Env, since time.Duration, son
 		cover,
 		reelText(th, th.T.Section, th.R.Fg, song.Track.Title),
 		reelText(th, th.T.Body, th.R.Fg2, song.Track.Artists),
-		reelText(th, th.T.Mono, th.Accent.Ink, listenTime(song.Ms)+" this week · "+plural(song.Plays, "play")),
+		reelText(th, th.Num(), th.Accent.Ink, listenTime(song.Ms)+" this week · "+plural(song.Plays, "play")),
 	)
 }
 
@@ -377,7 +377,7 @@ func (r *reel) songPage(gtx layout.Context, e *env.Env, since time.Duration, son
 func (r *reel) newPage(gtx layout.Context, e *env.Env, since time.Duration, fresh []model.RecapTrack) layout.Dimensions {
 	th := e.Th
 	lines := []layout.Widget{
-		reelText(th, th.T.MonoSm, th.R.Fg2, "FIRST HEARD THIS WEEK"),
+		reelHead(th, "First heard this week"),
 	}
 	for _, song := range fresh[:min(3, len(fresh))] {
 		line := song
@@ -411,7 +411,7 @@ func (r *reel) hoursPage(gtx layout.Context, e *env.Env, since time.Duration, we
 		return kit.EngravedChart{Values: values, Min: 0, Max: math.NaN(), Height: 44, Ticks: ticks}.Layout(cell, th.Theme)
 	}
 	return r.stack(gtx, th, since,
-		reelText(th, th.T.MonoSm, th.R.Fg2, "WHEN YOU LISTENED"),
+		reelHead(th, "When you listened"),
 		reelText(th, th.T.Section, th.R.Fg, hourTitle(week.PeakHour)),
 		chart,
 	)
@@ -445,7 +445,7 @@ func (r *reel) outroPage(gtx layout.Context, e *env.Env, since time.Duration, p 
 		return dims
 	}
 	return r.stack(gtx, th, since,
-		reelText(th, th.T.MonoSm, th.R.Fg2, strings.ToUpper(dayRange(week.FirstDate))),
+		reelHead(th, dayRange(week.FirstDate)),
 		reelText(th, th.T.Section, th.R.Fg, "That was your week"),
 		reelText(th, th.T.Body, th.R.Fg2, plural(len(week.Songs), "song")+" kept, "+listenTime(week.TotalMs)+" heard"),
 		actions,
@@ -454,7 +454,7 @@ func (r *reel) outroPage(gtx layout.Context, e *env.Env, since time.Duration, p 
 
 // storyProgress is a line's entrance: 0 hidden, 1 stood, on the
 // emphasized decelerate; reduced motion stands everything at once.
-func storyProgress(since time.Duration, index int) float32 {
+func storyProgress(th *look.Theme, since time.Duration, index int) float32 {
 	if anim.Reduced() {
 		return 1
 	}
@@ -465,14 +465,22 @@ func storyProgress(since time.Duration, index int) float32 {
 	if local >= storyEnterMs {
 		return 1
 	}
-	return look.EaseEmphasizedDecelerate(float32(local) / float32(storyEnterMs))
+	return th.EaseOpen(float32(local) / float32(storyEnterMs))
+}
+
+// reelHead is a page's small line over its words, in capitals in Lithic.
+func reelHead(th *look.Theme, value string) layout.Widget {
+	if th.Engraved() {
+		value = strings.ToUpper(value)
+	}
+	return reelText(th, th.NumSm(), th.R.Fg2, value)
 }
 
 // reelText is a centered label widget in the reel's column.
 func reelText(th *look.Theme, style theme.TextStyle, ink color.NRGBA, value string) layout.Widget {
 	return func(gtx layout.Context) layout.Dimensions {
 		maxLines := 2
-		if style == th.T.MonoSm || style == th.T.Mono {
+		if style == th.NumSm() || style == th.Num() {
 			maxLines = 1
 		}
 		return kit.Label{Style: style, Color: ink, MaxLines: maxLines, Align: text.Middle}.Layout(gtx, th.Theme, value)
@@ -517,13 +525,13 @@ func (r *reel) resolveTint(gtx layout.Context, e *env.Env, cover string) look.Ac
 	}
 	if !r.tintSet {
 		r.tint, r.tintFrom, r.tintTo = target, target, target
-		r.tintTween = anim.Tween{Duration: e.Th.Motion.Field, Ease: anim.EaseChisel}
+		r.tintTween = anim.Tween{Duration: e.Th.Motion.Field, Ease: e.Th.EaseTint}
 		r.tintSet = true
 		return r.tint
 	}
 	if r.tintTo != target {
 		r.tintFrom, r.tintTo = r.tint, target
-		r.tintTween = anim.Tween{Duration: e.Th.Motion.Field, Ease: anim.EaseChisel}
+		r.tintTween = anim.Tween{Duration: e.Th.Motion.Field, Ease: e.Th.EaseTint}
 		r.tintTween.Set(gtx, 0)
 		r.tintTween.Set(gtx, 1)
 	}

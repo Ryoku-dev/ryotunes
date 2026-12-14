@@ -9,7 +9,6 @@ import (
 	"gioui.org/layout"
 	"gioui.org/op/paint"
 	"gioui.org/unit"
-	"gioui.org/widget"
 
 	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/kit"
 	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/palette"
@@ -18,14 +17,24 @@ import (
 	"github.com/ryoku-dev/ryotunes/internal/model"
 )
 
-// tileSlab lays a station tile on the design's card plane, drawn by its hairline in Lithic
+// slab lays a station tile on the design's card plane, drawn by its hairline in Lithic
 // and Fluent, with the Hub's hover wash over it (hover 0..1).
-func tileSlab(gtx layout.Context, e *env.Env, hover float32, body layout.Widget) layout.Dimensions {
+func (t *stationTile) slab(gtx layout.Context, e *env.Env, hover float32, body layout.Widget) layout.Dimensions {
 	th := e.Th
 	size := gtx.Constraints.Max
 	bounds := image.Rectangle{Max: size}
 	cut := gtx.Dp(th.Cut.Small)
 	planes := th.Planes()
+	if !th.Engraved() {
+		corner := th.Spec().Corner.Card
+		kit.FillPart(gtx, th.Theme, bounds, corner, planes.Card)
+		t.plane.Wash(gtx, th.Theme, &t.click, bounds, corner, false)
+		if planes.CardStroke.A != 0 {
+			kit.StrokePart(gtx, th.Theme, bounds, corner, planes.CardStroke)
+		}
+		body(gtx)
+		return layout.Dimensions{Size: size}
+	}
 	kit.Fill(gtx, th.Theme, bounds, cut, planes.Card)
 	if hover > 0 {
 		kit.Fill(gtx, th.Theme, bounds, cut, palette.WithAlpha(th.R.Hover(), hover))
@@ -46,6 +55,7 @@ type stationTile struct {
 	fill      look.Fill
 	art       look.ArtView
 	reveal    float32
+	plane     kit.PressPlane
 }
 
 func (t *stationTile) layout(gtx layout.Context, e *env.Env, page *Page, station model.RadioStation, playing, favourite bool) layout.Dimensions {
@@ -63,7 +73,7 @@ func (t *stationTile) layout(gtx layout.Context, e *env.Env, page *Page, station
 	tileGTX.Constraints = layout.Exact(size)
 	dims, reveal := t.hover.Layout(tileGTX, e.Th, func(gtx layout.Context) layout.Dimensions {
 		return t.click.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-			return tileSlab(gtx, e, t.reveal, func(gtx layout.Context) layout.Dimensions {
+			return t.slab(gtx, e, t.reveal, func(gtx layout.Context) layout.Dimensions {
 				return layout.Inset{Top: unit.Dp(16), Right: unit.Dp(13), Bottom: unit.Dp(16), Left: unit.Dp(13)}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 					artSize := gtx.Dp(56)
 					children := []layout.FlexChild{
@@ -79,7 +89,7 @@ func (t *stationTile) layout(gtx layout.Context, e *env.Env, page *Page, station
 								copy = append(copy,
 									layout.Rigid(layout.Spacer{Height: unit.Dp(4)}.Layout),
 									layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-										return kit.Label{Style: e.Th.T.MonoSm, Color: e.Th.R.Fg3, MaxLines: 1}.Layout(gtx, e.Th.Theme, facts)
+										return kit.Label{Style: e.Th.NumSm(), Color: e.Th.R.Fg3, MaxLines: 1}.Layout(gtx, e.Th.Theme, facts)
 									}),
 								)
 							}
@@ -89,7 +99,7 @@ func (t *stationTile) layout(gtx layout.Context, e *env.Env, page *Page, station
 					if playing {
 						children = append(children,
 							layout.Rigid(layout.Spacer{Width: unit.Dp(8)}.Layout),
-							layout.Rigid(iconLayout(look.Icon.VolumeUp, e.Th.Accent.Ink, unit.Dp(20))),
+							layout.Rigid(look.IconWidget(e.Th, look.Icon.VolumeUp, e.Th.Accent.Ink, unit.Dp(20))),
 						)
 					}
 					if favourite || t.reveal > 0 {
@@ -105,8 +115,8 @@ func (t *stationTile) layout(gtx layout.Context, e *env.Env, page *Page, station
 								dims := t.favourite.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 									return layout.Center.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 										return t.fill.Layout(gtx, e.Th, favourite,
-											iconLayout(look.Icon.HeartOutline, e.Th.R.Fg2, unit.Dp(18)),
-											iconLayout(look.Icon.Heart, e.Th.Accent.Ink, unit.Dp(18)),
+											look.IconWidget(e.Th, look.Icon.HeartOutline, e.Th.R.Fg2, unit.Dp(18)),
+											look.IconWidget(e.Th, look.Icon.Heart, e.Th.Accent.Ink, unit.Dp(18)),
 										)
 									})
 								})
@@ -121,18 +131,10 @@ func (t *stationTile) layout(gtx layout.Context, e *env.Env, page *Page, station
 		})
 	})
 	t.reveal = reveal
-	return dims
-}
-
-func iconLayout(icon *widget.Icon, ink paletteColor, size unit.Dp) layout.Widget {
-	return func(gtx layout.Context) layout.Dimensions {
-		pixels := gtx.Dp(size)
-		gtx.Constraints = layout.Exact(image.Pt(pixels, pixels))
-		if icon == nil {
-			return layout.Dimensions{Size: image.Pt(pixels, pixels)}
-		}
-		return icon.Layout(gtx, ink)
+	if !e.Th.Engraved() {
+		t.plane.Ring(gtx, e.Th.Theme, &t.click, image.Rectangle{Max: dims.Size}, e.Th.Spec().Corner.Card)
 	}
+	return dims
 }
 
 type paletteColor = color.NRGBA

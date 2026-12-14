@@ -78,8 +78,8 @@ func (card *nowPlayingCard) Layout(gtx layout.Context, e *env.Env) layout.Dimens
 		card.snapshot = snapshot
 	}
 
-	card.height.Duration, card.height.Ease = e.Th.Motion.HubUnfold, anim.EaseOutCubic
-	card.reveal.Duration, card.reveal.Ease = e.Th.Motion.Navigate, anim.EaseChisel
+	card.height.Duration, card.height.Ease = e.Th.Motion.HubUnfold, e.Th.Ease
+	card.reveal.Duration, card.reveal.Ease = e.Th.Motion.Navigate, e.Th.EaseTint
 	if !card.ready {
 		card.ready = true
 		card.height.Set(gtx, 0)
@@ -148,11 +148,15 @@ func (card *nowPlayingCard) layoutSlab(gtx layout.Context, e *env.Env) layout.Di
 	content := record.Stop()
 	bounds := image.Rectangle{Max: dimensions.Size}
 	cut := gtx.Dp(e.Th.Cut.Mid)
+	other := 0
+	if !e.Th.Engraved() {
+		other = cut
+	}
 	planes := e.Th.Planes()
-	kit.FillCorners(gtx, e.Th.Theme, bounds, cut, 0, cut, 0, planes.Card)
-	card.backdrop.Paint(gtx, e.Th, e.Art, homeString(card.track.Thumbnail), planes.Card, bounds, [4]int{cut, 0, cut, 0})
+	kit.FillCorners(gtx, e.Th.Theme, bounds, cut, other, cut, other, planes.Card)
+	card.backdrop.Paint(gtx, e.Th, e.Art, homeString(card.track.Thumbnail), planes.Card, bounds, [4]int{cut, other, cut, other})
 	if planes.CardStroke.A != 0 {
-		kit.StrokeCorners(gtx, e.Th.Theme, bounds, cut, 0, cut, 0, max(1, gtx.Dp(1)), planes.CardStroke)
+		kit.StrokeCorners(gtx, e.Th.Theme, bounds, cut, other, cut, other, max(1, gtx.Dp(1)), planes.CardStroke)
 	}
 	content.Add(gtx.Ops)
 	return dimensions
@@ -213,7 +217,7 @@ func (card *nowPlayingCard) layoutState(gtx layout.Context, e *env.Env) layout.D
 		word, flake = "Paused", e.Th.R.Amber
 	}
 	children := []layout.FlexChild{
-		layout.Rigid(func(gtx layout.Context) layout.Dimensions { return playingFlake(gtx, flake) }),
+		layout.Rigid(func(gtx layout.Context) layout.Dimensions { return playingFlake(gtx, e.Th, flake) }),
 		layout.Rigid(layout.Spacer{Width: 8}.Layout),
 		layout.Rigid(kit.Text(e.Th.Theme, e.Th.T.Label, e.Th.R.Fg2, word)),
 	}
@@ -238,7 +242,12 @@ func (card *nowPlayingCard) layoutState(gtx layout.Context, e *env.Env) layout.D
 	return layout.Flex{Axis: layout.Horizontal, Alignment: layout.Middle}.Layout(gtx, children...)
 }
 
-func playingFlake(gtx layout.Context, ink color.NRGBA) layout.Dimensions {
+func playingFlake(gtx layout.Context, th *look.Theme, ink color.NRGBA) layout.Dimensions {
+	if !th.Engraved() {
+		size := image.Pt(gtx.Dp(8), gtx.Dp(8))
+		paint.FillShape(gtx.Ops, ink, clip.Ellipse{Max: size}.Op(gtx.Ops))
+		return layout.Dimensions{Size: size}
+	}
 	height := max(1, gtx.Dp(9)*7/10)
 	width := max(1, gtx.Dp(9)*14/10)
 	dimensions := layout.Dimensions{Size: gtx.Constraints.Constrain(image.Pt(width, height))}
@@ -373,7 +382,7 @@ func (card *nowPlayingCard) layoutInstrument(gtx layout.Context, e *env.Env) lay
 			labelGTX.Constraints.Min = image.Point{}
 			labelGTX.Constraints.Max = image.Pt(max(0, size.X-2*inset), size.Y)
 			labelRecord := op.Record(gtx.Ops)
-			labelDimensions := kit.LayoutSpacedCaps(labelGTX, e.Th.Theme, e.Th.T.MonoSm, e.Th.R.Fg3, 1.2, styleName)
+			labelDimensions := look.Caps(labelGTX, e.Th, e.Th.NumSm(), e.Th.R.Fg3, 1.2, styleName)
 			labelCall := labelRecord.Stop()
 
 			drawingTop := labelTop + labelDimensions.Size.Y + gtx.Dp(5)
@@ -395,7 +404,9 @@ func (card *nowPlayingCard) layoutInstrument(gtx layout.Context, e *env.Env) lay
 			bounds := image.Rectangle{Max: size}
 			cut := gtx.Dp(e.Th.Cut.Small)
 			kit.Fill(gtx, e.Th.Theme, bounds, cut, e.Th.R.Stone2)
-			kit.Stroke(gtx, e.Th.Theme, bounds, cut, max(1, gtx.Dp(1)), e.Th.R.Vein)
+			if e.Th.Engraved() {
+				kit.Stroke(gtx, e.Th.Theme, bounds, cut, max(1, gtx.Dp(1)), e.Th.R.Vein)
+			}
 			content.Add(gtx.Ops)
 			return layout.Dimensions{Size: size}
 		})
