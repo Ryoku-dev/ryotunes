@@ -11,6 +11,11 @@ import (
 
 var durationPattern = regexp.MustCompile(`^(?:\d+:)?\d{1,2}:\d{2}$`)
 
+// playlistSetSentinel is YouTube's setVideoId for a recommendation row that is
+// not a member of the playlist. Continuation pages that only carry these are
+// the end of the playlist.
+const playlistSetSentinel = "to_be_updated_by_client"
+
 func walkMaps(value any, visit func(map[string]any)) {
 	switch value := value.(type) {
 	case map[string]any:
@@ -21,6 +26,28 @@ func walkMaps(value any, visit func(map[string]any)) {
 	case []any:
 		for _, child := range value {
 			walkMaps(child, visit)
+		}
+	}
+}
+
+// walkMapsOrdered visits maps with sorted keys so helpers whose result depends
+// on encounter order stay deterministic. Existing walkMaps callers stay on the
+// unsorted walk (D5).
+func walkMapsOrdered(value any, visit func(map[string]any)) {
+	switch value := value.(type) {
+	case map[string]any:
+		visit(value)
+		keys := make([]string, 0, len(value))
+		for key := range value {
+			keys = append(keys, key)
+		}
+		slices.Sort(keys)
+		for _, key := range keys {
+			walkMapsOrdered(value[key], visit)
+		}
+	case []any:
+		for _, child := range value {
+			walkMapsOrdered(child, visit)
 		}
 	}
 }
@@ -127,6 +154,80 @@ func deepThumbnail(value any) string {
 
 func findThumbnail(value any) string { return deepThumbnail(value) }
 
+// thumbnailAt picks the largest thumbnail URL from one thumbnails array.
+func thumbnailAt(value any) string {
+	raw, ok := value.([]any)
+	if !ok {
+		return ""
+	}
+	bestURL, bestWidth := "", -1
+	for _, item := range raw {
+		thumb, ok := item.(map[string]any)
+		if !ok {
+			continue
+		}
+		url := firstString(thumb, "url")
+		if url == "" {
+			continue
+		}
+		width := 0
+		switch w := thumb["width"].(type) {
+		case float64:
+			width = int(w)
+		case int:
+			width = w
+		case string:
+			width, _ = strconv.Atoi(w)
+		}
+		if width >= bestWidth {
+			bestWidth, bestURL = width, url
+		}
+	}
+	return bestURL
+}
+
+// itemThumbnail is the cover of one track renderer. It reads the renderer's
+// own thumbnail paths first so a nested artist avatar or menu icon cannot win.
+func itemThumbnail(renderer map[string]any) string {
+	if thumb, ok := renderer["thumbnail"].(map[string]any); ok {
+		if music, ok := thumb["musicThumbnailRenderer"].(map[string]any); ok {
+			if nested, ok := music["thumbnail"].(map[string]any); ok {
+				if url := thumbnailAt(nested["thumbnails"]); url != "" {
+					return url
+				}
+			}
+			if url := thumbnailAt(music["thumbnails"]); url != "" {
+				return url
+			}
+		}
+		if url := thumbnailAt(thumb["thumbnails"]); url != "" {
+			return url
+		}
+	}
+	if rendererThumb, ok := renderer["thumbnailRenderer"].(map[string]any); ok {
+		if url := thumbnailAt(rendererThumb["thumbnails"]); url != "" {
+			return url
+		}
+		if music, ok := rendererThumb["musicThumbnailRenderer"].(map[string]any); ok {
+			if nested, ok := music["thumbnail"].(map[string]any); ok {
+				if url := thumbnailAt(nested["thumbnails"]); url != "" {
+					return url
+				}
+			}
+		}
+	}
+	var ordered string
+	walkMapsOrdered(renderer, func(m map[string]any) {
+		if ordered != "" {
+			return
+		}
+		if raw, ok := m["thumbnails"].([]any); ok {
+			ordered = thumbnailAt(raw)
+		}
+	})
+	return ordered
+}
+
 func setStringPtr(dst **string, value string) {
 	if value != "" {
 		*dst = &value
@@ -149,18 +250,84 @@ func endpointIDs(value any) (videoID, browseID, params string) {
 }
 
 func continuation(value any) *string {
-	token := findString(value, "continuation", "token")
+	token := findStringOrdered(value, "continuation", "token")
 	if token == "" {
 		return nil
 	}
 	return &token
 }
 
+func findStringOrdered(value any, keys ...string) string {
+	for _, key := range keys {
+		var result string
+		walkMapsOrdered(value, func(m map[string]any) {
+			if result != "" {
+				return
+			}
+			if s, ok := m[key].(string); ok && s != "" {
+				result = s
+			}
+		})
+		if result != "" {
+			return result
+		}
+	}
+	return ""
+}
+
+// A dedicated playlist shelf owns both the rows and pagination, even when
+// its final page has no token and a sibling suggestions shelf does.
+func playlistShelf(root any) map[string]any {
+	var shelf map[string]any
+	walkMapsOrdered(root, func(m map[string]any) {
+		if shelf == nil {
+			shelf, _ = m["musicPlaylistShelfRenderer"].(map[string]any)
+		}
+	})
+	return shelf
+}
+
+func playlistShelfContinuation(root any) *string {
+	shelf := playlistShelf(root)
+	if shelf == nil {
+		walkMapsOrdered(root, func(m map[string]any) {
+			if shelf == nil {
+				shelf, _ = m["musicShelfRenderer"].(map[string]any)
+			}
+		})
+	}
+	if token := shelfContinuationToken(shelf); token != "" {
+		return &token
+	}
+	return nil
+}
+
+func shelfContinuationToken(shelf map[string]any) string {
+	if raw, ok := shelf["continuations"].([]any); ok {
+		for _, item := range raw {
+			cont, ok := item.(map[string]any)
+			if !ok {
+				continue
+			}
+			if next, ok := cont["nextContinuationData"].(map[string]any); ok {
+				if t := firstString(next, "continuation"); t != "" {
+					return t
+				}
+			}
+		}
+	}
+	return findStringOrdered(shelf, "continuation", "token")
+}
+
 func parseTracks(root any) []model.Track {
 	seen := make(map[string]bool)
 	var result []model.Track
-	walkMaps(root, func(m map[string]any) {
-		for _, key := range []string{"musicResponsiveListItemRenderer", "playlistPanelVideoRenderer", "musicPlaylistShelfRenderer"} {
+	// Only list-item renderers are tracks. musicPlaylistShelfRenderer is a
+	// container: feeding it to parseTrack built a phantom row 0 that stole
+	// another song's art and a random title from the shelf. Ordered walk keeps
+	// document order stable across parses.
+	walkMapsOrdered(root, func(m map[string]any) {
+		for _, key := range []string{"musicResponsiveListItemRenderer", "playlistPanelVideoRenderer"} {
 			renderer, ok := m[key].(map[string]any)
 			if !ok {
 				continue
@@ -173,6 +340,38 @@ func parseTracks(root any) []model.Track {
 		}
 	})
 	return result
+}
+
+// parsePlaylistTracks is parseTracks with recommendation rows removed. Album
+// pages share this parser and have no setVideoId; those rows are kept.
+func parsePlaylistTracks(root any) []model.Track {
+	if shelf := playlistShelf(root); shelf != nil {
+		root = shelf
+	}
+	return filterPlaylistMembers(parseTracks(root))
+}
+
+func filterPlaylistMembers(tracks []model.Track) []model.Track {
+	playlistShaped := false
+	for _, track := range tracks {
+		setID := valueOrEmpty(track.SetVideoID)
+		if setID != "" && setID != playlistSetSentinel {
+			playlistShaped = true
+			break
+		}
+	}
+	out := make([]model.Track, 0, len(tracks))
+	for _, track := range tracks {
+		setID := valueOrEmpty(track.SetVideoID)
+		if setID == playlistSetSentinel {
+			continue
+		}
+		if playlistShaped && setID == "" {
+			continue
+		}
+		out = append(out, track)
+	}
+	return out
 }
 
 func parseTrack(renderer map[string]any) (model.Track, bool) {
@@ -213,7 +412,20 @@ func parseTrack(renderer map[string]any) (model.Track, bool) {
 		track.Title = deepText(renderer["title"])
 	}
 	if track.Title == "" {
-		track.Title = findFirstText(renderer)
+		// Prefer an ordered title key over findFirstText, which can pick
+		// "1:41", "Start mix" or "Like this song" from menu chrome.
+		track.Title = findStringOrdered(renderer, "title")
+	}
+	if track.Title == "" {
+		for _, run := range findRuns(renderer) {
+			if label := firstString(run, "text"); label != "" && !durationPattern.MatchString(label) {
+				track.Title = label
+				break
+			}
+		}
+	}
+	if track.Title == "" {
+		return model.Track{}, false
 	}
 	if len(track.ArtistRuns) != 0 {
 		names := make([]string, 0, len(track.ArtistRuns))
@@ -226,7 +438,7 @@ func parseTrack(renderer map[string]any) (model.Track, bool) {
 	if track.Artists == "" {
 		track.Artists = findByLabel(renderer, "ARTIST")
 	}
-	setStringPtr(&track.Thumbnail, deepThumbnail(renderer))
+	setStringPtr(&track.Thumbnail, itemThumbnail(renderer))
 	setStringPtr(&track.SetVideoID, findString(renderer, "playlistSetVideoId", "setVideoId"))
 	setStringPtr(&track.AddedBy, findString(renderer, "name"))
 	if duration := findDuration(renderer); duration != "" {
@@ -561,7 +773,12 @@ func parseChips(root any) []model.FeedChip {
 }
 
 func parsePlaylistPage(root any) model.PlaylistPage {
-	page := model.PlaylistPage{Items: parseTracks(root), Continuation: continuation(root)}
+	items := parsePlaylistTracks(root)
+	cont := playlistShelfContinuation(root)
+	if len(items) == 0 {
+		cont = nil
+	}
+	page := model.PlaylistPage{Items: items, Continuation: cont}
 	setStringPtr(&page.Title, findHeaderText(root, "title"))
 	setStringPtr(&page.Subtitle, findHeaderText(root, "subtitle"))
 	setStringPtr(&page.Description, findHeaderText(root, "description"))
@@ -578,7 +795,49 @@ func parsePlaylistPage(root any) model.PlaylistPage {
 		selected = parsePlaylistSort(value)
 	}
 	page.SortMenu = &model.PlaylistSortMenu{Selected: &selected, Editable: page.Owned}
+	if total := playlistTotal(root); total > 0 {
+		page.Total = &total
+	}
 	return page
+}
+
+// playlistTotal reads the playlist's own song count from a subtitle or shelf
+// second line ("265 songs"). Nil/0 when YouTube does not state one.
+func playlistTotal(root any) int {
+	candidates := []string{
+		findHeaderText(root, "subtitle"),
+		findHeaderText(root, "secondSubtitle"),
+	}
+	walkMapsOrdered(root, func(m map[string]any) {
+		for _, key := range []string{"musicPlaylistShelfRenderer", "musicShelfRenderer"} {
+			if shelf, ok := m[key].(map[string]any); ok {
+				candidates = append(candidates, deepText(shelf["subtitle"]), deepText(shelf["secondSubtitle"]))
+			}
+		}
+	})
+	for _, text := range candidates {
+		if n := parseSongCount(text); n > 0 {
+			return n
+		}
+	}
+	return 0
+}
+
+// songCountPattern matches YouTube's library card ("265 songs") and the
+// playlist header's secondSubtitle ("265 tracks").
+var songCountPattern = regexp.MustCompile(`(?i)([\d,]+)\s+(?:songs?|tracks?)\b`)
+
+func parseSongCount(text string) int {
+	match := songCountPattern.FindStringSubmatch(text)
+	if match == nil {
+		return 0
+	}
+	digits := strings.ReplaceAll(match[1], ",", "")
+	n, err := strconv.Atoi(digits)
+	if err != nil {
+		return 0
+	}
+	return n
 }
 
 func findHeaderText(root any, key string) string {

@@ -169,6 +169,9 @@ type PlaylistPage struct {
 	Owned         bool              `json:"owned"`
 	Collaborative bool              `json:"collaborative"`
 	SortMenu      *PlaylistSortMenu `json:"sortMenu"`
+	// Total is the playlist's own song count when YouTube states one. While
+	// Items is still loading it lets the hero say "100 of 265 songs".
+	Total *int `json:"total,omitempty"`
 }
 
 // AlbumPage is the album detail shape, which is wire-compatible with PlaylistPage.

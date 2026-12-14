@@ -140,7 +140,7 @@ func (runtime *clientRuntime) runWindows(options Options) error {
 
 	shell := newShell(runtime, initial, panel, mini, options.Width, options.Height)
 	if panelOpensNowPlaying(options.Panel) {
-		shell.nav.nowPlaying = true
+		shell.nav.OpenNowPlaying(panel)
 	}
 	shell.persistNavigation()
 	unsubscribe := runtime.store.Subscribe(runtime.hub.Invalidate)
@@ -422,7 +422,16 @@ func (s *uiShell) persistWindowSize(width, height int) {
 
 func (s *uiShell) persistNavigation() {
 	preferences := s.runtime.store.Snapshot().Client
-	preferences.Route = persistedRoute(s.nav.Current())
+	route := s.nav.Current()
+	if route.Kind == env.RouteNowPlaying {
+		// reopen on the page the sheet was opened over, not in the sheet
+		if stack := s.nav.Stack(); len(stack) > 1 {
+			route = stack[len(stack)-2]
+		} else {
+			route = env.Route{Kind: env.RouteHome}
+		}
+	}
+	preferences.Route = persistedRoute(route)
 	panel := s.nav.Panel()
 	preferences.PanelOpen = panel != env.PanelNone
 	if panel != env.PanelNone {

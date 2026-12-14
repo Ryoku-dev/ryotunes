@@ -38,6 +38,10 @@ const (
 	RoutePlaylist    RouteKind = "playlist"
 	RouteList        RouteKind = "list" // a generic browse grid: id + params
 	RouteEqualizer   RouteKind = "equalizer"
+	// RouteNowPlaying is the sheet the player bar opens: the playing song's
+	// cover, lyrics and queue. A route, not an overlay, so the rail, the
+	// breadcrumb and Back all agree on where the window is.
+	RouteNowPlaying RouteKind = "now-playing"
 )
 
 // Route is one entry of the navigation stack.
@@ -85,6 +89,8 @@ type Nav interface {
 	Panel() Panel
 	NowPlaying() bool
 	ToggleNowPlaying()
+	// OpenNowPlaying shows Now Playing with the given right panel selected.
+	OpenNowPlaying(p Panel)
 	ToggleMini()
 	FocusSearch()
 	OpenSound(anchor image.Rectangle)

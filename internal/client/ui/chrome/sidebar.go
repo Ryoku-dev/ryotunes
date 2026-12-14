@@ -278,6 +278,18 @@ func (sidebar *Sidebar) collectionRow(key string) *sidebarCollectionRow {
 }
 
 func sidebarNavigate(e *env.Env, route env.Route) {
+	if e.Nav.NowPlaying() {
+		// a rail press leaves the sheet instead of stacking a page over it:
+		// the page it was opened over is still below, so asking for that page
+		// closes the sheet and anything else replaces it
+		stack := e.Nav.Stack()
+		if len(stack) >= 2 && stack[len(stack)-2] == route {
+			e.Nav.Back()
+		} else {
+			e.Nav.Replace(route)
+		}
+		return
+	}
 	if e.Nav.Current() == route {
 		return
 	}

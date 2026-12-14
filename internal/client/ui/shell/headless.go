@@ -39,7 +39,7 @@ func (r *clientRuntime) renderPNG(options Options) error {
 	}
 	shell := newShell(r, initial, panel, options.Mini, options.Width, options.Height)
 	if panelOpensNowPlaying(options.Panel) {
-		shell.nav.nowPlaying = true
+		shell.nav.OpenNowPlaying(panel)
 	}
 
 	var dirty atomic.Bool

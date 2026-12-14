@@ -4,6 +4,7 @@ import (
 	"image"
 	"strconv"
 
+	"gioui.org/io/semantic"
 	"gioui.org/layout"
 	"gioui.org/op"
 	"gioui.org/op/clip"
@@ -11,6 +12,7 @@ import (
 	"gioui.org/unit"
 	"gioui.org/widget"
 
+	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/anim"
 	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/kit"
 	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/tokens"
 	"github.com/ryoku-dev/ryotunes/internal/client/state"
@@ -35,9 +37,11 @@ const (
 
 // PlayerBar owns the persistent and compact playback bars.
 type PlayerBar struct {
+	barArea    kit.Click
 	artClick   kit.Click
 	title      textLink
 	artist     textLink
+	marquee    marqueeText
 	art        look.ArtView
 	titleSwap  look.Swap
 	artistSwap look.Swap
@@ -122,13 +126,19 @@ func queuePlace(th *look.Theme, at, of int) string {
 }
 
 type playerBarFitMetrics struct {
-	Plaque       int
-	SmallGap     int
-	MajorGap     int
-	CompactGap   int
-	MaxScrubber  int
-	MinScrubber  int
+	Plaque      int
+	SmallGap    int
+	MajorGap    int
+	MajorGapMax int
+	CompactGap  int
+	ScrubberMax int
+	MinScrubber int
+	// MinLead is air kept before the right cluster so the seek row and the
+	// plaques stay apart; the scrubber yields to it before the gap spread.
+	MinLead      int
 	TransportMin int
+	SideMin      int
+	CentreMax    int
 }
 
 type playerBarFit struct {
@@ -138,18 +148,43 @@ type playerBarFit struct {
 	Gap        int
 	ShowNow    bool
 	TotalWidth int
+	// Slack is what the three zones leave of the bar's interior. It is zero
+	// by construction: the sides are solved from the interior, so a bar can
+	// never strand a leftover at its right end.
+	Slack int
 }
 
-func fitPlayerBar(side, centre int, metrics playerBarFitMetrics) playerBarFit {
+// fitPlayerBar plans the bar's three zones from the width between its insets.
+// The side zones are equal, so the transport stays on the bar's centre; the
+// centre column is capped; whatever the cap leaves over belongs to the sides
+// instead of being stranded after the last child.
+func fitPlayerBar(interior int, metrics playerBarFitMetrics) playerBarFit {
+	interior = max(interior, 0)
+	side := max(interior*30/100, metrics.SideMin)
+	centre := interior - 2*side
+	if metrics.CentreMax > 0 {
+		centre = min(centre, metrics.CentreMax)
+	}
+	centre = max(centre, min(metrics.TransportMin, interior))
+	side = (interior - centre) / 2
+	centre = interior - 2*side // an odd dp joins the centre, never the sides
+
 	fit := playerBarFit{
-		Side: side, Centre: centre, Scrubber: metrics.MaxScrubber,
+		Side: side, Centre: centre,
 		Gap: metrics.MajorGap, ShowNow: true,
 	}
-	fit.TotalWidth = playerBarTrailingWidth(fit, metrics)
-	if fit.TotalWidth > fit.Side {
-		fit.Scrubber = metrics.MinScrubber
-		fit.TotalWidth = playerBarTrailingWidth(fit, metrics)
+	// The volume scrubber grows into the room its zone leaves, up to the
+	// cap, after reserving MinLead so the seek row and the plaques stay
+	// apart. A zone that cannot spare the minimum keeps the minimum and the
+	// ladder below takes the room from elsewhere.
+	chrome := playerBarChromeWidth(fit, metrics)
+	lead := metrics.MinLead
+	if spareForLead := fit.Side - chrome - metrics.MinScrubber; spareForLead < lead {
+		lead = max(0, spareForLead)
 	}
+	room := fit.Side - chrome - lead
+	fit.Scrubber = min(max(room, metrics.MinScrubber), metrics.ScrubberMax)
+	fit.TotalWidth = playerBarTrailingWidth(fit, metrics)
 	if fit.TotalWidth > fit.Side {
 		fit.ShowNow = false
 		fit.TotalWidth = playerBarTrailingWidth(fit, metrics)
@@ -164,16 +199,32 @@ func fitPlayerBar(side, centre int, metrics playerBarFitMetrics) playerBarFit {
 		grow := min(needed, available)
 		fit.Side += grow
 		fit.Centre -= grow * 2
+		fit.TotalWidth = playerBarTrailingWidth(fit, metrics)
 	}
+	// A wide bar spreads part of its spare room between the cluster's groups,
+	// keeping MinLead as air on the cluster's left. A bar with less than
+	// MinLead+40 dp spare keeps the tight 13 dp groups.
+	if spare := fit.Side - fit.TotalWidth; spare > metrics.MinLead+40 && fit.Gap < metrics.MajorGapMax {
+		grow := min(metrics.MajorGapMax-fit.Gap, (spare-metrics.MinLead)/3)
+		fit.Gap += grow
+		fit.TotalWidth = playerBarTrailingWidth(fit, metrics)
+	}
+	fit.Slack = interior - 2*fit.Side - fit.Centre
 	return fit
 }
 
-func playerBarTrailingWidth(fit playerBarFit, metrics playerBarFitMetrics) int {
+// playerBarChromeWidth is everything in the trailing cluster but the volume
+// scrubber: the plaques, their small gaps, and the three major gaps.
+func playerBarChromeWidth(fit playerBarFit, metrics playerBarFitMetrics) int {
 	plaques, smallGaps := 6, 3
 	if !fit.ShowNow {
 		plaques, smallGaps = 5, 2
 	}
-	return plaques*metrics.Plaque + smallGaps*metrics.SmallGap + 3*fit.Gap + fit.Scrubber
+	return plaques*metrics.Plaque + smallGaps*metrics.SmallGap + 3*fit.Gap
+}
+
+func playerBarTrailingWidth(fit playerBarFit, metrics playerBarFitMetrics) int {
+	return playerBarChromeWidth(fit, metrics) + fit.Scrubber
 }
 
 // Layout renders the 88 dp three-zone player interior: the track and its
@@ -192,21 +243,30 @@ func (bar *PlayerBar) Layout(gtx layout.Context, e *env.Env) layout.Dimensions {
 	}
 	gtx.Constraints = layout.Exact(image.Pt(barWidth, height))
 
-	side := barWidth * 28 / 100
-	side = min(max(side, gtx.Dp(220)), gtx.Dp(360))
-	centre := min(gtx.Dp(560), barWidth-2*side-gtx.Dp(42))
-	centre = max(0, centre)
-	fit := fitPlayerBar(side, centre, playerBarFitMetrics{
+	inset := gtx.Dp(21)
+	fit := fitPlayerBar(max(0, barWidth-2*inset), playerBarFitMetrics{
 		Plaque:       gtx.Dp(32),
 		SmallGap:     gtx.Dp(4),
 		MajorGap:     gtx.Dp(13),
+		MajorGapMax:  gtx.Dp(26),
 		CompactGap:   gtx.Dp(8),
-		MaxScrubber:  gtx.Dp(120),
+		ScrubberMax:  gtx.Dp(volumeScrubberMax),
 		MinScrubber:  gtx.Dp(72),
+		MinLead:      gtx.Dp(48),
 		TransportMin: gtx.Dp(220),
+		SideMin:      gtx.Dp(240),
+		CentreMax:    gtx.Dp(720),
 	})
 
-	dimensions := layout.Inset{Left: 21, Right: 21}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+	dimensions := layout.Inset{Left: unit.Dp(21), Right: unit.Dp(21)}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+		// the whole interior answers a press, laid out under the three zones so
+		// every control inside them keeps its own press: the foreground area
+		// takes the pointer first and the bar only sees what reaches its pane
+		bar.barArea.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+			semantic.Button.Add(gtx.Ops)
+			semantic.DescriptionOp("Open queue").Add(gtx.Ops)
+			return layout.Dimensions{Size: gtx.Constraints.Max}
+		})
 		return layout.Flex{Axis: layout.Horizontal, Alignment: layout.Middle}.Layout(gtx,
 			layout.Rigid(fixedPlayerWidth(fit.Side, func(gtx layout.Context) layout.Dimensions {
 				return bar.layoutTrack(gtx, e, snapshot, track, provider)
@@ -219,6 +279,9 @@ func (bar *PlayerBar) Layout(gtx layout.Context, e *env.Env) layout.Dimensions {
 			})),
 		)
 	})
+	if bar.barArea.Clicked(gtx) {
+		e.Nav.OpenNowPlaying(env.PanelQueue)
+	}
 	return dimensions
 }
 
@@ -245,7 +308,14 @@ func (bar *PlayerBar) layoutTrack(gtx layout.Context, e *env.Env, snapshot state
 				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 					return bar.titleSwap.Layout(gtx, e.Th, key, 8, e.Th.Motion.Navigate, func(gtx layout.Context, _ string) layout.Dimensions {
 						return bar.title.Layout(gtx, e.Th, func(gtx layout.Context) layout.Dimensions {
-							return (kit.Label{Style: e.Th.T.Row, Color: e.Th.R.Fg, MaxLines: 1}).Layout(gtx, e.Th.Theme, track.Title)
+							line := func(gtx layout.Context) layout.Dimensions {
+								return (kit.Label{Style: e.Th.T.Row, Color: e.Th.R.Fg, MaxLines: 1}).Layout(gtx, e.Th.Theme, track.Title)
+							}
+							// under the pointer the whole name scrolls past; the
+							// title link's own hover is current here because
+							// the link updated its clickable before drawing
+							animate := !anim.Reduced() && (bar.title.Hovered() || bar.barArea.Hovered())
+							return bar.marquee.Layout(gtx, track.Title, animate, line)
 						})
 					})
 				}),
@@ -284,13 +354,13 @@ func (bar *PlayerBar) layoutTrack(gtx layout.Context, e *env.Env, snapshot state
 	)
 
 	if bar.artClick.Clicked(gtx) {
-		e.Nav.ToggleNowPlaying()
+		e.Nav.OpenNowPlaying(env.PanelQueue)
 	}
 	if bar.title.Clicked(gtx) {
 		if track.AlbumID != nil && *track.AlbumID != "" {
 			act.OpenAlbum(e, *track.AlbumID, optionalString(track.Album))
 		} else {
-			e.Nav.ToggleNowPlaying()
+			e.Nav.OpenNowPlaying(env.PanelQueue)
 		}
 	}
 	if bar.artist.Clicked(gtx) {
@@ -471,6 +541,9 @@ func (bar *PlayerBar) layoutTrailing(gtx layout.Context, e *env.Env, provider mo
 	}
 
 	children := []layout.FlexChild{
+		// the cluster stands against the bar's right inset: what the zone has
+		// left over belongs on its left, not after its last child
+		layout.Flexed(1, layout.Spacer{}.Layout),
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 			if provider == model.ProviderRadio {
 				gtx = gtx.Disabled()
@@ -495,7 +568,7 @@ func (bar *PlayerBar) layoutTrailing(gtx layout.Context, e *env.Env, provider mo
 		layout.Rigid(fixedPlayerWidth(fit.Gap, layout.Spacer{}.Layout)),
 		layout.Rigid(plaque(&bar.soundTip, &bar.soundGlyph, &bar.sound, look.Icon.Tune, &soundSize)),
 	)
-	dimensions := layout.Flex{Axis: layout.Horizontal, Alignment: layout.Middle, Spacing: layout.SpaceEnd}.Layout(gtx, children...)
+	dimensions := layout.Flex{Axis: layout.Horizontal, Alignment: layout.Middle}.Layout(gtx, children...)
 
 	if provider != model.ProviderRadio && bar.lyrics.Clicked(gtx) {
 		e.Nav.TogglePanel(env.PanelLyrics)

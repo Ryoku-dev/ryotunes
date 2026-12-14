@@ -741,3 +741,132 @@ func TestTransientNetworkIgnoresCancellationAndRealRefusals(t *testing.T) {
 		t.Fatal("a timeout did not count as a network drop")
 	}
 }
+
+func TestPlayIndexBackwards(t *testing.T) {
+	q, _ := testQueue(t, &fakeProvider{}, &fakeHooks{})
+	ids20 := make([]string, 20)
+	for i := range ids20 {
+		ids20[i] = fmt.Sprintf("t%d", i)
+	}
+	start := 5
+	if err := q.PlayPlaylist(context.Background(), tracks(ids20...), &start, nil, nil, false, nil); err != nil {
+		t.Fatal(err)
+	}
+	for range 7 {
+		if err := q.Next(context.Background()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if snap := q.Snapshot(); snap.CurrentIndex != 12 || snap.PlayedFrom != 5 {
+		t.Fatalf("after next current=%d playedFrom=%d", snap.CurrentIndex, snap.PlayedFrom)
+	}
+	if err := q.PlayIndex(context.Background(), 2); err != nil {
+		t.Fatal(err)
+	}
+	snap := q.Snapshot()
+	if snap.CurrentIndex != 2 || len(snap.Items) != 20 || snap.PlayedFrom != 2 {
+		t.Fatalf("after jump back: current=%d playedFrom=%d items=%d", snap.CurrentIndex, snap.PlayedFrom, len(snap.Items))
+	}
+}
+
+func TestPlayIndexBackwardsWithShuffle(t *testing.T) {
+	q, _ := testQueue(t, &fakeProvider{}, &fakeHooks{})
+	if err := q.PlayPlaylist(context.Background(), tracks("a", "b", "c", "d", "e"), nil, nil, nil, false, nil); err != nil {
+		t.Fatal(err)
+	}
+	if !q.ToggleShuffle() {
+		t.Fatal("shuffle off")
+	}
+	orig := append([]model.Track(nil), q.state.shuffleOrig...)
+	if err := q.PlayIndex(context.Background(), 1); err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(q.state.shuffleOrig, orig) {
+		t.Fatalf("shuffleOrig changed after PlayIndex: %v vs %v", ids(q.state.shuffleOrig), ids(orig))
+	}
+}
+
+func TestPlayIndexBackwardsUnderRepeatAll(t *testing.T) {
+	q, _ := testQueue(t, &fakeProvider{}, &fakeHooks{})
+	if err := q.PlayPlaylist(context.Background(), tracks("a", "b", "c"), nil, nil, nil, false, nil); err != nil {
+		t.Fatal(err)
+	}
+	q.SetRepeat(model.RepeatAll)
+	if err := q.PlayIndex(context.Background(), 2); err != nil {
+		t.Fatal(err)
+	}
+	if err := q.Next(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if snap := q.Snapshot(); snap.CurrentIndex != 0 {
+		t.Fatalf("repeat all wrap = %d", snap.CurrentIndex)
+	}
+	if err := q.PlayIndex(context.Background(), 1); err != nil {
+		t.Fatal(err)
+	}
+	if snap := q.Snapshot(); snap.CurrentIndex != 1 || len(snap.Items) != 3 {
+		t.Fatalf("after jump: %#v", snap)
+	}
+}
+
+func TestQueueKeepsHistoryAcrossRestart(t *testing.T) {
+	raw, err := json.Marshal(savedQueue{
+		Items: tracks("a", "b", "c", "d"), Current: 2, PlayedFrom: 0, Repeat: model.RepeatOff,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	q, _ := testQueue(t, &fakeProvider{}, &fakeHooks{})
+	q.persist = mapPersist{queueJSONKey: string(raw)}
+	q.restore()
+	snap := q.Snapshot()
+	if len(snap.Items) != 4 || snap.CurrentIndex != 2 || snap.PlayedFrom != 0 {
+		t.Fatalf("restored %#v", snap)
+	}
+}
+
+func TestPlayPlaylistFromMiddleKeepsEarlierRows(t *testing.T) {
+	q, _ := testQueue(t, &fakeProvider{}, &fakeHooks{})
+	items := tracks(make([]string, 265)...)
+	for i := range items {
+		items[i].VideoID = fmt.Sprintf("v%d", i)
+		items[i].Title = items[i].VideoID
+	}
+	start := 40
+	if err := q.PlayPlaylist(context.Background(), items, &start, nil, nil, false, nil); err != nil {
+		t.Fatal(err)
+	}
+	snap := q.Snapshot()
+	if len(snap.Items) != 265 || snap.CurrentIndex != 40 || snap.PlayedFrom != 40 {
+		t.Fatalf("mid start: items=%d current=%d playedFrom=%d", len(snap.Items), snap.CurrentIndex, snap.PlayedFrom)
+	}
+}
+
+func TestNewCollectionClearsHistory(t *testing.T) {
+	q, _ := testQueue(t, &fakeProvider{}, &fakeHooks{})
+	first := tracks("a", "b", "c", "d", "e", "f", "g")
+	name := "Jamming out"
+	if err := q.PlayPlaylist(context.Background(), first, nil, nil, &name, false, nil); err != nil {
+		t.Fatal(err)
+	}
+	for range 6 {
+		if err := q.Next(context.Background()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	second := tracks("x", "y", "z")
+	if err := q.PlayPlaylist(context.Background(), second, nil, nil, nil, false, nil); err != nil {
+		t.Fatal(err)
+	}
+	snap := q.Snapshot()
+	if snap.CurrentIndex != 0 || len(snap.Items) != 3 || ids(snap.Items)[0] != "x" {
+		t.Fatalf("new playlist: %#v", snap)
+	}
+	if err := q.Play(context.Background(), model.Track{VideoID: "solo", Title: "solo"}); err != nil {
+		t.Fatal(err)
+	}
+	snap = q.Snapshot()
+	if len(snap.Items) != 1 || snap.Items[0].VideoID != "solo" {
+		t.Fatalf("play single: %#v", snap)
+	}
+}

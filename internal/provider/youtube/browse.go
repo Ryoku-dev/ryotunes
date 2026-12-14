@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/url"
 	"strings"
+	"time"
 
 	"github.com/ryoku-dev/ryotunes/internal/model"
 	"github.com/ryoku-dev/ryotunes/internal/provider"
@@ -334,12 +335,38 @@ func (c *Client) Artist(ctx context.Context, id string) (model.ArtistPage, error
 }
 
 // Playlist returns a playlist page in the requested server-side order.
+// An empty page (no header, songs or continuation) is what YouTube sends
+// while the session is still settling: retry a few times before refusing,
+// so the client does not flash "couldn't fetch" and then fill in a second later.
 func (c *Client) Playlist(ctx context.Context, id string, sortOrder model.PlaylistSort, desc bool) (model.PlaylistPage, error) {
-	root, err := c.browse(ctx, "WEB_REMIX", id, playlistSortParams(sortOrder, desc))
-	if err != nil {
-		return model.PlaylistPage{}, err
+	params := playlistSortParams(sortOrder, desc)
+	var last error
+	for attempt := range 4 {
+		if attempt > 0 {
+			select {
+			case <-ctx.Done():
+				return model.PlaylistPage{}, ctx.Err()
+			case <-time.After(time.Duration(attempt) * 400 * time.Millisecond):
+			}
+		}
+		root, err := c.browse(ctx, "WEB_REMIX", id, params)
+		if err != nil {
+			last = err
+			continue
+		}
+		page, err := playlistPageOf(root)
+		if err == nil {
+			return page, nil
+		}
+		last = err
+		if !errors.Is(err, errEmptyPlaylistPage) {
+			return model.PlaylistPage{}, err
+		}
 	}
-	return playlistPageOf(root)
+	if last == nil {
+		last = errEmptyPlaylistPage
+	}
+	return model.PlaylistPage{}, last
 }
 
 // errEmptyPlaylistPage is a playlist answer with nothing to read: no header, no songs and no
@@ -357,13 +384,23 @@ func playlistPageOf(root any) (model.PlaylistPage, error) {
 	return page, nil
 }
 
-// PlaylistMore continues a playlist track shelf.
+// PlaylistMore continues a playlist track shelf. Recommendation rows
+// (setVideoId to_be_updated_by_client) are dropped; a page with none ends the
+// playlist (nil items and continuation).
 func (c *Client) PlaylistMore(ctx context.Context, token string) (model.PlaylistTracksPage, error) {
 	root, err := c.browseMore(ctx, "WEB_REMIX", token)
 	if err != nil {
 		return model.PlaylistTracksPage{}, err
 	}
-	return model.PlaylistTracksPage{Items: parseTracks(root), Continuation: continuation(root)}, nil
+	items := parsePlaylistTracks(root)
+	if len(items) == 0 {
+		return model.PlaylistTracksPage{}, nil
+	}
+	cont := playlistShelfContinuation(root)
+	if cont == nil && playlistShelf(root) == nil {
+		cont = continuation(root)
+	}
+	return model.PlaylistTracksPage{Items: items, Continuation: cont}, nil
 }
 
 func playlistSortParams(sortOrder model.PlaylistSort, desc bool) string {

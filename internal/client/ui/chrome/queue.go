@@ -1,6 +1,7 @@
 package chrome
 
 import (
+	"fmt"
 	"image"
 	"math"
 	"strings"
@@ -54,8 +55,8 @@ type queueEntry struct {
 	count int
 	row   state.QueueRow
 	key   queueEntryKey
-	// ordinal is the row's place in its group, from 1; last marks the
-	// group's last row, which carries no rule under it
+	// ordinal is the absolute queue place (Index+1), matching the bar's
+	// facts line; last marks the group's last row, which carries no rule
 	ordinal int
 	last    bool
 }
@@ -103,6 +104,9 @@ type Queue struct {
 	build       uint64
 	initialized bool
 	menuTag     struct{}
+	// lastQueueKey remembers the last collection the panel anchored for, so a
+	// track change can re-anchor without yanking a user who scrolled history.
+	lastQueueKey string
 }
 
 // Layout draws the queue body used by the right panel.
@@ -113,8 +117,14 @@ func (queue *Queue) Layout(gtx layout.Context, e *env.Env) layout.Dimensions {
 // LayoutList draws the queue rows inside rows, or the empty state, which owns
 // its spacing, in the whole area.
 func (queue *Queue) LayoutList(gtx layout.Context, e *env.Env, rows layout.Inset) layout.Dimensions {
+	snapshot := e.Store.Snapshot().Queue
 	groups := e.Store.QueueGroups()
-	queue.buildEntries(gtx, e.Th, e.Th.Motion.Notch, groups)
+	source := ""
+	if snapshot.SourceName != nil {
+		source = strings.TrimSpace(*snapshot.SourceName)
+	}
+	queue.buildEntries(gtx, e.Th, e.Th.Motion.Notch, groups, source)
+	queue.anchorToPlaying(snapshot)
 	if len(queue.entries) == 0 {
 		return widgets.EmptyState(e, look.Icon.Queue, "Nothing queued", "Play something and the next tracks show here.")(gtx)
 	}
@@ -129,7 +139,7 @@ func (queue *Queue) LayoutList(gtx layout.Context, e *env.Env, rows layout.Inset
 	})
 }
 
-func (queue *Queue) buildEntries(gtx layout.Context, th *look.Theme, notch time.Duration, groups state.QueueGroups) {
+func (queue *Queue) buildEntries(gtx layout.Context, th *look.Theme, notch time.Duration, groups state.QueueGroups, source string) {
 	if queue.items == nil {
 		queue.items = make(map[queueEntryKey]*queueRowState)
 		queue.seen = make(map[string]int)
@@ -163,21 +173,55 @@ func (queue *Queue) buildEntries(gtx layout.Context, th *look.Theme, notch time.
 			}
 			item.lastSeen = queue.build
 			queue.entries = append(queue.entries, queueEntry{
-				kind: queueTrack, row: row, key: key, ordinal: at + 1, last: at == len(rows)-1,
+				kind: queueTrack, row: row, key: key, ordinal: row.Index + 1, last: at == len(rows)-1,
 			})
 		}
 	}
+	earlierTitle := "Earlier"
+	if source != "" {
+		earlierTitle = "Earlier in " + source
+	}
+	nextTitle := "Next"
+	if source != "" {
+		nextTitle = "Next in " + source
+	}
+	appendGroup(earlierTitle, groups.Earlier)
 	if groups.NowPlaying != nil {
 		appendGroup("Now playing", []state.QueueRow{*groups.NowPlaying})
 	}
 	appendGroup("Up next", groups.UpNextManual)
-	appendGroup("Autoplay", groups.Continuation)
+	appendGroup(nextTitle, groups.NextIn)
+	appendGroup("Recommended", groups.Recommended)
 	for key, item := range queue.items {
 		if item.lastSeen != queue.build && !item.removing {
 			delete(queue.items, key)
 		}
 	}
 	queue.initialized = true
+}
+
+// anchorToPlaying puts the playing row at the top of the viewport when the
+// collection or playhead changes, unless the user has scrolled the history.
+func (queue *Queue) anchorToPlaying(snapshot model.QueueSnapshot) {
+	source := ""
+	if snapshot.SourceName != nil {
+		source = *snapshot.SourceName
+	}
+	key := fmt.Sprintf("%s|%d|%d", source, len(snapshot.Items), snapshot.CurrentIndex)
+	userScrolled := queue.scroll.UserScrolled()
+	if key == queue.lastQueueKey {
+		return
+	}
+	queue.lastQueueKey = key
+	if userScrolled {
+		return
+	}
+	for index, entry := range queue.entries {
+		if entry.kind == queueTrack && entry.row.Index == snapshot.CurrentIndex {
+			queue.scroll.AnchorTo(index, 0)
+			return
+		}
+	}
 }
 
 func (queue *Queue) layoutSection(gtx layout.Context, e *env.Env, entry queueEntry) layout.Dimensions {
@@ -317,8 +361,14 @@ func (queue *Queue) layoutRow(gtx layout.Context, e *env.Env, entry queueEntry) 
 			item.children[3] = layout.Rigid(layout.Spacer{Width: 13}.Layout)
 			item.children[4] = layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
 				titleInk, artistInk := e.Th.R.Fg, e.Th.R.Fg2
-				if row.Item.Autoplay && !playing {
+				switch {
+				case playing:
+					// keep the select wash's ink
+				case row.Item.Autoplay:
 					titleInk = e.Th.R.Fg2
+				case !row.Played:
+					// earlier in the collection, never played
+					titleInk = e.Th.R.Fg3
 				}
 				if playing && segmented {
 					titleInk, artistInk = e.Th.RowOnInk(), e.Th.RowOnInk()
@@ -330,7 +380,8 @@ func (queue *Queue) layoutRow(gtx layout.Context, e *env.Env, entry queueEntry) 
 			})
 			item.children[5] = layout.Rigid(layout.Spacer{Width: 8}.Layout)
 			item.children[6] = layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-				if !playing && hover > .05 {
+				past := row.Index <= queueSnapshot.CurrentIndex
+				if !playing && !past && hover > .05 {
 					item.remove.Kind = kit.PlaqueQuiet
 					item.remove.Description = "Remove from queue"
 					item.remove.Small = true
@@ -384,9 +435,15 @@ func (queue *Queue) layoutLead(gtx layout.Context, e *env.Env, item *queueRowSta
 		offset.Pop()
 		return layout.Dimensions{Size: size}
 	}
+	// Past and playing rows keep their numeral; only upcoming rows expose the
+	// reorder grip, so a drag cannot fire move_in_queue below the playhead.
+	past := entry.row.Index <= snapshot.CurrentIndex
 	grip := hover
 	if item.drag.active {
 		grip = 1
+	}
+	if past {
+		grip = 0
 	}
 	if grip < 1 {
 		alpha := paint.PushOpacity(gtx.Ops, 1-grip)

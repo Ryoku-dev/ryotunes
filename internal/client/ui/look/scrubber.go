@@ -300,7 +300,13 @@ func (s *Scrubber) Layout(gtx layout.Context, th *Theme, value float32, style Sc
 	if style.AlwaysHandle {
 		handleWidth, handleHeight, handleCut = max(1, gtx.Dp(10)), max(1, gtx.Dp(10)), gtx.Dp(3)
 	}
+	// an always-on square travels inside the track so 0 % and 100 % keep the
+	// whole handle; a hover blade stays centred on the value
 	handleX := int(math.Round(float64(display*float32(width)))) - handleWidth/2
+	if style.AlwaysHandle {
+		travel := max(0, width-handleWidth)
+		handleX = int(math.Round(float64(display * float32(travel))))
+	}
 	var handle image.Rectangle
 	if !th.Engraved() {
 		handle = s.styleFace(gtx, th, size, display, hover, style)
@@ -316,14 +322,16 @@ func (s *Scrubber) Layout(gtx layout.Context, th *Theme, value float32, style Sc
 			paint.FillShape(gtx.Ops, fillInk, clip.Rect(image.Rect(0, trackY, min(filled, width), trackY+trackHeight)).Op())
 		}
 	}
-	if handleAlpha > 0 && th.Engraved() {
-		handle = image.Rect(handleX, (size.Y-handleHeight)/2, handleX+handleWidth, (size.Y+handleHeight)/2)
-		kit.Fill(gtx, th.Theme, handle, handleCut, palette.WithAlpha(handleInk, handleAlpha))
-	}
 	semantic.Editor.Add(gtx.Ops)
 	semantic.EnabledOp(!style.Disabled).Add(gtx.Ops)
 	event.Op(gtx.Ops, &s.tag)
 	area.Pop()
+	// draw the engraved handle after the track clip so anti-aliased edges are
+	// never cropped by the scrubber's own rectangle
+	if handleAlpha > 0 && th.Engraved() {
+		handle = image.Rect(handleX, (size.Y-handleHeight)/2, handleX+handleWidth, (size.Y+handleHeight)/2)
+		kit.Fill(gtx, th.Theme, handle, handleCut, palette.WithAlpha(handleInk, handleAlpha))
+	}
 	if !th.Engraved() && !s.active && gtx.Focused(&s.tag) {
 		kit.FocusRing(gtx, th.Theme, handle, gtx.Dp(99))
 	}

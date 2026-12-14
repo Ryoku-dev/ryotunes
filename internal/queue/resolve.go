@@ -431,7 +431,11 @@ func (q *Queue) fillContinuation(ctx context.Context, generation uint64, token s
 			break
 		}
 		page, err := p.PlaylistMore(ctx, token)
-		if err != nil || len(page.Items) == 0 {
+		if err != nil {
+			return
+		}
+		if len(page.Items) == 0 {
+			q.log.Info("playlist continuation ended", "reason", "no playlist members on page", "pages", pages)
 			return
 		}
 		items := cloneTracks(page.Items)

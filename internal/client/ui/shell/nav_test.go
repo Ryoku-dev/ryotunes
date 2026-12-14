@@ -68,6 +68,24 @@ func TestNavigatorBackClosesNowPlayingFirst(t *testing.T) {
 	}
 }
 
+func TestNavOpenNowPlayingSelectsQueueTab(t *testing.T) {
+	nav := newNavigator(env.Route{Kind: env.RouteHome}, env.PanelNone, false, nil)
+	nav.OpenNowPlaying(env.PanelQueue)
+	if !nav.NowPlaying() {
+		t.Fatal("OpenNowPlaying did not push the now-playing route")
+	}
+	if nav.Panel() != env.PanelQueue {
+		t.Fatalf("panel = %q, want queue", nav.Panel())
+	}
+	if nav.Current().Kind != env.RouteNowPlaying {
+		t.Fatalf("current = %#v, want now-playing", nav.Current())
+	}
+	nav.OpenNowPlaying(env.PanelQueue)
+	if len(nav.Stack()) != 2 {
+		t.Fatalf("a second OpenNowPlaying stacked another route: %#v", nav.Stack())
+	}
+}
+
 func TestPanelDockingBoundaryUsesTargetSidebarWidth(t *testing.T) {
 	if panelDockEligible(955, look.Medium, false) {
 		t.Fatal("955 dp medium frame docked below the content minimum")

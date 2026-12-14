@@ -204,34 +204,45 @@ func TestFactsLineDropsThePlaceBeforeOverflowing(t *testing.T) {
 	}
 }
 
-func TestQueueEntriesNumberRowsWithinTheirGroups(t *testing.T) {
+func TestQueueEntriesUseAbsoluteOrdinalsAndEarlierGroup(t *testing.T) {
 	h := newPlayerHarness(t)
 	var queue Queue
-	row := func(id string, index int) state.QueueRow {
-		return state.QueueRow{Index: index, Item: model.Track{VideoID: id}}
+	row := func(id string, index int, played bool) state.QueueRow {
+		return state.QueueRow{Index: index, Played: played, Item: model.Track{VideoID: id}}
 	}
-	now := row("a", 0)
+	now := row("c", 2, true)
 	groups := state.QueueGroups{
+		Earlier:      []state.QueueRow{row("a", 0, true), row("b", 1, true)},
 		NowPlaying:   &now,
-		UpNextManual: []state.QueueRow{row("b", 1), row("c", 2)},
-		Continuation: []state.QueueRow{row("d", 3)},
+		UpNextManual: []state.QueueRow{row("d", 3, false)},
+		NextIn:       []state.QueueRow{row("e", 4, false)},
+		Recommended:  []state.QueueRow{row("f", 5, false)},
 	}
-	h.frame(func(gtx layout.Context) { queue.buildEntries(gtx, h.theme, h.theme.Motion.Notch, groups) })
+	h.frame(func(gtx layout.Context) {
+		queue.buildEntries(gtx, h.theme, h.theme.Motion.Notch, groups, "Jamming out")
+	})
 	type want struct {
 		kind    queueEntryKind
+		title   string
 		ordinal int
 		last    bool
 	}
 	wants := []want{
-		{queueSection, 0, false}, {queueTrack, 1, true},
-		{queueSection, 0, false}, {queueTrack, 1, false}, {queueTrack, 2, true},
-		{queueSection, 0, false}, {queueTrack, 1, true},
+		{queueSection, "Earlier in Jamming out", 0, false},
+		{queueTrack, "", 1, false}, {queueTrack, "", 2, true},
+		{queueSection, "Now playing", 0, false}, {queueTrack, "", 3, true},
+		{queueSection, "Up next", 0, false}, {queueTrack, "", 4, true},
+		{queueSection, "Next in Jamming out", 0, false}, {queueTrack, "", 5, true},
+		{queueSection, "Recommended", 0, false}, {queueTrack, "", 6, true},
 	}
 	if len(queue.entries) != len(wants) {
 		t.Fatalf("%d entries, want %d", len(queue.entries), len(wants))
 	}
 	for index, entry := range queue.entries {
-		got := want{entry.kind, entry.ordinal, entry.last}
+		got := want{entry.kind, entry.title, entry.ordinal, entry.last}
+		if entry.kind == queueTrack {
+			got.title = ""
+		}
 		if got != wants[index] {
 			t.Fatalf("entry %d = %+v, want %+v", index, got, wants[index])
 		}

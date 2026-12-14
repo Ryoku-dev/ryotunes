@@ -598,9 +598,21 @@ func playlistMeta(page model.PlaylistPage) []kit.Span {
 		meta = append(meta, kit.Span{Text: text, Mono: mono})
 	}
 	appendMeta(playlistByline(value(page.Subtitle)), false)
-	appendMeta(trackCount(len(page.Items)), true)
+	appendMeta(playlistTrackCount(page), true)
 	appendMeta(collectionDuration(totalDuration(page.Items)), true)
 	return meta
+}
+
+// playlistTrackCount is "N tracks", or "N of M tracks" while the rest still loads.
+func playlistTrackCount(page model.PlaylistPage) string {
+	loaded := len(page.Items)
+	if page.Total != nil && *page.Total > loaded {
+		return fmt.Sprintf("%d of %d tracks", loaded, *page.Total)
+	}
+	if page.Total != nil && *page.Total > 0 {
+		return trackCount(*page.Total)
+	}
+	return trackCount(loaded)
 }
 func playlistByline(subtitle string) string {
 	parts := strings.Split(subtitle, "·")

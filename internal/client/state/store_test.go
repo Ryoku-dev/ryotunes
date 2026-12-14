@@ -234,3 +234,56 @@ func TestEveryProtocolEventHasReducer(t *testing.T) {
 		}
 	}
 }
+
+func TestQueueGroupsKeepsEarlierRows(t *testing.T) {
+	name := "Jamming out"
+	items := make([]model.Track, 5)
+	for i := range items {
+		items[i] = model.Track{VideoID: string(rune('a' + i)), Title: string(rune('a' + i))}
+	}
+	items[3].Queued = true
+	items[4].Autoplay = true
+	store := New(protocol.Snapshot{
+		Queue: model.QueueSnapshot{
+			Items: items, CurrentIndex: 2, PlayedFrom: 1, SourceName: &name,
+		},
+	})
+	groups := store.QueueGroups()
+	if len(groups.Earlier) != 2 || groups.Earlier[0].Index != 0 || groups.Earlier[1].Index != 1 {
+		t.Fatalf("earlier = %#v", groups.Earlier)
+	}
+	if groups.Earlier[0].Played || !groups.Earlier[1].Played {
+		t.Fatalf("played flags: %#v %#v", groups.Earlier[0], groups.Earlier[1])
+	}
+	if groups.NowPlaying == nil || groups.NowPlaying.Index != 2 || !groups.NowPlaying.Played {
+		t.Fatalf("now playing = %#v", groups.NowPlaying)
+	}
+	if len(groups.UpNextManual) != 1 || groups.UpNextManual[0].Index != 3 {
+		t.Fatalf("up next = %#v", groups.UpNextManual)
+	}
+	if len(groups.NextIn) != 0 {
+		t.Fatalf("next in = %#v", groups.NextIn)
+	}
+	if len(groups.Recommended) != 1 || groups.Recommended[0].Index != 4 {
+		t.Fatalf("recommended = %#v", groups.Recommended)
+	}
+}
+
+func TestQueueGroupsMidPlaylistStartMarksEarlierUnplayed(t *testing.T) {
+	items := make([]model.Track, 4)
+	for i := range items {
+		items[i] = model.Track{VideoID: string(rune('a' + i))}
+	}
+	store := New(protocol.Snapshot{
+		Queue: model.QueueSnapshot{Items: items, CurrentIndex: 2, PlayedFrom: 2},
+	})
+	groups := store.QueueGroups()
+	if len(groups.Earlier) != 2 {
+		t.Fatalf("earlier len = %d", len(groups.Earlier))
+	}
+	for _, row := range groups.Earlier {
+		if row.Played {
+			t.Fatalf("mid-start earlier row marked played: %#v", row)
+		}
+	}
+}

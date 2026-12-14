@@ -32,12 +32,12 @@ func TestVolumeKeysAndWheelAreExact(t *testing.T) {
 	var volume volumeControl
 	draw := func(gtx layout.Context) {
 		gtx.Constraints = layout.Constraints{Max: image.Pt(400, 32)}
-		volume.Layout(gtx, e, 100)
+		volume.Layout(gtx, e, 96)
 	}
 	h.frame(draw)
 
-	// the scrubber starts after the 32 plaque and 4 apart: x 76 is 40 %
-	at := f32.Pt(36+40, 16)
+	// the scrubber starts after the 32 plaque and 4 apart; 38/96 ≈ 40 %
+	at := f32.Pt(36+38, 16)
 	h.router.Queue(pointer.Event{Kind: pointer.Move, Source: pointer.Mouse, PointerID: 1, Position: at})
 	h.frame(draw)
 	h.router.Queue(

@@ -1,19 +1,35 @@
 package chrome
 
 import (
+	"image"
 	"strconv"
 	"testing"
 	"time"
+
+	"gioui.org/f32"
+	"gioui.org/io/pointer"
+	"gioui.org/layout"
+
+	"github.com/ryoku-dev/ryotunes/internal/client/state"
+	"github.com/ryoku-dev/ryotunes/internal/client/ui/env"
+	"github.com/ryoku-dev/ryotunes/internal/client/ui/look"
+	"github.com/ryoku-dev/ryotunes/internal/model"
+	"github.com/ryoku-dev/ryotunes/internal/protocol"
 )
 
-func TestFitPlayerBar(t *testing.T) {
-	metrics := playerBarFitMetrics{
-		Plaque: 32, SmallGap: 4, MajorGap: 13, CompactGap: 8,
-		MaxScrubber: 120, MinScrubber: 72, TransportMin: 220,
+func barFitMetrics() playerBarFitMetrics {
+	return playerBarFitMetrics{
+		Plaque: 32, SmallGap: 4, MajorGap: 13, MajorGapMax: 26, CompactGap: 8,
+		ScrubberMax: 96, MinScrubber: 72, MinLead: 48, TransportMin: 220,
+		SideMin: 240, CentreMax: 720,
 	}
+}
+
+func TestFitPlayerBar(t *testing.T) {
+	metrics := barFitMetrics()
 	tests := []struct {
 		name             string
-		side, centre     int
+		interior         int
 		wantSide         int
 		wantCentre       int
 		wantScrubber     int
@@ -21,17 +37,61 @@ func TestFitPlayerBar(t *testing.T) {
 		wantShowNow      bool
 		wantTrailingSize int
 	}{
-		{name: "everything fits", side: 400, centre: 500, wantSide: 400, wantCentre: 500, wantScrubber: 120, wantGap: 13, wantShowNow: true, wantTrailingSize: 363},
-		{name: "shrink scrubber first", side: 350, centre: 500, wantSide: 350, wantCentre: 500, wantScrubber: 72, wantGap: 13, wantShowNow: true, wantTrailingSize: 315},
-		{name: "drop now playing second", side: 300, centre: 500, wantSide: 300, wantCentre: 500, wantScrubber: 72, wantGap: 13, wantShowNow: false, wantTrailingSize: 279},
-		{name: "tighten major gaps third", side: 270, centre: 500, wantSide: 270, wantCentre: 500, wantScrubber: 72, wantGap: 8, wantShowNow: false, wantTrailingSize: 264},
-		{name: "grow both side zones last", side: 250, centre: 260, wantSide: 264, wantCentre: 232, wantScrubber: 72, wantGap: 8, wantShowNow: false, wantTrailingSize: 264},
+		// 30 % a side leaves a 520 dp centre; the scrubber caps at 96 and
+		// MinLead keeps air before the right cluster.
+		{name: "room to spare", interior: 1300, wantSide: 390, wantCentre: 520, wantScrubber: 96, wantGap: 13, wantShowNow: true, wantTrailingSize: 339},
+		// the cluster no longer fits: "now playing" goes, then the gaps tighten
+		{name: "drop now playing", interior: 900, wantSide: 270, wantCentre: 360, wantScrubber: 72, wantGap: 8, wantShowNow: false, wantTrailingSize: 264},
+		// tighter still: the last rung borrows from the centre, which keeps it
+		// on the bar's centre because both sides grow together
+		{name: "grow both side zones last", interior: 800, wantSide: 264, wantCentre: 272, wantScrubber: 72, wantGap: 8, wantShowNow: false, wantTrailingSize: 264},
+		// a wide bar spreads some of its spare room into the groups
+		{name: "spread the gaps", interior: 2518, wantSide: 899, wantCentre: 720, wantScrubber: 96, wantGap: 26, wantShowNow: true, wantTrailingSize: 378},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			got := fitPlayerBar(test.side, test.centre, metrics)
+			got := fitPlayerBar(test.interior, metrics)
 			if got.Side != test.wantSide || got.Centre != test.wantCentre || got.Scrubber != test.wantScrubber || got.Gap != test.wantGap || got.ShowNow != test.wantShowNow || got.TotalWidth != test.wantTrailingSize {
-				t.Fatalf("fitPlayerBar(%d, %d) = %+v", test.side, test.centre, got)
+				t.Fatalf("fitPlayerBar(%d) = %+v", test.interior, got)
+			}
+			if 2*got.Side+got.Centre != test.interior || got.Slack != 0 {
+				t.Fatalf("fitPlayerBar(%d) leaves the bar unfilled: %+v", test.interior, got)
+			}
+		})
+	}
+}
+
+// TestPlayerBarFillsWidth is the invariant the footer was breaking: at every
+// window width the three zones add up to the interior between the bar's
+// insets, so nothing is stranded at the right end and the transport stays on
+// the bar's centre.
+func TestPlayerBarFillsWidth(t *testing.T) {
+	metrics := barFitMetrics()
+	for _, width := range []int{720, 860, 1024, 1280, 1440, 1600, 1920, 2560} {
+		t.Run(strconv.Itoa(width)+" dp", func(t *testing.T) {
+			interior := width - 42
+			got := fitPlayerBar(interior, metrics)
+			if 2*got.Side+got.Centre != interior {
+				t.Fatalf("%d dp: zones %d+%d+%d leave %d of %d", width, got.Side, got.Centre, got.Side, interior-2*got.Side-got.Centre, interior)
+			}
+			if got.Slack != 0 {
+				t.Fatalf("%d dp: %d dp slack", width, got.Slack)
+			}
+			if got.Scrubber < metrics.MinScrubber || got.Scrubber > metrics.ScrubberMax {
+				t.Fatalf("%d dp: scrubber %d outside [%d, %d]", width, got.Scrubber, metrics.MinScrubber, metrics.ScrubberMax)
+			}
+			if width >= 860 && got.TotalWidth > got.Side {
+				t.Fatalf("%d dp: cluster %d wider than its zone %d", width, got.TotalWidth, got.Side)
+			}
+			if width == 1600 {
+				// the window the screenshots were taken in: a short scrubber and
+				// at least MinLead of air before the right cluster
+				if got.Scrubber != 96 || got.Side != 467 || got.Centre != 624 || got.Gap != 26 {
+					t.Fatalf("1600 dp fit = %+v", got)
+				}
+				if spare := got.Side - got.TotalWidth; spare < metrics.MinLead {
+					t.Fatalf("1600 dp spare %d < MinLead %d: %+v", spare, metrics.MinLead, got)
+				}
 			}
 		})
 	}
@@ -39,12 +99,140 @@ func TestFitPlayerBar(t *testing.T) {
 
 func TestFitPlayerBarAt110Percent(t *testing.T) {
 	metrics := playerBarFitMetrics{
-		Plaque: 35, SmallGap: 4, MajorGap: 14, CompactGap: 9,
-		MaxScrubber: 132, MinScrubber: 79, TransportMin: 242,
+		Plaque: 35, SmallGap: 4, MajorGap: 14, MajorGapMax: 29, CompactGap: 9,
+		ScrubberMax: 106, MinScrubber: 79, MinLead: 53, TransportMin: 242,
+		SideMin: 264, CentreMax: 792,
 	}
-	got := fitPlayerBar(354, 526, metrics)
-	if !got.ShowNow || got.Scrubber != 79 || got.TotalWidth > got.Side {
+	got := fitPlayerBar(1234, metrics)
+	if !got.ShowNow || got.Scrubber < metrics.MinScrubber || got.Scrubber > metrics.ScrubberMax || got.TotalWidth > got.Side {
 		t.Fatalf("110%% fit = %+v", got)
+	}
+	if 2*got.Side+got.Centre != 1234 || got.Slack != 0 {
+		t.Fatalf("110%% fit leaves the bar unfilled: %+v", got)
+	}
+}
+
+// playerBarTestNav records what a press on the bar asked for.
+type playerBarTestNav struct {
+	topBarTestNav
+	sound    image.Rectangle
+	opened   bool
+	nowPanel env.Panel
+	nowOpen  bool
+}
+
+func (nav *playerBarTestNav) OpenSound(anchor image.Rectangle) {
+	nav.sound = anchor
+	nav.opened = true
+}
+
+func (nav *playerBarTestNav) OpenNowPlaying(panel env.Panel) {
+	nav.nowPanel = panel
+	nav.nowOpen = true
+}
+
+func (nav *playerBarTestNav) NowPlaying() bool { return nav.nowOpen }
+
+// barRig lays a player bar out at 1600 dp with a real router, a playing track
+// long enough to scroll, and a nav that records what presses asked for.
+type barRig struct {
+	*playerHarness
+	e   *env.Env
+	nav *playerBarTestNav
+	bar *PlayerBar
+}
+
+func newBarRig(t *testing.T) *barRig {
+	t.Helper()
+	h := newPlayerHarness(t)
+	now := &model.PlaybackTrack{
+		VideoID: "YgKDE5eYNqc",
+		Title:   "Sleep Token- RAIN (MAPHRA Vocal Cover Visualizer)",
+		Artists: "Sleep Token",
+	}
+	store := state.New(protocol.Snapshot{
+		Provider: model.ProviderYouTube,
+		Playback: model.PlaybackSnapshot{Now: now, Paused: true},
+		Queue: model.QueueSnapshot{Items: []model.Track{{
+			VideoID: now.VideoID, Title: now.Title, Artists: now.Artists, AlbumID: albumID("album-1"),
+		}}},
+	})
+	nav := &playerBarTestNav{topBarTestNav: topBarTestNav{current: env.Route{Kind: env.RouteHome}}}
+	e := &env.Env{Th: h.theme, Overlays: new(look.Overlays), Store: store, Nav: nav}
+	return &barRig{playerHarness: h, e: e, nav: nav, bar: new(PlayerBar)}
+}
+
+func albumID(value string) *string { return &value }
+
+func (rig *barRig) draw(gtx layout.Context) {
+	gtx.Constraints = layout.Exact(image.Pt(1600, 88))
+	rig.bar.Layout(gtx, rig.e)
+}
+
+func (rig *barRig) move(point f32.Point) {
+	rig.router.Queue(pointer.Event{Kind: pointer.Move, Source: pointer.Mouse, PointerID: 1, Position: point})
+	rig.advance(time.Millisecond)
+	rig.frame(rig.draw)
+}
+
+func (rig *barRig) press(point f32.Point) {
+	rig.router.Queue(
+		pointer.Event{Kind: pointer.Press, Source: pointer.Mouse, PointerID: 1, Buttons: pointer.ButtonPrimary, Position: point},
+		pointer.Event{Kind: pointer.Release, Source: pointer.Mouse, PointerID: 1, Position: point},
+	)
+	rig.advance(time.Millisecond)
+	rig.frame(rig.draw)
+}
+
+// TestPlayerBarRightZoneEndsAtItsInset presses the bar's last plaque. Only a
+// cluster standing against the right inset can be hit there: with the old
+// layout the cluster packed left and this press landed on empty pane, 210 dp
+// from the plaque it was aiming at.
+func TestPlayerBarRightZoneEndsAtItsInset(t *testing.T) {
+	rig := newBarRig(t)
+	rig.frame(rig.draw)
+	rig.press(f32.Pt(1600-21-16, 44))
+	if !rig.nav.opened {
+		t.Fatal("a press 16 dp inside the right inset missed the last plaque")
+	}
+}
+
+// TestPlayerBarPresses holds the two halves of the bar's press apart: the
+// pane opens the queue, every control inside it keeps its own press. Each case
+// first checks where the pointer landed (the bar's own pane or a control
+// drawn over it), so a moved control fails the test instead of passing it by
+// accident.
+func TestPlayerBarPresses(t *testing.T) {
+	rig := newBarRig(t)
+	rig.frame(rig.draw)
+	points := []struct {
+		name string
+		at   f32.Point
+		pane bool
+	}{
+		{"above the transport", f32.Pt(800, 3), true},
+		{"left of the transport", f32.Pt(520, 44), true},
+		{"the cluster's air", f32.Pt(1124, 44), true},
+		{"the title", f32.Pt(120, 30), false},
+		{"the like plaque", f32.Pt(436, 44), false},
+		{"the volume scrubber", f32.Pt(1500, 44), false},
+		{"the seek scrubber", f32.Pt(800, 70), false},
+	}
+	for _, point := range points {
+		t.Run(point.name, func(t *testing.T) {
+			rig.move(point.at)
+			if got := rig.bar.barArea.Hovered(); got != point.pane {
+				t.Fatalf("the pointer is over the bar's pane = %v, want %v", got, point.pane)
+			}
+			rig.nav.nowOpen, rig.nav.nowPanel = false, ""
+			rig.press(point.at)
+			if rig.nav.nowOpen != point.pane {
+				t.Fatalf("the press opened now playing = %v, want %v", rig.nav.nowOpen, point.pane)
+			}
+			if point.pane && rig.nav.nowPanel != env.PanelQueue {
+				t.Fatalf("opened panel = %q, want the queue", rig.nav.nowPanel)
+			}
+		})
 	}
 }
 
