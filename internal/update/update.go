@@ -216,7 +216,8 @@ func fetchRelease(ctx context.Context, current string, mgr manager) (*release, e
 }
 
 // selectRelease picks the highest published release on the running version's major line.
-// Drafts never count; prereleases count only from the 2.x line on. Releases of another
+// Drafts never count. From the 2.x line on, a build follows the branch it came from:
+// prereleases from unstable-dev or stable releases from main. Releases of another
 // major line are ignored, so a 2.x install is never offered 1.x and never jumps to 3.x.
 // A release that carries no complete package and checksum for this system is skipped:
 // an old release series that never published one, or one whose build failed, must not
@@ -224,6 +225,7 @@ func fetchRelease(ctx context.Context, current string, mgr manager) (*release, e
 // follows stable releases.
 func selectRelease(releases []release, current string, mgr manager) *release {
 	running, known := parseVersion(current)
+	prerelease := version.Prerelease && known && running.major >= firstPrereleaseLine
 	var best *release
 	var bestVersion semver
 	for i := range releases {
@@ -238,7 +240,7 @@ func selectRelease(releases []release, current string, mgr manager) *release {
 		if known && next.major != running.major {
 			continue
 		}
-		if candidate.Prerelease && (!known || running.major < firstPrereleaseLine) {
+		if candidate.Prerelease != prerelease {
 			continue
 		}
 		if _, _, complete := selectAssets(candidate, strings.TrimPrefix(candidate.TagName, "v"), mgr); !complete {

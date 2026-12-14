@@ -9,6 +9,9 @@ release=${2:-}
 [[ -z $release || $release == --release ]] || { echo 'The only optional argument is --release.' >&2; exit 2; }
 
 printf '%s\n' "$version" > VERSION
+prerelease=true
+[[ ${GITHUB_REF_NAME:-} != main ]] || prerelease=false
+sed -i "s/^const Prerelease = .*/const Prerelease = $prerelease/" internal/version/version.go
 sed -i "s/^pkgver=.*/pkgver=$version/" release/arch/PKGBUILD release/aur/PKGBUILD
 sed -i 's/^pkgrel=.*/pkgrel=1/' release/arch/PKGBUILD release/aur/PKGBUILD
 

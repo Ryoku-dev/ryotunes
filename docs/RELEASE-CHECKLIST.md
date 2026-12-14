@@ -1,19 +1,20 @@
 # Ryotunes release checklist
 
-Use this checklist for a numbered release from the default branch.
+Releases publish themselves. Every push to `unstable-dev` becomes a prerelease
+for Ryoku's unstable channel; every push to `main` becomes the stable release.
 
 ## Prepare the version
 
-1. Choose a semantic version `X.Y.Z`.
-2. Synchronize the version files and create the release heading:
+`release/next-version.sh` takes `VERSION` when that number is still free and the
+next patch number otherwise, so a small fix needs no version change. For a new
+minor or major version:
 
-   ```sh
-   ./release/sync-version.sh X.Y.Z --release
-   ```
+1. Run `./release/sync-version.sh X.Y.Z --release`.
+2. Put the user-visible changes under `## vX.Y.Z - YYYY-MM-DD` in
+   `CHANGELOG.md`, with an empty `## Unreleased` above it.
 
-3. Confirm `VERSION`, `release/arch/PKGBUILD`, `release/aur/PKGBUILD` and the metainfo release entry all use `X.Y.Z`.
-4. Move the user-visible changes into `## vX.Y.Z - YYYY-MM-DD` in `CHANGELOG.md`. Leave `## Unreleased` present and empty when there are no pending changes.
-5. Confirm the first numbered changelog heading matches `VERSION`.
+For a small fix, write the notes under `## Unreleased`. The workflow moves them
+to the new version's heading.
 
 ## Check the tree
 
@@ -63,9 +64,9 @@ The package must contain `ryotunes`, `ryotunesd`, `ryotunes-cli`, `ryotunes-sync
 
 ## Publish and tag
 
-1. Commit the version, changelog and package metadata together.
-2. Push the commit containing the `VERSION` change to `main`.
-3. The Release workflow builds the source archive and package, then creates or updates GitHub release tag `vX.Y.Z` at that commit.
+1. Push to `unstable-dev` for a prerelease, or merge `unstable-dev` into `main` for a stable release.
+2. The Release workflow commits `release: vX.Y.Z`, tags that commit, builds the source archive and package, then creates the GitHub release.
+3. Pull before the next push, so you have the release commit.
 4. Confirm tag `vX.Y.Z` points to the intended commit.
 5. Confirm the release has the package, package checksum, source archive and source checksum.
 6. Confirm the release notes come from the matching changelog section.
