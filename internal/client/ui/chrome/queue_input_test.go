@@ -10,6 +10,8 @@ import (
 	"gioui.org/layout"
 	"gioui.org/unit"
 
+	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/design"
+
 	"github.com/ryoku-dev/ryotunes/internal/client/state"
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/env"
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/look"
@@ -69,5 +71,44 @@ func TestQueueRowHoverWashesLeansAndRests(t *testing.T) {
 	h.frame(draw)
 	if row.wash.Lean(unitScale) != 0 || h.wants() {
 		t.Fatalf("a row left alone rests and asks for no frame (wants %v)", h.wants())
+	}
+}
+
+// In Material each queue row's plane is a list row's 56 and its slot adds the 2 between rows,
+// so the plane is not cut to 54; the other styles keep their 56 with no gap.
+func TestQueueRowsKeepTheirHeightAsGroups(t *testing.T) {
+	h := newPlayerHarness(t)
+	store := state.New(protocol.Snapshot{
+		Provider: model.ProviderYouTube,
+		Queue: model.QueueSnapshot{
+			Items:        []model.QueueItem{{VideoID: "a", Title: "a"}, {VideoID: "b", Title: "b", Queued: true}},
+			CurrentIndex: 0,
+		},
+	})
+	for _, style := range []design.Style{design.Material, design.Lithic} {
+		h.theme.Design = style
+		e := &env.Env{Th: h.theme, Overlays: new(look.Overlays), Store: store}
+		var queue Queue
+		h.frame(func(gtx layout.Context) {
+			gtx.Constraints = layout.Exact(image.Pt(340, 600))
+			queue.Layout(gtx, e)
+		})
+		want := 56 + map[design.Style]int{design.Material: 2}[style]
+		rows := 0
+		h.frame(func(gtx layout.Context) {
+			gtx.Constraints = layout.Constraints{Max: image.Pt(340, 600)}
+			for _, entry := range queue.entries {
+				if entry.kind != queueTrack {
+					continue
+				}
+				rows++
+				if got := queue.layoutRow(gtx, e, entry).Size.Y; got != want {
+					t.Errorf("%s: a queue row's slot = %d, want %d", style, got, want)
+				}
+			}
+		})
+		if rows == 0 {
+			t.Fatalf("%s: the queue laid out no rows", style)
+		}
 	}
 }

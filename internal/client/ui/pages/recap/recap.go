@@ -392,7 +392,7 @@ func (p *Page) artists(e *env.Env) layout.Widget {
 func (p *Page) drawArtist(gtx layout.Context, e *env.Env, line model.RecapArtist, first, last bool) layout.Dimensions {
 	th := e.Th
 	row := p.rowFor("artist:" + line.Name)
-	height := gtx.Dp(44) + th.RowGap(gtx)
+	height := shortRow(gtx, th) + th.RowGap(gtx)
 	size := image.Pt(gtx.Constraints.Max.X, height)
 	row.wash.Update(gtx, th, row.click.Hovered(), row.click.Pressed())
 	dims := row.click.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
@@ -430,6 +430,15 @@ func (p *Page) drawArtist(gtx layout.Context, e *env.Env, line model.RecapArtist
 	return dims
 }
 
+// shortRow is the height of Recap's artist and first-heard rows: 44, or where the style groups
+// its rows (Material) a list row's 56, as tall as the page's song rows.
+func shortRow(gtx layout.Context, th *look.Theme) int {
+	if th.Segmented() {
+		return gtx.Dp(56)
+	}
+	return gtx.Dp(44)
+}
+
 // firstHeard names the songs the week introduced; a row plays its song.
 func (p *Page) firstHeard(e *env.Env) layout.Widget {
 	return func(gtx layout.Context) layout.Dimensions {
@@ -460,7 +469,7 @@ func (p *Page) firstHeard(e *env.Env) layout.Widget {
 func (p *Page) drawHeard(gtx layout.Context, e *env.Env, song model.RecapTrack, first, last bool) layout.Dimensions {
 	th := e.Th
 	row := p.rowFor("heard:" + song.Track.VideoID)
-	height := gtx.Dp(44) + th.RowGap(gtx)
+	height := shortRow(gtx, th) + th.RowGap(gtx)
 	size := image.Pt(gtx.Constraints.Max.X, height)
 	row.wash.Update(gtx, th, row.click.Hovered(), row.click.Pressed())
 	dims := row.click.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
@@ -468,12 +477,18 @@ func (p *Page) drawHeard(gtx layout.Context, e *env.Env, song model.RecapTrack, 
 		row.wash.PaintRow(gtx, th, &row.click, bounds, gtx.Dp(th.Cut.Small), first, last, false)
 		lean := op.Offset(image.Pt(int(row.wash.Lean(gtx)), 0)).Push(gtx.Ops)
 		defer lean.Pop()
-		artStack := op.Offset(image.Pt(gtx.Dp(13), (height-gtx.Dp(32))/2)).Push(gtx.Ops)
-		look.Art(gtx, th, e.Art, thumbnailURL(song.Track), image.Pt(gtx.Dp(32), gtx.Dp(32)), look.Shape{Cut: 5})
+		// the art grows with a Material row to the song rows' 40
+		art := gtx.Dp(32)
+		if th.Segmented() {
+			art = gtx.Dp(40)
+		}
+		artStack := op.Offset(image.Pt(gtx.Dp(13), (height-art)/2)).Push(gtx.Ops)
+		look.Art(gtx, th, e.Art, thumbnailURL(song.Track), image.Pt(art, art), look.Shape{Cut: 5})
 		artStack.Pop()
+		textX := gtx.Dp(13) + art + gtx.Dp(13)
 		textCell := gtx
-		textCell.Constraints = layout.Exact(image.Pt(max(0, size.X-gtx.Dp(58)-gtx.Dp(13)), height))
-		textStack := op.Offset(image.Pt(gtx.Dp(58), 0)).Push(gtx.Ops)
+		textCell.Constraints = layout.Exact(image.Pt(max(0, size.X-textX-gtx.Dp(13)), height))
+		textStack := op.Offset(image.Pt(textX, 0)).Push(gtx.Ops)
 		layout.W.Layout(textCell, func(gtx layout.Context) layout.Dimensions {
 			gtx.Constraints.Min.Y = 0
 			return layout.Flex{Axis: layout.Vertical}.Layout(gtx,

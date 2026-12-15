@@ -262,7 +262,9 @@ func (queue *Queue) layoutRow(gtx layout.Context, e *env.Env, entry queueEntry) 
 		track := row.Item
 		e.Menu(env.MenuTarget{Track: &track, Context: "queue", QueueIndex: row.Index})
 	}
-	rowHeight := gtx.Dp(queueRowTall)
+	// a segmented style keeps the gap between rows inside the slot, so the plane stays 56
+	gap := e.Th.RowGap(gtx)
+	rowHeight := gtx.Dp(queueRowTall) + gap
 	if item.removing {
 		progress := item.removal.Value(gtx)
 		if progress <= 0.001 && !item.removeSent {
@@ -302,6 +304,7 @@ func (queue *Queue) layoutRow(gtx layout.Context, e *env.Env, entry queueEntry) 
 	lean := item.wash.Lean(gtx)
 	leanOffset := op.Offset(image.Pt(lean, 0)).Push(gtx.Ops)
 	dims := item.click.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+		defer op.Offset(image.Pt(0, gap/2)).Push(gtx.Ops).Pop()
 		return layout.Inset{Top: 8, Right: 8, Bottom: 8, Left: 8}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 			item.children[0] = layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 				return queue.layoutLead(gtx, e, item, entry, playing, snapshot.Playback.Paused, hover, queueSnapshot)
@@ -466,7 +469,7 @@ func (drag *queueDrag) Layout(gtx layout.Context, th *look.Theme, alpha float32,
 			gtx.Execute(pointer.GrabCmd{Tag: &drag.tag, ID: pointerEvent.PointerID})
 		case pointer.Drag:
 			if drag.active && pointerEvent.PointerID == drag.pointerID {
-				delta := int(math.Round(float64((pointerEvent.Position.Y - drag.startY) / float32(max(1, gtx.Dp(queueRowTall))))))
+				delta := int(math.Round(float64((pointerEvent.Position.Y - drag.startY) / float32(max(1, gtx.Dp(queueRowTall)+th.RowGap(gtx))))))
 				drag.target = max(first, min(last, index+delta))
 			}
 		case pointer.Release:
