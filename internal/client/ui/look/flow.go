@@ -179,6 +179,8 @@ func (chip *flowChip) layoutPlate(gtx layout.Context, th *Theme, label string, s
 		if !selected && spec.Size.FilterStroke > 0 {
 			kit.StrokePart(gtx, th.Theme, bounds, corner, flowDisabled(gtx, th.Paint(spec.Paint.ChipStroke, th.Planes().Card)))
 		}
+		// the layer and ripple take the chip's own ink, chosen or not
+		chip.plane.Ink = th.R.Paint(ink)
 		chip.plane.Wash(gtx, th.Theme, &chip.Click, bounds, corner, false)
 		offset := op.Offset(image.Pt(0, (height-inner.Size.Y)/2)).Push(gtx.Ops)
 		call.Add(gtx.Ops)

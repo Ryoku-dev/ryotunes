@@ -6,7 +6,7 @@ The component list comes from the packages linked into ./cmd/... with GOWORK=off
 COMPONENTS
 ==========
 
-Geologica font v0.0.0-20261215071523-708ba3300861
+Geologica font v0.0.0-20261215085417-3b3643e2d5c5
   SPDX: OFL-1.1
   License file: github.com/ryoku-dev/ryoku/docs/lithic/library/go/fonts/Geologica-OFL.txt
 
@@ -14,11 +14,11 @@ Go standard library and runtime
   SPDX: BSD-3-Clause
   License file: release/notices/go.LICENSE
 
-Martian Mono font v0.0.0-20261215071523-708ba3300861
+Martian Mono font v0.0.0-20261215085417-3b3643e2d5c5
   SPDX: OFL-1.1
   License file: github.com/ryoku-dev/ryoku/docs/lithic/library/go/fonts/MartianMono-OFL.txt
 
-Material Symbols v0.0.0-20261215071523-708ba3300861
+Material Symbols v0.0.0-20261215085417-3b3643e2d5c5
   SPDX: Apache-2.0
   License file: github.com/ryoku-dev/ryoku/docs/lithic/library/go/symbols/NOTICE, /symbols/LICENSE
 
@@ -110,7 +110,7 @@ github.com/remyoudompheng/bigfft v0.0.0-20230129092748-24d4a6f8daec
   SPDX: BSD-3-Clause
   License file: github.com/remyoudompheng/bigfft/LICENSE
 
-github.com/ryoku-dev/ryoku/docs/lithic/library/go v0.0.0-20261215071523-708ba3300861
+github.com/ryoku-dev/ryoku/docs/lithic/library/go v0.0.0-20261215085417-3b3643e2d5c5
   SPDX: GPL-3.0-only
   License file: github.com/ryoku-dev/ryoku/docs/lithic/library/go/LICENSE
 
@@ -174,7 +174,7 @@ LICENSE TEXTS
 =============
 
 --------------------------------------------------------------------------------
-Geologica font v0.0.0-20261215071523-708ba3300861
+Geologica font v0.0.0-20261215085417-3b3643e2d5c5
 SPDX: OFL-1.1
 Source: github.com/ryoku-dev/ryoku/docs/lithic/library/go/fonts/Geologica-OFL.txt
 --------------------------------------------------------------------------------
@@ -308,7 +308,7 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 --------------------------------------------------------------------------------
-Martian Mono font v0.0.0-20261215071523-708ba3300861
+Martian Mono font v0.0.0-20261215085417-3b3643e2d5c5
 SPDX: OFL-1.1
 Source: github.com/ryoku-dev/ryoku/docs/lithic/library/go/fonts/MartianMono-OFL.txt
 --------------------------------------------------------------------------------
@@ -408,7 +408,7 @@ FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
 OTHER DEALINGS IN THE FONT SOFTWARE.
 
 --------------------------------------------------------------------------------
-Material Symbols v0.0.0-20261215071523-708ba3300861
+Material Symbols v0.0.0-20261215085417-3b3643e2d5c5
 SPDX: Apache-2.0
 Source: github.com/ryoku-dev/ryoku/docs/lithic/library/go/symbols/NOTICE, /symbols/LICENSE
 --------------------------------------------------------------------------------
@@ -2495,7 +2495,7 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 --------------------------------------------------------------------------------
-github.com/ryoku-dev/ryoku/docs/lithic/library/go v0.0.0-20261215071523-708ba3300861
+github.com/ryoku-dev/ryoku/docs/lithic/library/go v0.0.0-20261215085417-3b3643e2d5c5
 SPDX: GPL-3.0-only
 Source: github.com/ryoku-dev/ryoku/docs/lithic/library/go/LICENSE
 --------------------------------------------------------------------------------

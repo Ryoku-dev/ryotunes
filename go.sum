@@ -69,6 +69,8 @@ github.com/ryoku-dev/ryoku/docs/lithic/library/go v0.0.0-20261214032041-f91fcb3a
 github.com/ryoku-dev/ryoku/docs/lithic/library/go v0.0.0-20261214032041-f91fcb3ae528/go.mod h1:KaOAgjp5MJ9+PMhWHUA9C1tFFKyQatvdyypk9vjlriY=
 github.com/ryoku-dev/ryoku/docs/lithic/library/go v0.0.0-20261215071523-708ba3300861 h1:xQfTXFCdy0IZDjw8azifLwcWIkMrVvPr5/8Ow4TkO3I=
 github.com/ryoku-dev/ryoku/docs/lithic/library/go v0.0.0-20261215071523-708ba3300861/go.mod h1:KaOAgjp5MJ9+PMhWHUA9C1tFFKyQatvdyypk9vjlriY=
+github.com/ryoku-dev/ryoku/docs/lithic/library/go v0.0.0-20261215085417-3b3643e2d5c5 h1:TLqiwioe2FDPTsLbjlfqoT4uXbLlfh2nUX49Te66b2w=
+github.com/ryoku-dev/ryoku/docs/lithic/library/go v0.0.0-20261215085417-3b3643e2d5c5/go.mod h1:KaOAgjp5MJ9+PMhWHUA9C1tFFKyQatvdyypk9vjlriY=
 github.com/sirupsen/logrus v1.9.3 h1:dueUQJ1C2q9oE3F7wvmSGAaVtTmUizReu6fjN8uqzbQ=
 github.com/sirupsen/logrus v1.9.3/go.mod h1:naHLuLoDiP4jHNo9R0sCBMtWGeIprob74mVsIT4qYEQ=
 github.com/stretchr/objx v0.1.0/go.mod h1:HFkY916IF+rwdDfMAkV7OtwuqBVzrE8GR6GFx+wExME=

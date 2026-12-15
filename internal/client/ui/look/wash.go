@@ -117,6 +117,11 @@ func (w *RowWash) PaintRow(gtx layout.Context, th *Theme, click *kit.Click, boun
 	base := palette.Mix(th.Paint(spec.Paint.RowPlane, th.R.Ground), th.Paint(spec.Paint.RowOn, th.R.Ground), chosen)
 	paint.FillShape(gtx.Ops, base, shape.Op(gtx.Ops))
 	area := shape.Push(gtx.Ops)
+	// a chosen row's layer and ripple take the ink of the container it stands on
+	w.plane.Ink = color.NRGBA{}
+	if selected {
+		w.plane.Ink = th.Paint(spec.Paint.RowOnInk, th.R.Ground)
+	}
 	w.plane.Wash(gtx, th.Theme, click, plane, 0, w.lit)
 	area.Pop()
 	if focused {

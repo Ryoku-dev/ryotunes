@@ -2,6 +2,7 @@ package look
 
 import (
 	"image"
+	"image/color"
 	"math"
 	"testing"
 	"time"
@@ -600,4 +601,32 @@ func TestSegmentedRowSettles(t *testing.T) {
 	selected = false
 	h.frame(draw)
 	h.settled("a row let go", draw)
+}
+
+// A chosen Material row's layer and ripple take the selection's ink, and a chip's take its own
+// content's, as Material's state layer takes the colour of what it lies under.
+func TestStateLayersTakeTheirContentInk(t *testing.T) {
+	h := newMotionHarness(t)
+	h.theme.Design = design.Material
+	spec := h.theme.Spec()
+	var wash RowWash
+	var click kit.Click
+	var chip flowChip
+	for _, selected := range []bool{false, true} {
+		h.frame(func(gtx layout.Context) {
+			wash.Update(gtx, h.theme, false, false)
+			wash.PaintRow(gtx, h.theme, &click, image.Rect(0, 0, 400, 72), 6, true, false, selected)
+			chip.layoutPlate(gtx, h.theme, "Rock", selected)
+		})
+		row, chipInk := color.NRGBA{}, h.theme.R.Paint(spec.Paint.ChipInk)
+		if selected {
+			row, chipInk = h.theme.R.Paint(spec.Paint.RowOnInk), h.theme.R.Paint(spec.Paint.ChipOnInk)
+		}
+		if wash.plane.Ink != row {
+			t.Errorf("selected %v: row layer ink = %v, want %v", selected, wash.plane.Ink, row)
+		}
+		if chip.plane.Ink != chipInk {
+			t.Errorf("selected %v: chip layer ink = %v, want %v", selected, chip.plane.Ink, chipInk)
+		}
+	}
 }
