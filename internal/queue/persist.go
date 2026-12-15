@@ -198,7 +198,8 @@ func (q *Queue) nowPlayingLocked() *model.PlaybackTrack {
 	}
 	track := q.ratedLocked(q.state.items[q.state.current])
 	return &model.PlaybackTrack{
-		VideoID: track.VideoID, Title: track.Title, Artists: track.Artists, ArtistID: track.ArtistID,
+		IsUpload: track.IsUpload,
+		VideoID:  track.VideoID, Title: track.Title, Artists: track.Artists, ArtistID: track.ArtistID,
 		ArtistRuns: append([]model.Artist(nil), track.ArtistRuns...), Thumbnail: track.Thumbnail,
 		Duration: track.Duration, StreamClient: q.streamClient, Rating: track.Rating,
 		Plays: track.Plays, Likes: track.Likes, Genre: track.Genre,

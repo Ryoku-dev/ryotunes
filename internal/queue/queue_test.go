@@ -24,6 +24,7 @@ import (
 type fakeTransport struct {
 	events   chan player.Event
 	loaded   []model.Stream
+	startAt  float64
 	seek     float64
 	pos      float64
 	paused   bool
@@ -37,7 +38,8 @@ type fakeTransport struct {
 func newFakeTransport() *fakeTransport {
 	return &fakeTransport{events: make(chan player.Event, 8), idle: true, paused: true}
 }
-func (f *fakeTransport) Load(_ context.Context, stream model.Stream, _ float64, paused bool) error {
+func (f *fakeTransport) Load(_ context.Context, stream model.Stream, startAt float64, paused bool) error {
+	f.startAt = startAt
 	f.loaded = append(f.loaded, stream)
 	f.paused, f.idle = paused, false
 	if f.onLoad != nil {
@@ -332,6 +334,23 @@ func TestPlayWithoutAnIDKeepsTheQueue(t *testing.T) {
 		t.Fatalf("queue = %v at %d, want [a b] at 1 untouched", got, q.state.current)
 	}
 }
+func TestHandoffStartsAtPhonePosition(t *testing.T) {
+	q, transport := testQueue(t, &fakeProvider{}, &fakeHooks{})
+	item := model.Track{VideoID: "abc123_DEF-", Title: "From phone"}
+	if err := q.PlayAt(context.Background(), item, 32.725); err != nil {
+		t.Fatal(err)
+	}
+	if transport.startAt != 32.725 || transport.seek != 0 || transport.paused || q.Playback().Position != 32.725 {
+		t.Fatalf("position=%v transport=%+v", q.Playback(), transport)
+	}
+	if err := q.PlayAt(context.Background(), item, -1); err == nil {
+		t.Fatal("accepted a negative position")
+	}
+	if err := q.Play(context.Background(), item); err != nil || transport.startAt != 0 {
+		t.Fatal("handoff position leaked into next play")
+	}
+}
+
 func TestPlayUsesDownloadedFileWithoutProviderResolution(t *testing.T) {
 	provider := &fakeProvider{}
 	loudness := -8.5

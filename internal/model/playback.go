@@ -64,6 +64,7 @@ type QueueIndex struct {
 
 // PlaybackTrack is the camelCase now-playing projection.
 type PlaybackTrack struct {
+	IsUpload     bool     `json:"isUpload,omitempty"`
 	VideoID      string   `json:"videoId"`
 	Title        string   `json:"title"`
 	Artists      string   `json:"artists"`

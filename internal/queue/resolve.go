@@ -25,6 +25,10 @@ const (
 )
 
 func (q *Queue) playIndex(ctx context.Context, index int, paused bool) error {
+	return q.playIndexAt(ctx, index, paused, nil)
+}
+
+func (q *Queue) playIndexAt(ctx context.Context, index int, paused bool, position *float64) error {
 	retries := 0
 	for {
 		q.mu.Lock()
@@ -61,11 +65,17 @@ func (q *Queue) playIndex(ctx context.Context, index int, paused bool) error {
 					moved := q.generation != gen
 					q.mu.Unlock()
 					if moved {
+						if position != nil {
+							return context.Canceled
+						}
 						return nil
 					}
 					continue
 				}
 				q.holdOn(index, gen, offlineMessage)
+				return err
+			}
+			if position != nil {
 				return err
 			}
 			if model.ProviderOf(item.VideoID) == model.ProviderLocal {
@@ -112,6 +122,13 @@ func (q *Queue) playIndex(ctx context.Context, index int, paused bool) error {
 			q.pendingSeek = 0
 			q.pendingSeekID = ""
 		}
+		if position != nil {
+			if gen != q.generation {
+				q.mu.Unlock()
+				return context.Canceled
+			}
+			startAt = *position
+		}
 		start := &playbackStart{track: item}
 		if q.state.sourceID != nil && !item.Queued && !item.QueuedEnd && !item.Autoplay {
 			start.playlistID = *q.state.sourceID
@@ -135,7 +152,7 @@ func (q *Queue) playIndex(ctx context.Context, index int, paused bool) error {
 			if q.pendingStart == start {
 				q.pendingStart = nil
 			}
-			if index+1 >= len(q.state.items) {
+			if position != nil || index+1 >= len(q.state.items) {
 				q.mu.Unlock()
 				return err
 			}
@@ -147,6 +164,9 @@ func (q *Queue) playIndex(ctx context.Context, index int, paused bool) error {
 		q.mu.Lock()
 		if q.generation != gen {
 			q.mu.Unlock()
+			if position != nil {
+				return context.Canceled
+			}
 			return nil
 		}
 		q.state.current = index
