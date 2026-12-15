@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## v2.13.1 - 2026-12-15
+
 - In Material, song lists, the queue and Recap's lists are grouped as Android's Settings groups them: each row on a plane of its own, 2 apart, rounder at the ends of the list, with its corners opening under the pointer and rounding fully while pressed. The chosen row takes the selection colour.
 
 ## v2.13.0 - 2026-12-14
