@@ -279,15 +279,17 @@ func (queue *Queue) layoutRow(gtx layout.Context, e *env.Env, entry queueEntry) 
 	bounds := image.Rect(0, 0, width, rowHeight)
 	rowClip := clip.Rect(bounds).Push(gtx.Ops)
 
-	// where you are, then the hover and press washes over it
+	// where you are, then the hover and press washes over it; a segmented style marks the
+	// playing row on its own plane
 	cut := gtx.Dp(queueRowCut)
-	if playing {
+	segmented := e.Th.Segmented()
+	if playing && !segmented {
 		item.selected.Layout(gtx, e.Th, bounds, 0, cut)
 	} else {
 		item.selected.Layout(gtx, e.Th, image.Rectangle{}, 0, cut)
 	}
 	hover, _ := item.wash.Update(gtx, e.Th, item.click.Hovered() || item.drag.active, item.click.Pressed() || item.drag.active)
-	item.wash.PaintOn(gtx, e.Th, &item.click, bounds, cut)
+	item.wash.PaintRow(gtx, e.Th, &item.click, bounds, cut, entry.ordinal == 1, entry.last, playing)
 
 	// the vein rule under the row, from the art to the end, still while the
 	// row leans
@@ -311,13 +313,16 @@ func (queue *Queue) layoutRow(gtx layout.Context, e *env.Env, entry queueEntry) 
 			})
 			item.children[3] = layout.Rigid(layout.Spacer{Width: 13}.Layout)
 			item.children[4] = layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
-				titleInk := e.Th.R.Fg
+				titleInk, artistInk := e.Th.R.Fg, e.Th.R.Fg2
 				if row.Item.Autoplay && !playing {
 					titleInk = e.Th.R.Fg2
 				}
+				if playing && segmented {
+					titleInk, artistInk = e.Th.RowOnInk(), e.Th.RowOnInk()
+				}
 				return layout.Flex{Axis: layout.Vertical, Alignment: layout.Start}.Layout(gtx,
 					layout.Rigid(kit.Text(e.Th.Theme, e.Th.T.Row, titleInk, queueTrackTitle(row.Item))),
-					layout.Rigid(kit.Text(e.Th.Theme, e.Th.T.Caption, e.Th.R.Fg2, strings.TrimSpace(row.Item.Artists))),
+					layout.Rigid(kit.Text(e.Th.Theme, e.Th.T.Caption, artistInk, strings.TrimSpace(row.Item.Artists))),
 				)
 			})
 			item.children[5] = layout.Rigid(layout.Spacer{Width: 8}.Layout)

@@ -502,14 +502,17 @@ func drawScaledIcon(gtx layout.Context, th *look.Theme, icon *widget.Icon, ink p
 // playing), its glyph pressing to .86.
 func (t *TrackTable) indexCell(gtx layout.Context, e *env.Env, row *trackRow, index, digits int, selected, playing, hot bool) layout.Dimensions {
 	gtx.Constraints = layout.Exact(image.Pt(gtx.Dp(48), gtx.Constraints.Max.Y))
-	quiet, active := e.Th.R.Fg3, e.Th.Accent.Ink
+	quiet, active, rest := e.Th.R.Fg3, e.Th.Accent.Ink, e.Th.R.Fg
 	if selected {
 		quiet = e.Th.R.Sel
+		if e.Th.Segmented() {
+			quiet, rest = e.Th.RowOnInk(), e.Th.RowOnInk()
+		}
 	}
 	scale := row.wash.GlyphScale()
 	return layout.Center.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 		if hot {
-			icon, ink := look.Icon.Play, e.Th.R.Fg
+			icon, ink := look.Icon.Play, rest
 			if playing {
 				icon, ink = look.Icon.Pause, active
 			}
@@ -527,6 +530,9 @@ func (t *TrackTable) titleCell(gtx layout.Context, e *env.Env, row *trackRow, tr
 	quiet := e.Th.R.Fg3
 	if selected {
 		quiet = e.Th.R.Fg2
+		if e.Th.Segmented() {
+			ink, quiet = e.Th.RowOnInk(), e.Th.RowOnInk()
+		}
 	}
 	if playing {
 		ink = e.Th.Accent.Ink
@@ -645,6 +651,9 @@ func (t *TrackTable) rowContent(gtx layout.Context, e *env.Env, row *trackRow, i
 	quiet := e.Th.R.Fg3
 	if selected {
 		quiet = e.Th.R.Fg2
+		if e.Th.Segmented() {
+			quiet = e.Th.RowOnInk()
+		}
 	}
 	children := row.rowChildren[:2]
 	children[0] = layout.Rigid(func(gtx layout.Context) layout.Dimensions {
@@ -754,7 +763,7 @@ func (t *TrackTable) Row(gtx layout.Context, e *env.Env, items []model.Track, in
 		t.selected = -1
 		t.selectionReady = true
 	}
-	height := gtx.Dp(e.Th.RowHeight())
+	height := gtx.Dp(e.Th.RowHeight()) + e.Th.RowGap(gtx)
 	size := gtx.Constraints.Constrain(image.Pt(gtx.Constraints.Max.X, height))
 	specGTX := gtx
 	specGTX.Constraints.Max.X = size.X
@@ -775,13 +784,15 @@ func (t *TrackTable) Row(gtx layout.Context, e *env.Env, items []model.Track, in
 	pressed := row.click.Pressed() || preview == kit.StatePressed
 	row.wash.Update(gtx, e.Th, hot, pressed)
 	cut := gtx.Dp(e.Th.Cut.Small)
+	// a segmented style marks the chosen row on its own plane, and its ring stays inside it
+	segmented := e.Th.Segmented()
 
 	rowGTX := gtx
 	rowGTX.Constraints = layout.Exact(size)
 	dims := row.click.Layout(rowGTX, func(gtx layout.Context) layout.Dimensions {
 		bounds := image.Rectangle{Max: size}
 		clipStack := clip.Rect(bounds).Push(gtx.Ops)
-		if selectionOpacity > 0 {
+		if selectionOpacity > 0 && !segmented {
 			// The one selection wash, in table space: each row paints its own
 			// slice of it, so it travels across the rows as one.
 			y := int(math.Round(float64((selectionAt - float32(index)) * float32(height))))
@@ -789,14 +800,14 @@ func (t *TrackTable) Row(gtx layout.Context, e *env.Env, items []model.Track, in
 			x := (size.X - w) / 2
 			kit.Fill(gtx, e.Th.Theme, image.Rect(x, y, x+w, y+height), cut, e.Th.SelectInk(selectionOpacity))
 		}
-		row.wash.PaintOn(gtx, e.Th, &row.click, bounds, cut)
+		row.wash.PaintRow(gtx, e.Th, &row.click, bounds, cut, index == 0, index == len(items)-1, selected)
 		lean := op.Offset(image.Pt(row.wash.Lean(gtx), 0)).Push(gtx.Ops)
 		t.rowContent(gtx, e, row, items, index, digits, spec, selected, playing, hot, mixed)
 		lean.Pop()
 		clipStack.Pop()
 		return layout.Dimensions{Size: size}
 	})
-	if gtx.Focused(&row.click.Clickable) {
+	if gtx.Focused(&row.click.Clickable) && !segmented {
 		kit.FocusRing(gtx, e.Th.Theme, image.Rectangle{Max: dims.Size}, cut)
 	}
 	pass := pointer.PassOp{}.Push(gtx.Ops)

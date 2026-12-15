@@ -160,6 +160,12 @@ files in the Ryoku repository. Nothing in this repository names a style.
 - `th.Waves()` (a style whose progress is wavy) and `Look.Slider` decide the
   seek bar, the volume and the faders (`look/scrubface.go`).
 - `look.RowWash.PaintOn` gives a row the style's hover, press and ripple.
+  `PaintRow` is the same for a row of a list (track tables, the queue, Recap):
+  where `th.Segmented()` (Material) each row stands on `RowPlane`, the
+  settings row gap apart, the run's ends at `Corner.Row` and its joins at
+  `Corner.RowInner`, which open to `RowHover` under the pointer and to
+  `Row` while held, focused or chosen. A chosen row stands on `RowOn` with
+  `th.RowOnInk()` text, and its ring is drawn inside it.
 - Covers (`look/art.go` `artRadius`) are capped at a quarter of the cover's
   shorter side, so a cover is a rounded square and never a circle. Artist
   portraits (octagons in Lithic) are circles.
@@ -412,7 +418,8 @@ precedent is a proposal for the owner to confirm.
   line, fades in over 240 and widens from .6 over 320. The first placement
   stands. Used by the sidebar tree, the bottom nav, track tables, the queue,
   the search suggestions and the equalizer strip; the Discord toggle's on
-  state wears the same wash.
+  state wears the same wash. In a segmented style the track tables and the
+  queue mark the chosen row on its own plane instead (`RowWash.PaintRow`).
 - Solid `sel` slabs are not used for navigation anywhere.
 
 ### Notices and Undo (`shell/environment.go`, `env/env.go`)

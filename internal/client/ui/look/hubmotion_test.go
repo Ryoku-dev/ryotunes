@@ -15,6 +15,8 @@ import (
 	"gioui.org/widget"
 
 	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/anim"
+	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/design"
+	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/kit"
 	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/palette"
 	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/symbols"
 	libtheme "github.com/ryoku-dev/ryoku/docs/lithic/library/go/theme"
@@ -533,4 +535,69 @@ func TestRowWashReversedMidwayIsContinuous(t *testing.T) {
 	if !near(hover, out) {
 		t.Fatalf("reversing the way out jumped from %v to %v", out, hover)
 	}
+}
+
+// TestSegmentedRowCorners pins Material's grouped list (components.md, segmented list): the
+// run's ends take the outer corner and its joins the inner one, a hovered join opens to the hover
+// corner without the outer one shrinking, and a held, focused or selected row is round all over.
+// Only Material segments its rows; the other styles keep PaintOn, Lithic its own wash.
+func TestSegmentedRowCorners(t *testing.T) {
+	spec := design.For(design.Material)
+	outer, inner, hover := int(spec.Corner.Row), int(spec.Corner.RowInner), int(spec.Corner.RowHover)
+	plane := image.Rect(0, 1, 400, 71)
+	for _, c := range []struct {
+		name              string
+		first, last       bool
+		hover, wide       float32
+		wantTop, wantFoot int
+	}{
+		{"first", true, false, 0, 0, outer, inner},
+		{"middle", false, false, 0, 0, inner, inner},
+		{"last", false, true, 0, 0, inner, outer},
+		{"only", true, true, 0, 0, outer, outer},
+		{"hovered middle", false, false, 1, 0, hover, hover},
+		{"hovered first", true, false, 1, 0, outer, hover},
+		{"held middle", false, false, 1, 1, outer, outer},
+		{"past its mark", false, false, 1.4, -.2, hover, hover},
+	} {
+		top, foot := segmentCorners(spec, 1, plane, c.first, c.last, c.hover, c.wide)
+		if top != c.wantTop || foot != c.wantFoot {
+			t.Errorf("%s row: corners %d over %d, want %d over %d", c.name, top, foot, c.wantTop, c.wantFoot)
+		}
+	}
+	if top, foot := segmentCorners(spec, 2, image.Rect(0, 0, 400, 10), true, true, 0, 0); top != 5 || foot != 5 {
+		t.Errorf("a 10 px row at twice the scale has corners %d and %d, want half its height", top, foot)
+	}
+	theme := NewTheme(palette.Signature(true), libtheme.Comfortable)
+	for _, style := range []design.Style{design.Lithic, design.Material, design.Adwaita, design.Fluent} {
+		theme.Design = style
+		if got := theme.Segmented(); got != (style == design.Material) {
+			t.Errorf("style %v segments its rows: %v", style, got)
+		}
+	}
+}
+
+// TestSegmentedRowSettles chooses and leaves a Material row and checks it rests after.
+func TestSegmentedRowSettles(t *testing.T) {
+	h := newMotionHarness(t)
+	h.theme.Design = design.Material
+	var wash RowWash
+	var click kit.Click
+	selected := false
+	draw := func(gtx layout.Context) {
+		wash.Update(gtx, h.theme, false, false)
+		wash.PaintRow(gtx, h.theme, &click, image.Rect(0, 0, 400, 72), 6, true, false, selected)
+	}
+	h.frame(draw)
+	selected = true
+	h.frame(draw)
+	h.advance(16 * time.Millisecond)
+	h.frame(draw)
+	if v := wash.chosen.Value(layout.Context{Now: h.now}); v <= 0 || v >= 1 {
+		t.Fatalf("a row chosen a frame ago stands at %v, want on its way", v)
+	}
+	h.settled("a chosen row", draw)
+	selected = false
+	h.frame(draw)
+	h.settled("a row let go", draw)
 }

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- In Material, song lists, the queue and Recap's lists are grouped as Android's Settings groups them: each row on a plane of its own, 2 apart, rounder at the ends of the list, with its corners opening under the pointer and rounding fully while pressed. The chosen row takes the selection colour.
+
 ## v2.13.0 - 2026-12-14
 
 - Ryotunes now looks like a real app of the style you picked in Ryoku Settings: Material 3 in Material, GNOME in Adwaita, Windows 11 in Fluent, and Lithic as before. Buttons, lists, menus, dialogs, the player bar and the equalizer all follow it. In a narrow window, chips scroll, titles keep their letters and nothing runs together.

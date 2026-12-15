@@ -300,7 +300,7 @@ func (p *Page) songs(e *env.Env) layout.Widget {
 			row := p.rowFor(song.Track.VideoID)
 			ordinal := index + 1
 			children = append(children, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-				return p.drawSong(gtx, e, row, ordinal, song)
+				return p.drawSong(gtx, e, row, ordinal, ordinal == len(p.recap.Songs), song)
 			}))
 		}
 		return layout.Flex{Axis: layout.Vertical}.Layout(gtx, children...)
@@ -314,14 +314,14 @@ func (p *Page) rowFor(id string) *recapRow {
 	return p.rows[id]
 }
 
-func (p *Page) drawSong(gtx layout.Context, e *env.Env, row *recapRow, ordinal int, song model.RecapTrack) layout.Dimensions {
+func (p *Page) drawSong(gtx layout.Context, e *env.Env, row *recapRow, ordinal int, last bool, song model.RecapTrack) layout.Dimensions {
 	th := e.Th
-	height := gtx.Dp(56)
+	height := gtx.Dp(56) + th.RowGap(gtx)
 	size := image.Pt(gtx.Constraints.Max.X, height)
 	row.wash.Update(gtx, th, row.click.Hovered(), row.click.Pressed())
 	dims := row.click.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 		bounds := image.Rectangle{Max: size}
-		row.wash.PaintOn(gtx, th, &row.click, bounds, gtx.Dp(th.Cut.Small))
+		row.wash.PaintRow(gtx, th, &row.click, bounds, gtx.Dp(th.Cut.Small), ordinal == 1, last, false)
 		lean := op.Offset(image.Pt(int(row.wash.Lean(gtx)), 0)).Push(gtx.Ops)
 		defer lean.Pop()
 		ordinalCell := gtx
@@ -379,25 +379,25 @@ func (p *Page) artists(e *env.Env) layout.Widget {
 				return widgets.RuledHead(gtx, e, "Your hands were on", strconv.Itoa(len(p.recap.Artists)), nil)
 			}),
 		}
-		for _, artist := range p.recap.Artists {
+		for index, artist := range p.recap.Artists {
 			line := artist
 			children = append(children, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-				return p.drawArtist(gtx, e, line)
+				return p.drawArtist(gtx, e, line, index == 0, index == len(p.recap.Artists)-1)
 			}))
 		}
 		return layout.Flex{Axis: layout.Vertical}.Layout(gtx, children...)
 	}
 }
 
-func (p *Page) drawArtist(gtx layout.Context, e *env.Env, line model.RecapArtist) layout.Dimensions {
+func (p *Page) drawArtist(gtx layout.Context, e *env.Env, line model.RecapArtist, first, last bool) layout.Dimensions {
 	th := e.Th
 	row := p.rowFor("artist:" + line.Name)
-	height := gtx.Dp(44)
+	height := gtx.Dp(44) + th.RowGap(gtx)
 	size := image.Pt(gtx.Constraints.Max.X, height)
 	row.wash.Update(gtx, th, row.click.Hovered(), row.click.Pressed())
 	dims := row.click.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 		bounds := image.Rectangle{Max: size}
-		row.wash.PaintOn(gtx, th, &row.click, bounds, gtx.Dp(th.Cut.Small))
+		row.wash.PaintRow(gtx, th, &row.click, bounds, gtx.Dp(th.Cut.Small), first, last, false)
 		lean := op.Offset(image.Pt(int(row.wash.Lean(gtx)), 0)).Push(gtx.Ops)
 		defer lean.Pop()
 		nameCell := gtx
@@ -447,25 +447,25 @@ func (p *Page) firstHeard(e *env.Env) layout.Widget {
 				return widgets.RuledHead(gtx, e, "First heard this week", strconv.Itoa(p.recap.NewSongs), nil)
 			}),
 		}
-		for _, song := range fresh {
+		for index, song := range fresh {
 			line := song
 			children = append(children, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-				return p.drawHeard(gtx, e, line)
+				return p.drawHeard(gtx, e, line, index == 0, index == len(fresh)-1)
 			}))
 		}
 		return layout.Flex{Axis: layout.Vertical}.Layout(gtx, children...)
 	}
 }
 
-func (p *Page) drawHeard(gtx layout.Context, e *env.Env, song model.RecapTrack) layout.Dimensions {
+func (p *Page) drawHeard(gtx layout.Context, e *env.Env, song model.RecapTrack, first, last bool) layout.Dimensions {
 	th := e.Th
 	row := p.rowFor("heard:" + song.Track.VideoID)
-	height := gtx.Dp(44)
+	height := gtx.Dp(44) + th.RowGap(gtx)
 	size := image.Pt(gtx.Constraints.Max.X, height)
 	row.wash.Update(gtx, th, row.click.Hovered(), row.click.Pressed())
 	dims := row.click.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 		bounds := image.Rectangle{Max: size}
-		row.wash.PaintOn(gtx, th, &row.click, bounds, gtx.Dp(th.Cut.Small))
+		row.wash.PaintRow(gtx, th, &row.click, bounds, gtx.Dp(th.Cut.Small), first, last, false)
 		lean := op.Offset(image.Pt(int(row.wash.Lean(gtx)), 0)).Push(gtx.Ops)
 		defer lean.Pop()
 		artStack := op.Offset(image.Pt(gtx.Dp(13), (height-gtx.Dp(32))/2)).Push(gtx.Ops)

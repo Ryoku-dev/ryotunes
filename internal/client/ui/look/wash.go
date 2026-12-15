@@ -5,9 +5,12 @@ import (
 	"image/color"
 
 	"gioui.org/layout"
+	"gioui.org/op/clip"
+	"gioui.org/op/paint"
 	"gioui.org/unit"
 
 	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/anim"
+	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/design"
 	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/kit"
 	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/palette"
 )
@@ -32,9 +35,12 @@ const (
 // reduced motion every change is immediate.
 type RowWash struct {
 	hover, press anim.Spring
-	ready        bool
-	hovered      float32
-	pressed      float32
+	// a segmented row's selection and keyboard focus, which round its corners; the selection
+	// also turns its plane
+	chosen, focus anim.Spring
+	ready         bool
+	hovered       float32
+	pressed       float32
 	// still: the style neither leans a row nor shrinks its glyph
 	still bool
 	lit   bool
@@ -47,6 +53,7 @@ func (w *RowWash) Update(gtx layout.Context, th *Theme, hovered, pressed bool) (
 	if !w.ready {
 		w.ready = true
 		w.hover.Omega, w.press.Omega = hoverSpring, pressSpring
+		w.chosen.Omega, w.focus.Omega = hoverSpring, hoverSpring
 		w.hover.Snap(0)
 		w.press.Snap(0)
 	}
@@ -82,6 +89,62 @@ func (w *RowWash) PaintOn(gtx layout.Context, th *Theme, click *kit.Click, bound
 	scale := max(gtx.Metric.PxPerDp, 1)
 	corner := th.Design.Corner(float32(cut)/scale, float32(bounds.Dx())/scale, float32(bounds.Dy())/scale)
 	w.plane.Wash(gtx, th.Theme, click, bounds, corner, w.lit)
+}
+
+// PaintRow is PaintOn for one row of a list, first and last marking the ends of its run. Where
+// the style's rows are segmented (Material, as Android's Settings) each row is a plane of its
+// own, the style's row gap from the next: the run's ends take the outer corner and the joins the
+// inner one, which opens to the hover corner under the pointer and fully round while held,
+// focused or selected, on the wash's springs, which never pass their mark. A selected row stands
+// on RowOn. The style's state layer, ripple and ring follow the row's live shape.
+func (w *RowWash) PaintRow(gtx layout.Context, th *Theme, click *kit.Click, bounds image.Rectangle, cut int, first, last, selected bool) {
+	if !th.Segmented() {
+		w.PaintOn(gtx, th, click, bounds, cut)
+		return
+	}
+	spec := th.Spec()
+	gap := th.RowGap(gtx)
+	plane := image.Rect(bounds.Min.X, bounds.Min.Y+gap/2, bounds.Max.X, bounds.Max.Y-(gap-gap/2))
+	if plane.Empty() {
+		return
+	}
+	focused := gtx.Focused(&click.Clickable)
+	w.chosen.Set(boolValue(selected))
+	w.focus.Set(boolValue(focused))
+	chosen := w.chosen.Value(gtx)
+	top, bottom := segmentCorners(spec, max(gtx.Metric.PxPerDp, 1), plane, first, last, w.hovered, max(w.pressed, chosen, w.focus.Value(gtx)))
+	shape := clip.RRect{Rect: plane, NW: top, NE: top, SE: bottom, SW: bottom}
+	base := palette.Mix(th.Paint(spec.Paint.RowPlane, th.R.Ground), th.Paint(spec.Paint.RowOn, th.R.Ground), chosen)
+	paint.FillShape(gtx.Ops, base, shape.Op(gtx.Ops))
+	area := shape.Push(gtx.Ops)
+	w.plane.Wash(gtx, th.Theme, click, plane, 0, w.lit)
+	area.Pop()
+	if focused {
+		// the ring stays inside the row, where the next one cannot cover it
+		width := max(1, gtx.Dp(unit.Dp(spec.Size.FocusRingWidth)))
+		half := width / 2
+		ring := clip.RRect{Rect: plane.Inset(half), NW: max(0, top-half), NE: max(0, top-half), SE: max(0, bottom-half), SW: max(0, bottom-half)}
+		paint.FillShape(gtx.Ops, th.Paint(spec.Paint.Focus, base), clip.Stroke{Path: ring.Path(gtx.Ops), Width: float32(width)}.Op())
+	}
+}
+
+// segmentCorners is a segmented row's top and bottom radius in pixels: the outer corner at the
+// ends of its run, the inner one at its joins, opened by hover toward the hover corner and by wide
+// toward the outer, each held to half the row.
+func segmentCorners(spec *design.Spec, scale float32, plane image.Rectangle, first, last bool, hover, wide float32) (top, bottom int) {
+	w, h := float32(plane.Dx()), float32(plane.Dy())
+	outer := design.Part(spec.Corner.Row*scale, w, h)
+	inner := design.Part(spec.Corner.RowInner*scale, w, h)
+	inner += (design.Part(spec.Corner.RowHover*scale, w, h) - inner) * clamp01(hover)
+	inner += (outer - inner) * clamp01(wide)
+	top, bottom = int(inner+.5), int(inner+.5)
+	if first {
+		top = int(outer + .5)
+	}
+	if last {
+		bottom = int(outer + .5)
+	}
+	return top, bottom
 }
 
 // Lean is the row's rightward lean, in pixels, at the current hover.

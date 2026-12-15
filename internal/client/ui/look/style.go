@@ -24,6 +24,25 @@ import (
 // Engraved reports whether the style asks for Lithic's ornaments.
 func (theme *Theme) Engraved() bool { return theme.Spec().Look.Engraved }
 
+// Segmented reports whether the style lays a list out as a group of rows on planes of their
+// own (Material), which RowWash.PaintRow draws.
+func (theme *Theme) Segmented() bool { return theme.Spec().Look.Rows == "segmented" }
+
+// RowGap is the room between two rows of a segmented list (Material's 2), which
+// RowWash.PaintRow keeps inside the bounds it is given; 0 in the other styles. A row adds it
+// to its slot so its plane keeps the row's own height.
+func (theme *Theme) RowGap(gtx layout.Context) int {
+	if !theme.Segmented() {
+		return 0
+	}
+	return gtx.Dp(unit.Dp(theme.Spec().Size.SettingsRowGap))
+}
+
+// RowOnInk is the ink on a segmented row that is chosen (onSecondaryContainer in Material).
+func (theme *Theme) RowOnInk() color.NRGBA {
+	return theme.Paint(theme.Spec().Paint.RowOnInk, theme.R.Ground)
+}
+
 // Waves reports whether the style draws a running line as a wave; a track
 // under a round knob stays straight.
 func (theme *Theme) Waves() bool { return theme.Spec().Look.Slider != "knob" }
