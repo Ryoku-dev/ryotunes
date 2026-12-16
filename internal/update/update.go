@@ -225,7 +225,7 @@ func fetchRelease(ctx context.Context, current string, mgr manager) (*release, e
 // follows stable releases.
 func selectRelease(releases []release, current string, mgr manager) *release {
 	running, known := parseVersion(current)
-	prerelease := version.Prerelease && known && running.major >= firstPrereleaseLine
+	prerelease := version.Prerelease() && known && running.major >= firstPrereleaseLine
 	var best *release
 	var bestVersion semver
 	for i := range releases {

@@ -12,6 +12,7 @@ fi
 
 go vet ./...
 go test ./...
+./release/test-release-tracks.sh
 CGO_ENABLED=0 go build -trimpath ./cmd/ryotunes-cli ./cmd/ryotunes-sync
 
 version=$(tr -d '[:space:]' < VERSION)

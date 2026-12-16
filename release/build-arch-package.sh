@@ -4,6 +4,10 @@ set -euo pipefail
 
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 out=${1:-$root/dist}
+# true builds an unstable package that follows prereleases, false a stable one.
+prerelease=${RYOTUNES_PRERELEASE:-true}
+[[ $prerelease == true || $prerelease == false ]] || { echo 'RYOTUNES_PRERELEASE must be true or false.' >&2; exit 2; }
+export RYOTUNES_PRERELEASE=$prerelease
 
 if [[ $(id -u) -eq 0 ]]; then
   pacman -Syu --noconfirm --needed base-devel git go sudo
@@ -12,7 +16,7 @@ if [[ $(id -u) -eq 0 ]]; then
   chmod 440 /etc/sudoers.d/builder
   chown -R builder:builder "$root"
   install -d -o builder -g builder "$out"
-  exec sudo -u builder -H bash "${BASH_SOURCE[0]}" "$out"
+  exec sudo -u builder -H env RYOTUNES_PRERELEASE="$prerelease" bash "${BASH_SOURCE[0]}" "$out"
 fi
 
 command -v makepkg >/dev/null || { echo 'makepkg is required.' >&2; exit 1; }

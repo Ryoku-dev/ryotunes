@@ -2,6 +2,9 @@ name: Release
 
 # Every push to main publishes a stable release, every push to unstable-dev a
 # prerelease. Ryoku's stable and unstable channels take each from here.
+# The workflow only tags the pushed commit: it never commits or pushes a
+# branch (hyperion aside), so the desktop's split of apps/ryotunes stays a
+# fast-forward. Version and track are build inputs.
 on:
   push:
     branches: [main, unstable-dev]
@@ -23,36 +26,37 @@ jobs:
     runs-on: ubuntu-24.04
     outputs:
       commit: ${{ steps.reserve.outputs.commit }}
+      version: ${{ steps.reserve.outputs.version }}
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.ref_name }}
+          ref: ${{ github.sha }}
           fetch-depth: 0
       - name: Reserve the version
         id: reserve
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          # Two pushes close together leave the second run nothing new to release.
+          # A commit already released on this track is not released again.
           for tag in $(git tag --points-at HEAD 'v*'); do
             [[ $(gh release view "$tag" --json isPrerelease --jq .isPrerelease) != "$PRERELEASE" ]] || exit 0
           done
+          # VERSION is the floor of the line; the tags pick the next free patch.
           version=$(release/next-version.sh)
-          release/sync-version.sh "$version" --release
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git diff --quiet || git commit -am "release: v$version"
           git tag "v$version"
-          git push --atomic origin "HEAD:refs/heads/$GITHUB_REF_NAME" "refs/tags/v$version"
-          # Ryoku installs from before the rename check releases against hyperion.
+          git push origin "refs/tags/v$version"
+          # Ryoku installs from before the rename, and the Nix port, follow hyperion.
           [[ $GITHUB_REF_NAME == main ]] || git push --force origin HEAD:refs/heads/hyperion
           echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
 
   package:
     needs: version
     if: needs.version.outputs.commit
     runs-on: ubuntu-24.04
     container: archlinux:latest
+    env:
+      RELEASE_VERSION: ${{ needs.version.outputs.version }}
     steps:
       - name: Install checkout prerequisites
         run: pacman -Syu --noconfirm --needed git glibc
@@ -60,14 +64,20 @@ jobs:
         with:
           ref: ${{ needs.version.outputs.commit }}
           fetch-depth: 0
+      - name: Write the release version into the checkout
+        # Uncommitted: the archive, notes and package carry it, no branch does.
+        run: release/sync-version.sh "$RELEASE_VERSION" --release
       - name: Build source archive and notes
         run: |
-          version=$(tr -d '[:space:]' < VERSION)
+          version=$RELEASE_VERSION
           mkdir -p dist
-          git archive --format=tar --prefix="ryotunes-$version/" HEAD | gzip -n > "dist/ryotunes-$version.tar.gz"
+          git add -u
+          git archive --format=tar --prefix="ryotunes-$version/" "$(git write-tree)" | gzip -n > "dist/ryotunes-$version.tar.gz"
           (cd dist && sha256sum "ryotunes-$version.tar.gz" > "ryotunes-$version.tar.gz.sha256")
           ./release/release-notes.sh "$version" > dist/RELEASE_NOTES.md
       - name: Build Arch package
+        env:
+          RYOTUNES_PRERELEASE: ${{ env.PRERELEASE }}
         run: ./release/build-arch-package.sh "$PWD/dist"
       - uses: actions/upload-artifact@v4
         with:
@@ -89,8 +99,9 @@ jobs:
       - name: Publish GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
+          RELEASE_VERSION: ${{ needs.version.outputs.version }}
         run: |
-          version=$(tr -d '[:space:]' < VERSION)
+          version=$RELEASE_VERSION
           tag="v$version"
           # Ryoku's apprelease lane and the in-app updater both read exactly these names:
           # the epochless package and its sha256sum sidecar.
