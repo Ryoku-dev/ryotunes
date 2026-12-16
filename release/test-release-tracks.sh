@@ -35,6 +35,11 @@ fi
 grep -qF 'internal/version.prerelease=${RYOTUNES_PRERELEASE:-true}' release/arch/PKGBUILD \
   || fail 'release/arch/PKGBUILD does not pass the track to the build'
 
+# The container package job runs git on the checkout, which needs the
+# workspace trusted outside checkout's temporary HOME.
+grep -q 'git config --global --add safe.directory "$GITHUB_WORKSPACE"' .github/workflows/release.yml \
+  || fail 'the package job runs git in a container without trusting the workspace'
+
 # 3. The workflow has no commit, and pushes only tags and hyperion.
 workflow=.github/workflows/release.yml
 ! grep -nE '\bgit\b.*\bcommit\b' "$workflow" || fail "$workflow commits"

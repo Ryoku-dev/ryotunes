@@ -81,6 +81,9 @@ jobs:
         run: |
           version=$RELEASE_VERSION
           mkdir -p dist
+          # checkout trusts the workspace only in a temporary HOME; the
+          # container's root git refuses the runner-owned checkout otherwise.
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
           git add -u
           git archive --format=tar --prefix="ryotunes-$version/" "$(git write-tree)" | gzip -n > "dist/ryotunes-$version.tar.gz"
           (cd dist && sha256sum "ryotunes-$version.tar.gz" > "ryotunes-$version.tar.gz.sha256")
