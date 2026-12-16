@@ -12,7 +12,7 @@ Run the installer from a clone or release source archive:
 
 The script:
 
-1. takes the release named in the checkout's `VERSION` (2.0 is a prerelease, which GitHub's latest release never names);
+1. takes the version you pass (`./release/void/install.sh X.Y.Z`), else the newest release tag in the clone's history on the `VERSION` major line, else `VERSION` itself, which is what a release source archive carries;
 2. downloads the package and its SHA-256 sidecar;
 3. verifies the checksum;
 4. removes the systemd files;

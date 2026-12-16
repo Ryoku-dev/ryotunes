@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # Install or update Ryotunes on Void by repacking the verified Arch release asset.
+# Usage: install.sh [X.Y.Z]
 set -euo pipefail
 
 repo=ryoku-dev/ryotunes
@@ -15,10 +16,17 @@ depends=$(
   done < "$root/release/void/depends"
 )
 
-# The release matching this checkout: GitHub's /latest is the stable 1.x line, while this
-# tree may be a 2.x prerelease that /latest never names.
-version=$(tr -d '[:space:]' < "$root/VERSION")
-[[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo 'VERSION must hold X.Y.Z.' >&2; exit 1; }
+# The version given, else the newest release tag in this checkout's history on
+# VERSION's major line. VERSION alone is only the floor of that line; a source
+# archive has no history and carries the release's own VERSION.
+version=${1:-}
+if [[ -z $version ]]; then
+  floor=$(tr -d '[:space:]' < "$root/VERSION")
+  version=$(git -C "$root" tag --merged HEAD --sort=-v:refname "v${floor%%.*}.*" 2>/dev/null \
+    | sed -nE 's/^v([0-9]+\.[0-9]+\.[0-9]+)$/\1/p' | head -n1 || true)
+  version=${version:-$floor}
+fi
+[[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo 'Expected a version X.Y.Z.' >&2; exit 1; }
 tag="v$version"
 package="ryotunes-$version-1-x86_64.pkg.tar.zst"
 

@@ -27,6 +27,7 @@ jobs:
     outputs:
       commit: ${{ steps.reserve.outputs.commit }}
       version: ${{ steps.reserve.outputs.version }}
+      previous: ${{ steps.reserve.outputs.previous }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -37,10 +38,17 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          # A re-run of an older push would release an older commit over a newer one.
+          [[ $(git rev-parse HEAD) == "$(git ls-remote origin "refs/heads/$GITHUB_REF_NAME" | cut -f1)" ]] \
+            || { echo "No longer the tip of $GITHUB_REF_NAME: the newer push releases."; exit 0; }
           # A commit already released on this track is not released again.
           for tag in $(git tag --points-at HEAD 'v*'); do
             [[ $(gh release view "$tag" --json isPrerelease --jq .isPrerelease) != "$PRERELEASE" ]] || exit 0
           done
+          # The notes leave out what this track has already shipped.
+          previous=$(gh release list --limit 1000 --json tagName,isPrerelease \
+            --jq ".[] | select(.isPrerelease == $PRERELEASE) | .tagName" \
+            | grep -xF -f - <(git tag --merged HEAD --sort=-v:refname 'v*') | head -n1 || true)
           # VERSION is the floor of the line; the tags pick the next free patch.
           version=$(release/next-version.sh)
           git tag "v$version"
@@ -49,6 +57,7 @@ jobs:
           [[ $GITHUB_REF_NAME == main ]] || git push --force origin HEAD:refs/heads/hyperion
           echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
           echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "previous=$previous" >> "$GITHUB_OUTPUT"
 
   package:
     needs: version
@@ -57,6 +66,7 @@ jobs:
     container: archlinux:latest
     env:
       RELEASE_VERSION: ${{ needs.version.outputs.version }}
+      PREVIOUS_RELEASE: ${{ needs.version.outputs.previous }}
     steps:
       - name: Install checkout prerequisites
         run: pacman -Syu --noconfirm --needed git glibc
@@ -74,7 +84,7 @@ jobs:
           git add -u
           git archive --format=tar --prefix="ryotunes-$version/" "$(git write-tree)" | gzip -n > "dist/ryotunes-$version.tar.gz"
           (cd dist && sha256sum "ryotunes-$version.tar.gz" > "ryotunes-$version.tar.gz.sha256")
-          ./release/release-notes.sh "$version" > dist/RELEASE_NOTES.md
+          ./release/release-notes.sh "$version" "$PREVIOUS_RELEASE" > dist/RELEASE_NOTES.md
       - name: Build Arch package
         env:
           RYOTUNES_PRERELEASE: ${{ env.PRERELEASE }}

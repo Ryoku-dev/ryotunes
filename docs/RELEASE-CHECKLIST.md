@@ -14,8 +14,9 @@ minor or major version:
    `CHANGELOG.md`, with an empty `## Unreleased` above it.
 
 For a small fix, write the notes under `## Unreleased`. The release notes take
-them under the new version's heading; the workflow commits nothing, so move them
-to a version heading yourself when you next bump `VERSION`.
+the lines that were not yet in `CHANGELOG.md` at the previous release on the same
+track; the workflow commits nothing, so move them to a version heading yourself
+when you next bump `VERSION`.
 
 The track is a build flag, not a committed value: a stable build passes
 `-X github.com/ryoku-dev/ryotunes/internal/version.prerelease=false`, and a
@@ -76,4 +77,4 @@ The package must contain `ryotunes`, `ryotunesd`, `ryotunes-cli`, `ryotunes-sync
 4. Confirm the release has the package, package checksum, source archive and source checksum.
 5. Confirm the release notes come from the matching changelog section.
 6. Install the published package on an Arch or Ryoku system, Quit Ryotunes, reopen it and confirm the client and daemon report the new version.
-7. Run `./release/void/install.sh` on Void and confirm the glibc check and xbps upgrade complete.
+7. Run `./release/void/install.sh X.Y.Z` on Void and confirm the glibc check and xbps upgrade complete.

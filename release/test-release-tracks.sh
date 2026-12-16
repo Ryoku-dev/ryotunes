@@ -52,8 +52,11 @@ step=$(awk '
 ' "$workflow")
 [[ -n $step ]] || fail "no Reserve the version step in $workflow"
 mkdir -p "$work/bin" "$work/app/release"
-# shellcheck disable=SC2016 # expanded by the stub when it runs
-printf '#!/bin/sh\nprintf "%%s\\n" "${GH_STUB_PRERELEASE:-}"\n' > "$work/bin/gh"
+# `release list` gives the tags already released on this track, as its --jq filter would.
+cat > "$work/bin/gh" <<'STUB'
+#!/bin/sh
+if [ "$1 $2" = 'release list' ]; then printf '%s\n' ${GH_STUB_LIST:-}; else printf '%s\n' "${GH_STUB_PRERELEASE:-}"; fi
+STUB
 chmod +x "$work/bin/gh"
 git init -q --bare -b unstable-dev "$work/origin.git"
 cp VERSION "$work/app/"
@@ -69,15 +72,17 @@ cp release/next-version.sh "$work/app/release/"
 )
 run_step() {
   (cd "$work/app" && : > "$work/out" && PATH="$work/bin:$PATH" GITHUB_OUTPUT="$work/out" \
-    GITHUB_REF_NAME=$1 PRERELEASE=$2 GH_STUB_PRERELEASE=${3:-} bash -eo pipefail -c "$step" 2>"$work/err") \
+    GITHUB_REF_NAME=$1 PRERELEASE=$2 GH_STUB_PRERELEASE=${3:-} GH_STUB_LIST=${4:-} bash -eo pipefail -c "$step" >/dev/null 2>"$work/err") \
     || { cat "$work/err" >&2; fail "the tagging step failed on $1"; }
 }
 head=$(git -C "$work/app" rev-parse HEAD)
+floor_tag=v$(tr -d '[:space:]' < VERSION)
 for branch in unstable-dev main; do
   prerelease=true
   [[ $branch != main ]] || prerelease=false
-  run_step "$branch" "$prerelease"
+  run_step "$branch" "$prerelease" '' "$floor_tag"
   version=$(sed -n 's/^version=//p' "$work/out")
+  grep -qxF "previous=$floor_tag" "$work/out" || fail "the $branch step does not name the previous release"
   [[ $(git -C "$work/app" rev-parse HEAD) == "$head" ]] || fail "the $branch step made a commit"
   [[ $(git -C "$work/origin.git" rev-parse "refs/heads/$branch") == "$head" ]] || fail "the $branch step moved $branch"
   [[ $(git -C "$work/origin.git" rev-parse "refs/tags/v$version^{commit}") == "$head" ]] || fail "v$version is not on the pushed commit"
@@ -88,5 +93,62 @@ done
 # A commit already released on this track is left alone.
 run_step unstable-dev true true
 [[ ! -s $work/out ]] || fail 'a released commit was tagged again'
+# A re-run of an older push releases nothing once the branch has moved on.
+tags=$(git -C "$work/origin.git" tag)
+(cd "$work/app" && git commit -q --allow-empty -m newer && git push -q origin HEAD:refs/heads/unstable-dev && git checkout -q --detach HEAD^)
+run_step unstable-dev true
+[[ ! -s $work/out ]] || fail 'a re-run released a commit that is no longer the branch tip'
+[[ $(git -C "$work/origin.git" rev-parse refs/heads/hyperion) == "$head" ]] || fail 'a re-run moved hyperion'
+[[ $(git -C "$work/origin.git" tag) == "$tags" ]] || fail 'a re-run pushed a tag'
+
+# 4. Release notes leave out lines already in CHANGELOG.md at the previous release.
+notes=$work/notes
+mkdir -p "$notes/release"
+cp release/release-notes.sh "$notes/release/"
+(
+  cd "$notes"
+  git init -q
+  printf '# Changelog\n\n## Unreleased\n\n- Fixed a thing.\n\n## v1.0.0 - 2026-01-01\n\n- First.\n' > CHANGELOG.md
+  git add -A
+  git commit -qm one
+  git tag v1.0.1
+  sed -i -e 's/^- Fixed a thing\.$/- Fixed a thing.\n\n- Fixed another thing./' \
+    -e 's/^## Unreleased$/## Unreleased\n\n## v1.0.2 - 2026-01-02/' CHANGELOG.md
+)
+all=$(bash "$notes/release/release-notes.sh" 1.0.2)
+new=$(bash "$notes/release/release-notes.sh" 1.0.2 v1.0.1)
+for line in '- Fixed a thing.' '- Fixed another thing.'; do
+  grep -qxF -- "$line" <<<"$all" || fail "release notes without a previous release lost a line: $all"
+done
+grep -qxF -- '- Fixed another thing.' <<<"$new" || fail "release notes lost the new line: $new"
+! grep -qxF -- '- Fixed a thing.' <<<"$new" || fail "release notes repeat what the previous release shipped: $new"
+! grep -qxF -- '- First.' <<<"$new" || fail "release notes run into the next section: $new"
+
+# 5. The Void installer takes the newest release in the clone's history, not the VERSION floor.
+void=$work/void
+mkdir -p "$void/release/void" "$void/bin"
+cp release/void/install.sh release/void/depends "$void/release/void/"
+printf '2.0.0\n' > "$void/VERSION"
+for tool in xbps-create bsdtar; do printf '#!/bin/sh\n' > "$void/bin/$tool"; done
+printf '#!/bin/sh\nprintf "%%s\\n" "$@" >> "%s"\nexit 22\n' "$void/urls" > "$void/bin/curl"
+chmod +x "$void/bin/"*
+void_url() {
+  : > "$void/urls"
+  (cd "$work" && PATH="$void/bin:$PATH" bash "$void/release/void/install.sh" "$@" >/dev/null 2>&1) || true
+  grep -o 'releases/download/[^/]*/' "$void/urls" | head -n1
+}
+[[ $(void_url) == releases/download/v2.0.0/ ]] || fail 'the Void installer does not fall back to VERSION outside a clone'
+(
+  cd "$void"
+  git init -q
+  git add -A
+  git commit -qm base
+  git tag v2.0.0
+  git tag v2.0.9
+  git tag v2.0.10
+  git tag v3.0.0 "$(git commit-tree -m other "HEAD^{tree}")"
+)
+[[ $(void_url) == releases/download/v2.0.10/ ]] || fail 'the Void installer does not take the newest release tag on its line'
+[[ $(void_url 2.0.9) == releases/download/v2.0.9/ ]] || fail 'the Void installer ignores the version it was given'
 
 printf 'release track checks passed\n'
