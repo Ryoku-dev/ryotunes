@@ -55,3 +55,16 @@ func TestTrackFromCardPreservesIdentity(t *testing.T) {
 		t.Fatalf("identity fields were not preserved: %#v", track)
 	}
 }
+
+// Issue 46: every Shuffle button sends row 0, which pinned the opener to the
+// first song. A shuffle sends no row so the daemon picks a random one.
+func TestPlayCollectionShuffleLeavesTheOpenerToTheDaemon(t *testing.T) {
+	t.Parallel()
+	items := []model.Track{{VideoID: "a"}, {VideoID: "b"}}
+	if params := playCollectionParams(items, 0, "list", "List", true, nil); params.Start != nil {
+		t.Fatalf("shuffle start = %d, want none", *params.Start)
+	}
+	if params := playCollectionParams(items, 1, "list", "List", false, nil); params.Start == nil || *params.Start != 1 {
+		t.Fatalf("play start = %v, want 1", params.Start)
+	}
+}

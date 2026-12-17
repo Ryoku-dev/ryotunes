@@ -160,16 +160,24 @@ func Play(e *env.Env, t model.Track) {
 }
 
 // PlayCollection replaces the queue with a collection and starts at the requested row.
+// A shuffle leaves the row to the daemon, which opens on a random song.
 func PlayCollection(e *env.Env, items []model.Track, start int, sourceID, sourceName string, shuffle bool, continuation *string) {
+	Call[protocol.Null](e, protocol.MethodPlayPlaylist, playCollectionParams(items, start, sourceID, sourceName, shuffle, continuation), resultToast(e, ""))
+}
+
+func playCollectionParams(items []model.Track, start int, sourceID, sourceName string, shuffle bool, continuation *string) protocol.PlayPlaylistParams {
 	items = append([]model.Track(nil), items...)
-	params := protocol.PlayPlaylistParams{Items: items, Start: &start, Shuffle: &shuffle, Continuation: continuation}
+	params := protocol.PlayPlaylistParams{Items: items, Shuffle: &shuffle, Continuation: continuation}
+	if !shuffle {
+		params.Start = &start
+	}
 	if sourceID != "" {
 		params.SourceID = &sourceID
 	}
 	if sourceName != "" {
 		params.SourceName = &sourceName
 	}
-	Call[protocol.Null](e, protocol.MethodPlayPlaylist, params, resultToast(e, ""))
+	return params
 }
 
 func queueContext(from string) *model.QueueContext {

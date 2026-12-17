@@ -185,6 +185,10 @@ func (q *Queue) PlayPlaylist(ctx context.Context, items []model.Track, start *in
 		return errors.New("queue index out of range")
 	}
 	items, index, _ = dropUnplayable(cloneTracks(items), index, index)
+	random := shuffle && start == nil
+	if random && len(items) > 0 {
+		index = 0 // picked under the lock, which guards the rng
+	}
 	if index < 0 {
 		return errNothingToPlay
 	}
@@ -192,7 +196,18 @@ func (q *Queue) PlayPlaylist(ctx context.Context, items []model.Track, start *in
 		items[i] = cleanQueueFlags(items[i])
 	}
 	q.mu.Lock()
+	if random {
+		// no row picked: a shuffle opens on a random song, as 1.x did
+		index = q.rng.IntN(len(items))
+	}
 	manual := upcomingManual(q.state.items, q.state.current)
+	ordered := slices.Insert(cloneTracks(items), index+1, manual...)
+	if random {
+		// the opener goes first so every other song is still ahead of it
+		opener := items[index]
+		items = slices.Insert(slices.Delete(items, index, index+1), 0, opener)
+		index = 0
+	}
 	items = slices.Insert(items, index+1, manual...)
 	q.generation++
 	gen := q.generation
@@ -201,7 +216,7 @@ func (q *Queue) PlayPlaylist(ctx context.Context, items []model.Track, start *in
 		q.state.radioSeed = *sourceID
 	}
 	if shuffle {
-		q.state.shuffleOrig = cloneTracks(q.state.items)
+		q.state.shuffleOrig = ordered
 		q.shuffleUpcomingLocked()
 	}
 	q.stopAfterCurrent = false

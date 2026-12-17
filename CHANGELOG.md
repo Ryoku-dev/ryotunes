@@ -7,6 +7,7 @@
 - The queue keeps the songs before the one playing under Earlier, so you can scroll up to play one again, add it to a playlist or start a radio from it. Songs Ryotunes suggests sit under Recommended, apart from the ones you queued.
 - YouTube Music playlists show only their own songs, with each song's own cover, and stop at the last one instead of filling up with suggestions. The first song of a playlist plays what its row says, and playing a playlist no longer adds suggested songs to the queue.
 - The player bar uses the whole width of the window, a long song name scrolls past under the pointer, and Home and Library work from Now Playing.
+- Shuffle on a playlist, album or artist starts on a random song instead of always the first one.
 
 ## v2.13.4 - 2026-12-15
 

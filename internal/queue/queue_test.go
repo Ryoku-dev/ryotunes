@@ -10,6 +10,7 @@ import (
 	"net"
 	"net/url"
 	"reflect"
+	"slices"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -216,6 +217,51 @@ func TestShuffleUnshuffleRestoresOrder(t *testing.T) {
 	}
 	if got := ids(q.state.items); !reflect.DeepEqual(got, original) {
 		t.Fatalf("unshuffle = %v, want %v", got, original)
+	}
+}
+
+// Shuffle on a collection with no row picked opens on a random song (issue
+// 46: it always opened on the first one), and every other song stays ahead.
+func TestShufflePlaylistOpensOnRandomSong(t *testing.T) {
+	playlist := []string{"a", "b", "c", "d", "e", "f", "g", "h"}
+	openers := map[string]bool{}
+	for seed := range uint64(8) {
+		q, _ := testQueue(t, &fakeProvider{}, &fakeHooks{})
+		q.rng = rand.New(rand.NewPCG(seed, seed+1))
+		if err := q.PlayPlaylist(context.Background(), tracks(playlist...), nil, nil, nil, true, nil); err != nil {
+			t.Fatal(err)
+		}
+		got := ids(q.state.items)
+		if q.state.current != 0 || q.state.playedFrom != 0 {
+			t.Fatalf("seed %d: opener at %d (played from %d), want 0", seed, q.state.current, q.state.playedFrom)
+		}
+		if sorted := slices.Sorted(slices.Values(got)); !reflect.DeepEqual(sorted, playlist) {
+			t.Fatalf("seed %d: queue = %v, want every song once", seed, got)
+		}
+		if orig := ids(q.state.shuffleOrig); !reflect.DeepEqual(orig, playlist) {
+			t.Fatalf("seed %d: unshuffled order = %v, want %v", seed, orig, playlist)
+		}
+		openers[got[0]] = true
+	}
+	if len(openers) < 3 {
+		t.Fatalf("openers over 8 seeds = %v, want a random song, not always the same one", openers)
+	}
+
+	q, _ := testQueue(t, &fakeProvider{}, &fakeHooks{})
+	start := 5
+	if err := q.PlayPlaylist(context.Background(), tracks(playlist...), &start, nil, nil, true, nil); err != nil {
+		t.Fatal(err)
+	}
+	if got := q.state.items[q.state.current].VideoID; got != "f" {
+		t.Fatalf("shuffle from a picked row opened on %q, want f", got)
+	}
+
+	q, _ = testQueue(t, &fakeProvider{}, &fakeHooks{})
+	if err := q.PlayPlaylist(context.Background(), []model.Track{{}, {VideoID: "x"}}, nil, nil, nil, true, nil); err != nil {
+		t.Fatalf("shuffle past an unplayable first row: %v", err)
+	}
+	if got := ids(q.state.items); !reflect.DeepEqual(got, []string{"x"}) {
+		t.Fatalf("queue = %v, want [x]", got)
 	}
 }
 
