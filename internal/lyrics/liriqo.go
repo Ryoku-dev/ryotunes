@@ -20,6 +20,9 @@ type liriqoTrack struct {
 	LRC      string          `json:"lrc"`
 	Plain    string          `json:"plain"`
 	Provider string          `json:"provider"`
+	Title    string          `json:"title"`
+	Artist   string          `json:"artist"`
+	Duration *float64        `json:"duration"`
 	Metadata liriqoMeta      `json:"metadata"`
 }
 
@@ -80,21 +83,20 @@ func (s *Service) liriqo(ctx context.Context, q query) (fetchOutcome, error) {
 
 	hit, how, ok := pick(q, candidates, func(track liriqoTrack) candidate {
 		about := candidate{
-			title:   firstNonEmpty(track.Metadata.Title, q.Title),
-			artists: firstNonEmpty(track.Metadata.Artist, q.Artists),
+			title:   firstNonEmpty(track.Metadata.Title, track.Title, q.Title),
+			artists: firstNonEmpty(track.Metadata.Artist, track.Artist, q.Artists),
 		}
-		if track.Metadata.Duration != nil && *track.Metadata.Duration > 0 {
-			about.duration, about.known = *track.Metadata.Duration, true
+		duration := track.Duration
+		if duration == nil {
+			duration = track.Metadata.Duration
+		}
+		if duration != nil && *duration > 0 {
+			about.duration, about.known = *duration, true
 		}
 		return about
 	})
 	if !ok {
-		// LiriQo already matched server-side; try the primary/first document anyway.
-		hit = candidates[0]
-		how = timing{}
-		if q.Variant {
-			how.unsynced = true
-		}
+		return fetchOutcome{definitive: true}, nil
 	}
 	lyrics := liriqoBest(hit)
 	if lyrics == nil {
@@ -149,11 +151,11 @@ func parseLiriqoTimed(raw json.RawMessage) []model.LyricsLine {
 	lines := make([]model.LyricsLine, 0, len(asLines))
 	for _, entry := range asLines {
 		line := model.LyricsLine{Text: strings.TrimSpace(entry.Text)}
-		line.TimeMS = firstTime(entry.StartMS, msFromSeconds(entry.Start), msFromSeconds(entry.Time))
-		line.EndTimeMS = firstTime(entry.EndMS, msFromSeconds(entry.End))
+		line.TimeMS = firstTime(entry.StartMS, msFromNumber(entry.Start), msFromNumber(entry.Time))
+		line.EndTimeMS = firstTime(entry.EndMS, msFromNumber(entry.End))
 		for _, word := range entry.Words {
-			start := firstTime(word.StartMS, msFromSeconds(word.Start))
-			end := firstTime(word.EndMS, msFromSeconds(word.End))
+			start := firstTime(word.StartMS, msFromNumber(word.Start))
+			end := firstTime(word.EndMS, msFromNumber(word.End))
 			if start == nil {
 				continue
 			}
@@ -175,11 +177,12 @@ func parseLiriqoTimed(raw json.RawMessage) []model.LyricsLine {
 	return lines
 }
 
-func msFromSeconds(value *float64) *uint64 {
-	if value == nil {
+// LiriQo's numeric start/end fields arrive in milliseconds.
+func msFromNumber(value *float64) *uint64 {
+	if value == nil || *value < 0 {
 		return nil
 	}
-	ms := uint64(*value * 1000)
+	ms := uint64(*value + 0.5)
 	return &ms
 }
 

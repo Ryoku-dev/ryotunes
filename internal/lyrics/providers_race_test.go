@@ -188,3 +188,149 @@ func jsonQuote(value string) string {
 	b.WriteByte('"')
 	return b.String()
 }
+
+func TestLrcRedHonoursRetryAfter(t *testing.T) {
+	now := time.Unix(1_800_000_000, 0)
+	var requests atomic.Int32
+	client := &http.Client{Transport: roundTripFunc(func(request *http.Request) (*http.Response, error) {
+		requests.Add(1)
+		if request.URL.Host != "lrc.red" {
+			t.Errorf("unexpected %s", request.URL)
+		}
+		return &http.Response{
+			StatusCode: http.StatusTooManyRequests,
+			Status:     "429 Too Many Requests",
+			Header:     http.Header{"Retry-After": {"7"}},
+			Body:       io.NopCloser(strings.NewReader("")),
+		}, nil
+	})}
+	service := New(Options{HTTPClient: client, Now: func() time.Time { return now }})
+	req := newQuery(Request{VideoID: "YjCBpTCgmjM", Title: "LEGACY", Artists: "PIXY", Duration: new(140.0)})
+
+	if _, err := service.lrcRed(context.Background(), req); err == nil {
+		t.Fatal("want a rate limit error")
+	}
+	if !service.lrcRedCooling(context.Background()) {
+		t.Fatal("lrc.red should be cooling down after a 429")
+	}
+	if got := service.lrcRedRetryAt; !got.Equal(now.Add(7 * time.Second)) {
+		t.Fatalf("retryAt = %v, want %v", got, now.Add(7*time.Second))
+	}
+	if _, err := service.lrcRed(context.Background(), req); err == nil || requests.Load() != 1 {
+		t.Fatalf("cooling call err=%v requests=%d", err, requests.Load())
+	}
+
+	now = now.Add(8 * time.Second)
+	if service.lrcRedCooling(context.Background()) {
+		t.Fatal("still cooling down after Retry-After elapsed")
+	}
+	if _, err := service.lrcRed(context.Background(), req); err == nil {
+		t.Fatal("want a rate limit error after backoff")
+	}
+	if requests.Load() != 2 {
+		t.Fatalf("requests after backoff = %d, want 2", requests.Load())
+	}
+}
+
+func TestLrcRedFetchHonoursRetryAfter(t *testing.T) {
+	now := time.Unix(1_800_000_000, 0)
+	client := &http.Client{Transport: roundTripFunc(func(request *http.Request) (*http.Response, error) {
+		if request.URL.Path == "/search.json" {
+			return jsonResponse(`{"hits":[{"isrc":"USRC17607839","title":"LEGACY","artist":"PIXY","duration":140.0}]}`), nil
+		}
+		if request.URL.Path == "/s/USRC17607839.ttml" {
+			return &http.Response{
+				StatusCode: http.StatusServiceUnavailable,
+				Status:     "503 Service Unavailable",
+				Header:     http.Header{"Retry-After": {"30"}},
+				Body:       io.NopCloser(strings.NewReader("")),
+			}, nil
+		}
+		t.Errorf("unexpected %s", request.URL)
+		return &http.Response{StatusCode: http.StatusNotFound, Header: make(http.Header), Body: http.NoBody}, nil
+	})}
+	service := New(Options{HTTPClient: client, Now: func() time.Time { return now }})
+	req := newQuery(Request{VideoID: "YjCBpTCgmjM", Title: "LEGACY", Artists: "PIXY", Duration: new(140.0)})
+
+	if _, err := service.lrcRed(context.Background(), req); err == nil {
+		t.Fatal("want a 503 error")
+	}
+	if got := service.lrcRedRetryAt; !got.Equal(now.Add(30 * time.Second)) {
+		t.Fatalf("retryAt = %v, want %v", got, now.Add(30*time.Second))
+	}
+}
+
+func TestRetryAfterDuration(t *testing.T) {
+	now := time.Date(2026, 12, 17, 12, 0, 0, 0, time.UTC)
+	cases := []struct{ header, want string }{
+		{"", ""},
+		{"5", "5s"},
+		{"0", ""},
+		{"-2", ""},
+		{"not-a-date", ""},
+		{now.Add(90 * time.Second).Format(http.TimeFormat), "1m30s"},
+		{now.Add(-time.Minute).Format(http.TimeFormat), ""},
+	}
+	for _, tc := range cases {
+		got := retryAfterDuration(http.Header{"Retry-After": {tc.header}}, now)
+		if tc.want == "" {
+			if got != nil {
+				t.Fatalf("Retry-After %q = %v, want nil", tc.header, *got)
+			}
+			continue
+		}
+		if got == nil || got.String() != tc.want {
+			t.Fatalf("Retry-After %q = %v, want %s", tc.header, got, tc.want)
+		}
+	}
+}
+
+func TestLiriqoUsesTimedCuesInMilliseconds(t *testing.T) {
+	timed := `[{"text":"Why you so mad?","start":3296,"end":4155,"words":[{"text":"Why","start":3296,"end":3626}]}]`
+	client := &http.Client{Transport: roundTripFunc(func(request *http.Request) (*http.Response, error) {
+		if request.URL.Host != "api.liriqo-alfarrizi.my.id" {
+			t.Errorf("unexpected %s", request.URL)
+		}
+		body := `{"primary":{"title":"LEGACY","artist":"PIXY","duration":140,"timed":` + timed + `,"plain":"ignored","provider":"apple"},"tracks":[]}`
+		return jsonResponse(body), nil
+	})}
+	service := New(Options{HTTPClient: client})
+	out, err := service.liriqo(context.Background(), newQuery(Request{
+		VideoID: "YjCBpTCgmjM", Title: "LEGACY", Artists: "PIXY", Duration: new(140.0),
+	}))
+	if err != nil || out.lyrics == nil || !out.lyrics.Synced || len(out.lyrics.Lines) != 1 {
+		t.Fatalf("liriqo = %#v, %v", out, err)
+	}
+	line := out.lyrics.Lines[0]
+	if line.TimeMS == nil || *line.TimeMS != 3296 || line.EndTimeMS == nil || *line.EndTimeMS != 4155 {
+		t.Fatalf("line timing = %v..%v, want 3296..4155", line.TimeMS, line.EndTimeMS)
+	}
+	if len(line.Words) != 1 || line.Words[0].StartMS != 3296 || line.Words[0].EndMS != 3626 {
+		t.Fatalf("words = %#v", line.Words)
+	}
+}
+
+func TestLiriqoFallsBackToLRCAndPlain(t *testing.T) {
+	synced := liriqoBest(liriqoTrack{LRC: "[00:01.50]from lrc", Provider: "p"})
+	if synced == nil || !synced.Synced || len(synced.Lines) != 1 || synced.Lines[0].TimeMS == nil || *synced.Lines[0].TimeMS != 1500 {
+		t.Fatalf("LRC fallback = %#v", synced)
+	}
+	plain := liriqoBest(liriqoTrack{Plain: "first line\nsecond line", Provider: "p"})
+	if plain == nil || plain.Synced || len(plain.Lines) != 2 || plain.Lines[1].Text != "second line" {
+		t.Fatalf("plain fallback = %#v", plain)
+	}
+}
+
+func TestLiriqoRejectsWrongSongEvenWithTimedCues(t *testing.T) {
+	body := `{"primary":{"title":"Other Song","artist":"Another Artist","duration":300,"plain":"wrong lyrics","provider":"apple"},"tracks":[]}`
+	client := &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
+		return jsonResponse(body), nil
+	})}
+	service := New(Options{HTTPClient: client})
+	out, err := service.liriqo(context.Background(), newQuery(Request{
+		VideoID: "YjCBpTCgmjM", Title: "LEGACY", Artists: "PIXY", Duration: new(140.0),
+	}))
+	if err != nil || out.lyrics != nil {
+		t.Fatalf("liriqo = %#v, %v; want no lyrics for another song", out, err)
+	}
+}

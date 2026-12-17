@@ -21,9 +21,9 @@ import (
 
 const (
 	missTTL = 24 * time.Hour
-	// Overall budget for a cold lyrics fetch so the UI never waits on the
+	// FetchBudget bounds a cold lyrics fetch so the UI never waits on the
 	// full China waterfall.
-	fetchBudget  = 12 * time.Second
+	FetchBudget  = 12 * time.Second
 	tier1Timeout = 4 * time.Second
 	tier2Timeout = 5 * time.Second
 	tier3Timeout = 4 * time.Second
@@ -171,7 +171,7 @@ func (s *Service) resolve(ctx context.Context, req Request) (*model.Lyrics, erro
 		}
 	}
 
-	fetchCtx, cancel := context.WithTimeout(ctx, fetchBudget)
+	fetchCtx, cancel := context.WithTimeout(ctx, FetchBudget)
 	defer cancel()
 	out, err := s.fetch(fetchCtx, req, forced)
 	clearRomanization(out.lyrics)

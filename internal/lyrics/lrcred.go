@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -59,6 +60,27 @@ func (s *Service) lrcRedBackoff(retryAfter *time.Duration) {
 	s.lrcRedMu.Unlock()
 }
 
+// retryAfterDuration reads a server's Retry-After delay in seconds or as an
+// HTTP date. Nil means the caller should use its default backoff.
+func retryAfterDuration(header http.Header, now time.Time) *time.Duration {
+	value := strings.TrimSpace(header.Get("Retry-After"))
+	if value == "" {
+		return nil
+	}
+	var wait time.Duration
+	if seconds, err := strconv.Atoi(value); err == nil {
+		if seconds <= 0 {
+			return nil
+		}
+		wait = time.Duration(seconds) * time.Second
+	} else if when, err := http.ParseTime(value); err == nil && when.After(now) {
+		wait = when.Sub(now)
+	} else {
+		return nil
+	}
+	return &wait
+}
+
 // lrcRed asks lrc.red for word-timed TTML (then line LRC) by ISRC search.
 func (s *Service) lrcRed(ctx context.Context, q query) (fetchOutcome, error) {
 	if s.lrcRedCooling(ctx) {
@@ -103,11 +125,11 @@ func (s *Service) lrcRed(ctx context.Context, q query) (fetchOutcome, error) {
 func (s *Service) lrcRedSearch(ctx context.Context, term string, q query) ([]lrcRedHit, error) {
 	endpoint := lrcRedRoot + "/search.json?" + url.Values{"q": {term}}.Encode()
 	var response lrcRedSearch
-	status, err := s.getJSON(ctx, tier1Timeout, endpoint, map[string]string{
+	status, header, err := s.getJSONResponse(ctx, tier1Timeout, endpoint, map[string]string{
 		"Accept": "application/json",
 	}, &response)
 	if status == http.StatusTooManyRequests || status == http.StatusServiceUnavailable {
-		s.lrcRedBackoff(nil)
+		s.lrcRedBackoff(retryAfterDuration(header, s.now()))
 		return nil, fmt.Errorf("lrc.red answered %d", status)
 	}
 	if err != nil {
@@ -189,11 +211,11 @@ func (s *Service) lrcRedSearch(ctx context.Context, term string, q query) ([]lrc
 }
 
 func (s *Service) lrcRedFetch(ctx context.Context, isrc string, q query) (*model.Lyrics, error) {
-	ttml, status, err := s.getText(ctx, tier1Timeout, lrcRedRoot+"/s/"+isrc+".ttml", map[string]string{
+	ttml, status, header, err := s.getText(ctx, tier1Timeout, lrcRedRoot+"/s/"+isrc+".ttml", map[string]string{
 		"Accept": "application/ttml+xml, text/xml;q=0.9, */*;q=0.5",
 	})
 	if status == http.StatusTooManyRequests || status == http.StatusServiceUnavailable {
-		s.lrcRedBackoff(nil)
+		s.lrcRedBackoff(retryAfterDuration(header, s.now()))
 		return nil, fmt.Errorf("lrc.red answered %d", status)
 	}
 	if err != nil {
@@ -205,11 +227,11 @@ func (s *Service) lrcRedFetch(ctx context.Context, isrc string, q query) (*model
 		}
 	}
 
-	lrc, status, err := s.getText(ctx, tier1Timeout, lrcRedRoot+"/s/"+isrc+".lrc", map[string]string{
+	lrc, status, header, err := s.getText(ctx, tier1Timeout, lrcRedRoot+"/s/"+isrc+".lrc", map[string]string{
 		"Accept": "text/plain, */*;q=0.5",
 	})
 	if status == http.StatusTooManyRequests || status == http.StatusServiceUnavailable {
-		s.lrcRedBackoff(nil)
+		s.lrcRedBackoff(retryAfterDuration(header, s.now()))
 		return nil, fmt.Errorf("lrc.red answered %d", status)
 	}
 	if err != nil {

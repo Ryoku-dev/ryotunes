@@ -282,9 +282,14 @@ func (s *Service) kugou(ctx context.Context, q query) (fetchOutcome, error) {
 }
 
 func (s *Service) getJSON(ctx context.Context, timeout time.Duration, endpoint string, headers map[string]string, target any) (int, error) {
+	status, _, err := s.getJSONResponse(ctx, timeout, endpoint, headers, target)
+	return status, err
+}
+
+func (s *Service) getJSONResponse(ctx context.Context, timeout time.Duration, endpoint string, headers map[string]string, target any) (int, http.Header, error) {
 	request, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
 	if err != nil {
-		return 0, err
+		return 0, nil, err
 	}
 	return s.doJSON(request, timeout, headers, target)
 }
@@ -295,13 +300,14 @@ func (s *Service) postFormJSON(ctx context.Context, timeout time.Duration, endpo
 		return 0, err
 	}
 	request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	return s.doJSON(request, timeout, headers, target)
+	status, _, err := s.doJSON(request, timeout, headers, target)
+	return status, err
 }
 
-func (s *Service) getText(ctx context.Context, timeout time.Duration, endpoint string, headers map[string]string) (string, int, error) {
+func (s *Service) getText(ctx context.Context, timeout time.Duration, endpoint string, headers map[string]string) (string, int, http.Header, error) {
 	request, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
 	if err != nil {
-		return "", 0, err
+		return "", 0, nil, err
 	}
 	ctx, cancel := context.WithTimeout(request.Context(), timeout)
 	defer cancel()
@@ -312,26 +318,26 @@ func (s *Service) getText(ctx context.Context, timeout time.Duration, endpoint s
 	}
 	response, err := s.http.Do(request)
 	if err != nil {
-		return "", 0, err
+		return "", 0, nil, err
 	}
 	defer response.Body.Close()
 	body, readErr := io.ReadAll(io.LimitReader(response.Body, maxJSON))
 	if response.StatusCode == http.StatusNotFound {
-		return "", response.StatusCode, nil
+		return "", response.StatusCode, response.Header, nil
 	}
 	if response.StatusCode == http.StatusTooManyRequests || response.StatusCode == http.StatusServiceUnavailable {
-		return "", response.StatusCode, fmt.Errorf("unexpected HTTP status %s", response.Status)
+		return "", response.StatusCode, response.Header, fmt.Errorf("unexpected HTTP status %s", response.Status)
 	}
 	if response.StatusCode < 200 || response.StatusCode >= 300 {
-		return "", response.StatusCode, fmt.Errorf("unexpected HTTP status %s", response.Status)
+		return "", response.StatusCode, response.Header, fmt.Errorf("unexpected HTTP status %s", response.Status)
 	}
 	if readErr != nil {
-		return "", response.StatusCode, readErr
+		return "", response.StatusCode, response.Header, readErr
 	}
-	return string(body), response.StatusCode, nil
+	return string(body), response.StatusCode, response.Header, nil
 }
 
-func (s *Service) doJSON(request *http.Request, timeout time.Duration, headers map[string]string, target any) (int, error) {
+func (s *Service) doJSON(request *http.Request, timeout time.Duration, headers map[string]string, target any) (int, http.Header, error) {
 	ctx, cancel := context.WithTimeout(request.Context(), timeout)
 	defer cancel()
 	request = request.Clone(ctx)
@@ -341,22 +347,22 @@ func (s *Service) doJSON(request *http.Request, timeout time.Duration, headers m
 	}
 	response, err := s.http.Do(request)
 	if err != nil {
-		return 0, err
+		return 0, nil, err
 	}
 	defer response.Body.Close()
 	if response.StatusCode == http.StatusNotFound {
-		return response.StatusCode, nil
+		return response.StatusCode, response.Header, nil
 	}
 	if response.StatusCode < 200 || response.StatusCode >= 300 {
 		_, _ = io.Copy(io.Discard, io.LimitReader(response.Body, 4096))
-		return response.StatusCode, fmt.Errorf("unexpected HTTP status %s", response.Status)
+		return response.StatusCode, response.Header, fmt.Errorf("unexpected HTTP status %s", response.Status)
 	}
 	decoder := json.NewDecoder(io.LimitReader(response.Body, maxJSON))
 	decoder.UseNumber()
 	if err := decoder.Decode(target); err != nil {
-		return response.StatusCode, err
+		return response.StatusCode, response.Header, err
 	}
-	return response.StatusCode, nil
+	return response.StatusCode, response.Header, nil
 }
 
 func pointer(root map[string]any, path ...string) any {

@@ -245,7 +245,7 @@ func (a *App) prefetchLyrics(payload any) {
 	a.background.Add(1)
 	go func() {
 		defer a.background.Done()
-		ctx, cancel := context.WithTimeout(a.ctx, 12*time.Second)
+		ctx, cancel := context.WithTimeout(a.ctx, lyrics.FetchBudget)
 		defer cancel()
 		if _, err := a.Lyrics.Get(ctx, params); err != nil && !errors.Is(err, context.Canceled) {
 			a.Log.Debug("lyrics prefetch failed", "track", track.VideoID, "error", err)
