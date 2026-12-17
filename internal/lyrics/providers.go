@@ -64,7 +64,7 @@ func (s *Service) lrclibExact(ctx context.Context, q query) (*model.Lyrics, erro
 		values.Set("duration", strconv.FormatInt(int64(*q.Duration+0.5), 10))
 	}
 	var track lrclibTrack
-	status, err := s.getJSON(ctx, 15*time.Second, lrclibRoot+"/get?"+values.Encode(), nil, &track)
+	status, err := s.getJSON(ctx, tier1Timeout, lrclibRoot+"/get?"+values.Encode(), nil, &track)
 	if status == http.StatusNotFound {
 		return nil, nil
 	}
@@ -81,7 +81,7 @@ func (s *Service) lrclibExact(ctx context.Context, q query) (*model.Lyrics, erro
 func (s *Service) lrclibSearch(ctx context.Context, q query) (*model.Lyrics, error) {
 	values := url.Values{"track_name": {q.Title}, "artist_name": {q.Artists}}
 	var tracks []lrclibTrack
-	_, err := s.getJSON(ctx, 15*time.Second, lrclibRoot+"/search?"+values.Encode(), nil, &tracks)
+	_, err := s.getJSON(ctx, tier3Timeout, lrclibRoot+"/search?"+values.Encode(), nil, &tracks)
 	if err != nil {
 		return nil, err
 	}
@@ -114,7 +114,7 @@ func (s *Service) boidu(ctx context.Context, q query) (fetchOutcome, error) {
 		values.Set("d", strconv.FormatInt(int64(*q.Duration+0.5), 10))
 	}
 	var response map[string]any
-	status, err := s.getJSON(ctx, 8*time.Second, "https://lyrics-api.boidu.dev/getLyrics?"+values.Encode(), nil, &response)
+	status, err := s.getJSON(ctx, tier1Timeout, "https://lyrics-api.boidu.dev/getLyrics?"+values.Encode(), nil, &response)
 	if status == http.StatusNotFound {
 		return fetchOutcome{definitive: true}, nil
 	}
@@ -151,7 +151,7 @@ func (s *Service) netease(ctx context.Context, q query) (fetchOutcome, error) {
 	form := url.Values{"s": {strings.TrimSpace(q.Title + " " + q.Artists)}, "type": {"1"}, "limit": {"5"}, "offset": {"0"}}
 	headers := map[string]string{"Referer": "https://music.163.com/"}
 	var search map[string]any
-	_, err := s.postFormJSON(ctx, 8*time.Second, "https://music.163.com/api/search/get", form, headers, &search)
+	_, err := s.postFormJSON(ctx, tier3Timeout, "https://music.163.com/api/search/get", form, headers, &search)
 	if err != nil {
 		return fetchOutcome{}, err
 	}
@@ -169,7 +169,7 @@ func (s *Service) netease(ctx context.Context, q query) (fetchOutcome, error) {
 	}
 	var response map[string]any
 	endpoint := "https://music.163.com/api/song/lyric?" + url.Values{"id": {id}, "lv": {"1"}, "kv": {"1"}, "tv": {"-1"}}.Encode()
-	_, err = s.getJSON(ctx, 8*time.Second, endpoint, headers, &response)
+	_, err = s.getJSON(ctx, tier3Timeout, endpoint, headers, &response)
 	if err != nil {
 		return fetchOutcome{}, err
 	}
@@ -204,7 +204,7 @@ func (s *Service) qqMusic(ctx context.Context, q query) (fetchOutcome, error) {
 	endpoint := "https://c.y.qq.com/soso/fcgi-bin/client_search_cp?" + url.Values{"w": {search}, "format": {"json"}}.Encode()
 	headers := map[string]string{"Referer": "https://y.qq.com/"}
 	var found map[string]any
-	_, err := s.getJSON(ctx, 8*time.Second, endpoint, headers, &found)
+	_, err := s.getJSON(ctx, tier3Timeout, endpoint, headers, &found)
 	if err != nil {
 		return fetchOutcome{}, err
 	}
@@ -222,7 +222,7 @@ func (s *Service) qqMusic(ctx context.Context, q query) (fetchOutcome, error) {
 	}
 	lyricEndpoint := "https://c.y.qq.com/lyric/fcgi-bin/fcg_query_lyric_new.fcg?" + url.Values{"songmid": {mid}, "format": {"json"}, "nobase64": {"1"}}.Encode()
 	var response map[string]any
-	_, err = s.getJSON(ctx, 8*time.Second, lyricEndpoint, headers, &response)
+	_, err = s.getJSON(ctx, tier3Timeout, lyricEndpoint, headers, &response)
 	if err != nil {
 		return fetchOutcome{}, err
 	}
@@ -237,7 +237,7 @@ func (s *Service) kugou(ctx context.Context, q query) (fetchOutcome, error) {
 	keyword := strings.TrimSpace(q.Title + " " + q.Artists)
 	endpoint := "https://songsearch.kugou.com/song_search_v2?" + url.Values{"keyword": {keyword}, "page": {"1"}, "pagesize": {"5"}}.Encode()
 	var search map[string]any
-	_, err := s.getJSON(ctx, 8*time.Second, endpoint, nil, &search)
+	_, err := s.getJSON(ctx, tier3Timeout, endpoint, nil, &search)
 	if err != nil {
 		return fetchOutcome{}, err
 	}
@@ -255,7 +255,7 @@ func (s *Service) kugou(ctx context.Context, q query) (fetchOutcome, error) {
 	}
 	candidateEndpoint := "https://krcs.kugou.com/search?" + url.Values{"ver": {"1"}, "man": {"yes"}, "client": {"mobi"}, "hash": {hash}}.Encode()
 	var candidates map[string]any
-	_, err = s.getJSON(ctx, 8*time.Second, candidateEndpoint, nil, &candidates)
+	_, err = s.getJSON(ctx, tier3Timeout, candidateEndpoint, nil, &candidates)
 	if err != nil {
 		return fetchOutcome{}, err
 	}
@@ -270,7 +270,7 @@ func (s *Service) kugou(ctx context.Context, q query) (fetchOutcome, error) {
 	}
 	downloadEndpoint := "https://lyrics.kugou.com/download?" + url.Values{"ver": {"1"}, "client": {"pc"}, "id": {id}, "accesskey": {accessKey}, "fmt": {"lrc"}}.Encode()
 	var download map[string]any
-	_, err = s.getJSON(ctx, 8*time.Second, downloadEndpoint, nil, &download)
+	_, err = s.getJSON(ctx, tier3Timeout, downloadEndpoint, nil, &download)
 	if err != nil {
 		return fetchOutcome{}, err
 	}
@@ -296,6 +296,39 @@ func (s *Service) postFormJSON(ctx context.Context, timeout time.Duration, endpo
 	}
 	request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	return s.doJSON(request, timeout, headers, target)
+}
+
+func (s *Service) getText(ctx context.Context, timeout time.Duration, endpoint string, headers map[string]string) (string, int, error) {
+	request, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
+	if err != nil {
+		return "", 0, err
+	}
+	ctx, cancel := context.WithTimeout(request.Context(), timeout)
+	defer cancel()
+	request = request.Clone(ctx)
+	request.Header.Set("User-Agent", s.userAgent)
+	for key, value := range headers {
+		request.Header.Set(key, value)
+	}
+	response, err := s.http.Do(request)
+	if err != nil {
+		return "", 0, err
+	}
+	defer response.Body.Close()
+	body, readErr := io.ReadAll(io.LimitReader(response.Body, maxJSON))
+	if response.StatusCode == http.StatusNotFound {
+		return "", response.StatusCode, nil
+	}
+	if response.StatusCode == http.StatusTooManyRequests || response.StatusCode == http.StatusServiceUnavailable {
+		return "", response.StatusCode, fmt.Errorf("unexpected HTTP status %s", response.Status)
+	}
+	if response.StatusCode < 200 || response.StatusCode >= 300 {
+		return "", response.StatusCode, fmt.Errorf("unexpected HTTP status %s", response.Status)
+	}
+	if readErr != nil {
+		return "", response.StatusCode, readErr
+	}
+	return string(body), response.StatusCode, nil
 }
 
 func (s *Service) doJSON(request *http.Request, timeout time.Duration, headers map[string]string, target any) (int, error) {

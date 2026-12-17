@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"path/filepath"
 	"reflect"
+	"strconv"
 	"strings"
 	"time"
 
@@ -162,11 +163,14 @@ func New(ctx context.Context, bootstrapLog *slog.Logger) (_ *App, err error) {
 		}
 	}
 
-	a.Bus.Attach(bus.SinkFunc(func(event string, _ any) {
+	a.Bus.Attach(bus.SinkFunc(func(event string, payload any) {
 		switch event {
 		case protocol.EventPosition, protocol.EventDuration:
 			a.syncIntegrations(true)
-		case protocol.EventPlaybackState, protocol.EventNowPlaying, protocol.EventQueueChanged,
+		case protocol.EventNowPlaying:
+			a.prefetchLyrics(payload)
+			a.syncIntegrations(true)
+		case protocol.EventPlaybackState, protocol.EventQueueChanged,
 			protocol.EventQueueIndex, protocol.EventStopAfterCurrent, protocol.EventVolume:
 			a.syncIntegrations(true)
 		case protocol.EventAuthChanged:
@@ -213,6 +217,60 @@ func (a *App) scanLocalOnStart() {
 	if _, err := a.ScanLocal(a.ctx); err != nil && !errors.Is(err, context.Canceled) {
 		a.Log.Warn("scanning local music at startup", "error", err)
 	}
+}
+
+// prefetchLyrics warms the lyrics cache when Now Playing changes so the
+// lyrics panel usually hits a flight or SQLite row instead of starting cold.
+func (a *App) prefetchLyrics(payload any) {
+	track, ok := payload.(*model.PlaybackTrack)
+	if !ok || track == nil || track.VideoID == "" || a.Lyrics == nil {
+		return
+	}
+	if model.ProviderOf(track.VideoID) == model.ProviderRadio {
+		return
+	}
+	params := protocol.LyricsParams{
+		VideoID: track.VideoID,
+		Title:   track.Title,
+		Artists: track.Artists,
+	}
+	if playback := a.Queue.Playback(); playback.Duration > 0 {
+		duration := playback.Duration
+		params.Duration = &duration
+	} else if track.Duration != nil {
+		if seconds, ok := parseClockDuration(*track.Duration); ok {
+			params.Duration = &seconds
+		}
+	}
+	a.background.Add(1)
+	go func() {
+		defer a.background.Done()
+		ctx, cancel := context.WithTimeout(a.ctx, 12*time.Second)
+		defer cancel()
+		if _, err := a.Lyrics.Get(ctx, params); err != nil && !errors.Is(err, context.Canceled) {
+			a.Log.Debug("lyrics prefetch failed", "track", track.VideoID, "error", err)
+		}
+	}()
+}
+
+func parseClockDuration(value string) (float64, bool) {
+	value = strings.TrimSpace(value)
+	if value == "" {
+		return 0, false
+	}
+	parts := strings.Split(value, ":")
+	if len(parts) < 2 || len(parts) > 3 {
+		return 0, false
+	}
+	var total float64
+	for _, part := range parts {
+		n, err := strconv.Atoi(part)
+		if err != nil || n < 0 {
+			return 0, false
+		}
+		total = total*60 + float64(n)
+	}
+	return total, true
 }
 
 // browserRestoreTimeout bounds the start-up re-read so a black-holed network

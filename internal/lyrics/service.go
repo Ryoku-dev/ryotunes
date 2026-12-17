@@ -19,7 +19,15 @@ import (
 	"github.com/ryoku-dev/ryotunes/internal/provider"
 )
 
-const missTTL = 24 * time.Hour
+const (
+	missTTL = 24 * time.Hour
+	// Overall budget for a cold lyrics fetch so the UI never waits on the
+	// full China waterfall.
+	fetchBudget  = 12 * time.Second
+	tier1Timeout = 4 * time.Second
+	tier2Timeout = 5 * time.Second
+	tier3Timeout = 4 * time.Second
+)
 
 // Request is the authoritative get_lyrics request shape.
 type Request = protocol.LyricsParams
@@ -71,6 +79,9 @@ type Service struct {
 
 	mu      sync.Mutex
 	flights map[string]*flight
+
+	lrcRedMu      sync.Mutex
+	lrcRedRetryAt time.Time
 }
 
 type flight struct {
@@ -160,7 +171,9 @@ func (s *Service) resolve(ctx context.Context, req Request) (*model.Lyrics, erro
 		}
 	}
 
-	out, err := s.fetch(ctx, req, forced)
+	fetchCtx, cancel := context.WithTimeout(ctx, fetchBudget)
+	defer cancel()
+	out, err := s.fetch(fetchCtx, req, forced)
 	clearRomanization(out.lyrics)
 	if forced == "" && s.cache != nil && req.Duration != nil && *req.Duration > 0 && out.definitive {
 		if putErr := s.cache.PutLyrics(req.VideoID, out.lyrics, now); putErr != nil {
@@ -170,8 +183,8 @@ func (s *Service) resolve(ctx context.Context, req Request) (*model.Lyrics, erro
 	return out.lyrics, err
 }
 
-// fetch asks the providers in order and returns the first timed document;
-// untimed ones wait in plain, in the same order, until none is timed.
+// fetch asks providers in short-budget tiers. Tier 1 races the fast public
+// catalogues; later tiers run only when nothing timed landed.
 func (s *Service) fetch(ctx context.Context, req Request, forced string) (fetchOutcome, error) {
 	q := newQuery(req)
 	if forced != "" {
@@ -180,6 +193,10 @@ func (s *Service) fetch(ctx context.Context, req Request, forced string) (fetchO
 		switch forced {
 		case "boidu":
 			out, err = s.boidu(ctx, q)
+		case "lrcred", "lrc.red":
+			out, err = s.lrcRed(ctx, q)
+		case "liriqo":
+			out, err = s.liriqo(ctx, q)
 		case "netease":
 			out, err = s.netease(ctx, q)
 		case "qq":
@@ -207,6 +224,11 @@ func (s *Service) fetch(ctx context.Context, req Request, forced string) (fetchO
 
 	var errs []error
 	var plain []*model.Lyrics
+	takePlain := func(lyrics *model.Lyrics) {
+		if lyrics != nil && !lyrics.Synced && !lyrics.Instrumental {
+			plain = append(plain, lyrics)
+		}
+	}
 	timed := func(lyrics *model.Lyrics) bool {
 		if lyrics == nil {
 			return false
@@ -214,39 +236,29 @@ func (s *Service) fetch(ctx context.Context, req Request, forced string) (fetchO
 		if lyrics.Synced || lyrics.Instrumental {
 			return true
 		}
-		plain = append(plain, lyrics)
+		takePlain(lyrics)
 		return false
 	}
 	definitive := false
+
 	boiduEnabled := true
 	if s.settings != nil {
 		if raw, ok := s.settings.Get(string(model.SettingLyricsBoidu)); ok && raw == "false" {
 			boiduEnabled = false
 		}
 	}
-	if boiduEnabled {
-		if out, err := s.boidu(ctx, q); err != nil {
-			errs = append(errs, fmt.Errorf("boidu: %w", err))
-		} else {
-			definitive = out.definitive
-			if timed(out.lyrics) {
-				return out, nil
-			}
-		}
-	}
 
-	exact, err := s.lrclibExact(ctx, q)
-	if err != nil {
-		errs = append(errs, fmt.Errorf("LRCLIB exact: %w", err))
-	} else {
-		definitive = true
-		if timed(exact) {
-			return fetchOutcome{lyrics: exact, definitive: true}, nil
-		}
+	tier1, raceErrs := s.raceTier1(ctx, q, boiduEnabled)
+	errs = append(errs, raceErrs...)
+	definitive = definitive || tier1.definitive
+	if timed(tier1.lyrics) {
+		return tier1, nil
 	}
 
 	if s.youtube != nil && model.ProviderOf(req.VideoID) == model.ProviderYouTube {
-		lyrics, lyricErr := s.youtube.Lyrics(ctx, track)
+		ytCtx, cancel := context.WithTimeout(ctx, tier2Timeout)
+		lyrics, lyricErr := s.youtube.Lyrics(ytCtx, track)
+		cancel()
 		if errors.Is(lyricErr, provider.ErrNotFound) || errors.Is(lyricErr, provider.ErrUnsupported) {
 			definitive = true
 		} else if lyricErr != nil {
@@ -264,7 +276,16 @@ func (s *Service) fetch(ctx context.Context, req Request, forced string) (fetchO
 		}
 	}
 
-	for _, fetch := range []struct {
+	if out, err := s.liriqo(ctx, q); err != nil {
+		errs = append(errs, fmt.Errorf("LiriQo: %w", err))
+	} else {
+		definitive = definitive || out.definitive
+		if timed(out.lyrics) {
+			return out, nil
+		}
+	}
+
+	for _, step := range []struct {
 		name string
 		fn   func(context.Context, query) (fetchOutcome, error)
 	}{
@@ -272,9 +293,13 @@ func (s *Service) fetch(ctx context.Context, req Request, forced string) (fetchO
 		{"QQ Music", s.qqMusic},
 		{"Kugou", s.kugou},
 	} {
-		out, fetchErr := fetch.fn(ctx, q)
+		if err := ctx.Err(); err != nil {
+			errs = append(errs, err)
+			break
+		}
+		out, fetchErr := step.fn(ctx, q)
 		if fetchErr != nil {
-			errs = append(errs, fmt.Errorf("%s: %w", fetch.name, fetchErr))
+			errs = append(errs, fmt.Errorf("%s: %w", step.name, fetchErr))
 			continue
 		}
 		definitive = definitive || out.definitive
@@ -299,6 +324,101 @@ func (s *Service) fetch(ctx context.Context, req Request, forced string) (fetchO
 		return fetchOutcome{}, errors.Join(errs...)
 	}
 	return fetchOutcome{definitive: definitive}, nil
+}
+
+type tier1Result struct {
+	name string
+	out  fetchOutcome
+	err  error
+}
+
+func (s *Service) raceTier1(ctx context.Context, q query, boiduEnabled bool) (fetchOutcome, []error) {
+	runners := make([]struct {
+		name string
+		fn   func(context.Context, query) (fetchOutcome, error)
+	}, 0, 3)
+	runners = append(runners,
+		struct {
+			name string
+			fn   func(context.Context, query) (fetchOutcome, error)
+		}{"lrc.red", s.lrcRed},
+		struct {
+			name string
+			fn   func(context.Context, query) (fetchOutcome, error)
+		}{"LRCLIB exact", func(ctx context.Context, q query) (fetchOutcome, error) {
+			lyrics, err := s.lrclibExact(ctx, q)
+			if err != nil {
+				return fetchOutcome{}, err
+			}
+			return fetchOutcome{lyrics: lyrics, definitive: true}, nil
+		}},
+	)
+	if boiduEnabled {
+		runners = append(runners, struct {
+			name string
+			fn   func(context.Context, query) (fetchOutcome, error)
+		}{"boidu", s.boidu})
+	}
+
+	raceCtx, cancel := context.WithTimeout(ctx, tier1Timeout)
+	defer cancel()
+
+	results := make(chan tier1Result, len(runners))
+	for _, runner := range runners {
+		runner := runner
+		go func() {
+			out, err := runner.fn(raceCtx, q)
+			results <- tier1Result{name: runner.name, out: out, err: err}
+		}()
+	}
+
+	var errs []error
+	var plain *model.Lyrics
+	definitive := false
+	remaining := len(runners)
+	for remaining > 0 {
+		select {
+		case <-raceCtx.Done():
+			for remaining > 0 {
+				select {
+				case result := <-results:
+					remaining--
+					if result.err != nil && !errors.Is(result.err, context.Canceled) && !errors.Is(result.err, context.DeadlineExceeded) {
+						errs = append(errs, fmt.Errorf("%s: %w", result.name, result.err))
+					} else if result.err == nil {
+						definitive = definitive || result.out.definitive
+						if result.out.lyrics != nil && (result.out.lyrics.Synced || result.out.lyrics.Instrumental) {
+							cancel()
+							return result.out, errs
+						}
+						if plain == nil && result.out.lyrics != nil {
+							plain = result.out.lyrics
+						}
+					}
+				default:
+					return fetchOutcome{lyrics: plain, definitive: definitive}, errs
+				}
+			}
+			return fetchOutcome{lyrics: plain, definitive: definitive}, errs
+		case result := <-results:
+			remaining--
+			if result.err != nil {
+				if !errors.Is(result.err, context.Canceled) && !errors.Is(result.err, context.DeadlineExceeded) {
+					errs = append(errs, fmt.Errorf("%s: %w", result.name, result.err))
+				}
+				continue
+			}
+			definitive = definitive || result.out.definitive
+			if result.out.lyrics != nil && (result.out.lyrics.Synced || result.out.lyrics.Instrumental) {
+				cancel()
+				return result.out, errs
+			}
+			if plain == nil && result.out.lyrics != nil {
+				plain = result.out.lyrics
+			}
+		}
+	}
+	return fetchOutcome{lyrics: plain, definitive: definitive}, errs
 }
 
 func (s *Service) beginFlight(key string) (*flight, bool) {
