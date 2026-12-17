@@ -93,6 +93,8 @@ type flight struct {
 type fetchOutcome struct {
 	lyrics     *model.Lyrics
 	definitive bool
+	// cutShort is set when a source ran out of its time limit before it answered.
+	cutShort bool
 }
 
 // New constructs a lyrics service.
@@ -175,9 +177,9 @@ func (s *Service) resolve(ctx context.Context, req Request) (*model.Lyrics, erro
 	defer cancel()
 	out, err := s.fetch(fetchCtx, req, forced)
 	clearRomanization(out.lyrics)
-	// A lookup that ran out of time never heard from the slower sources,
-	// so its answer is not stored: the next one asks them again.
-	if forced == "" && s.cache != nil && req.Duration != nil && *req.Duration > 0 && out.definitive && fetchCtx.Err() == nil {
+	// A lookup that ran out of time, or where one source did, did not hear
+	// from every source, so its answer is not stored: the next one asks again.
+	if forced == "" && s.cache != nil && req.Duration != nil && *req.Duration > 0 && out.definitive && fetchCtx.Err() == nil && !out.cutShort {
 		if putErr := s.cache.PutLyrics(req.VideoID, out.lyrics, now); putErr != nil {
 			s.log.Warn("lyrics cache write failed", "error", putErr)
 		}
@@ -308,13 +310,17 @@ func (s *Service) fetch(ctx context.Context, req Request, forced string) (fetchO
 			return fetchOutcome{lyrics: fuzzy, definitive: true}, nil
 		}
 	}
+	cutShort := tier1.cutShort
+	for _, err := range errs {
+		cutShort = cutShort || errors.Is(err, context.DeadlineExceeded)
+	}
 	if len(plain) != 0 {
-		return fetchOutcome{lyrics: plain[0], definitive: definitive}, nil
+		return fetchOutcome{lyrics: plain[0], definitive: definitive, cutShort: cutShort}, nil
 	}
 	if !definitive && len(errs) != 0 {
 		return fetchOutcome{}, errors.Join(errs...)
 	}
-	return fetchOutcome{definitive: definitive}, nil
+	return fetchOutcome{definitive: definitive, cutShort: cutShort}, nil
 }
 
 type tier1Result struct {
@@ -365,7 +371,7 @@ func (s *Service) raceTier1(ctx context.Context, q query, boiduEnabled bool) (fe
 
 	var errs []error
 	var plain *model.Lyrics
-	definitive := false
+	definitive, cutShort := false, false
 	remaining := len(runners)
 	for remaining > 0 {
 		select {
@@ -374,6 +380,7 @@ func (s *Service) raceTier1(ctx context.Context, q query, boiduEnabled bool) (fe
 				select {
 				case result := <-results:
 					remaining--
+					cutShort = cutShort || errors.Is(result.err, context.DeadlineExceeded)
 					if result.err != nil && !errors.Is(result.err, context.Canceled) && !errors.Is(result.err, context.DeadlineExceeded) {
 						errs = append(errs, fmt.Errorf("%s: %w", result.name, result.err))
 					} else if result.err == nil {
@@ -387,13 +394,14 @@ func (s *Service) raceTier1(ctx context.Context, q query, boiduEnabled bool) (fe
 						}
 					}
 				default:
-					return fetchOutcome{lyrics: plain, definitive: definitive}, errs
+					return fetchOutcome{lyrics: plain, definitive: definitive, cutShort: true}, errs
 				}
 			}
-			return fetchOutcome{lyrics: plain, definitive: definitive}, errs
+			return fetchOutcome{lyrics: plain, definitive: definitive, cutShort: cutShort}, errs
 		case result := <-results:
 			remaining--
 			if result.err != nil {
+				cutShort = cutShort || errors.Is(result.err, context.DeadlineExceeded)
 				if !errors.Is(result.err, context.Canceled) && !errors.Is(result.err, context.DeadlineExceeded) {
 					errs = append(errs, fmt.Errorf("%s: %w", result.name, result.err))
 				}
@@ -409,7 +417,7 @@ func (s *Service) raceTier1(ctx context.Context, q query, boiduEnabled bool) (fe
 			}
 		}
 	}
-	return fetchOutcome{lyrics: plain, definitive: definitive}, errs
+	return fetchOutcome{lyrics: plain, definitive: definitive, cutShort: cutShort}, errs
 }
 
 func (s *Service) beginFlight(key string) (*flight, bool) {

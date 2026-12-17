@@ -265,3 +265,33 @@ func TestSlowSourcesDoNotCacheAMiss(t *testing.T) {
 		t.Fatalf("a lookup that ran out of time cached %d results; the slow sources never answered", cache.putCalls)
 	}
 }
+
+func TestSourceCutOffByTier1LimitDoesNotCacheAMiss(t *testing.T) {
+	t.Setenv("RYOTUNES_LYRICS_ONLY", "")
+	client := &http.Client{Transport: roundTripFunc(func(request *http.Request) (*http.Response, error) {
+		switch {
+		case request.URL.Host == "lrclib.net" && request.URL.Path == "/api/get":
+			<-request.Context().Done()
+			return nil, request.Context().Err()
+		case request.URL.Host == "lrclib.net":
+			return jsonResponse(`[]`), nil
+		case request.URL.Host == "lrc.red":
+			return jsonResponse(`{"hits":[]}`), nil
+		default:
+			return &http.Response{StatusCode: http.StatusNotFound, Header: make(http.Header), Body: http.NoBody}, nil
+		}
+	})}
+	cache := &fakeCache{records: make(map[string]cacheRecord)}
+	service := New(Options{Cache: cache, HTTPClient: client})
+	lyrics, _ := service.Get(context.Background(), Request{
+		VideoID: "YjCBpTCgmjM", Title: "LEGACY", Artists: "PIXY", Duration: new(140.0),
+	})
+	if lyrics != nil {
+		t.Fatalf("lyrics = %#v, want none", lyrics)
+	}
+	cache.mu.Lock()
+	defer cache.mu.Unlock()
+	if cache.putCalls != 0 {
+		t.Fatalf("LRCLIB ran out of time yet the miss was cached %d times", cache.putCalls)
+	}
+}
