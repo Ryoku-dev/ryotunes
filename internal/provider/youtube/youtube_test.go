@@ -2,10 +2,17 @@ package youtube
 
 import (
 	"context"
+	"encoding/json"
+	"io"
+	"log/slog"
+	"net/http"
 	"os"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/ryoku-dev/ryotunes/internal/model"
+	"github.com/ryoku-dev/ryotunes/internal/provider"
 )
 
 func TestSAPISIDHash(t *testing.T) {
@@ -124,5 +131,47 @@ func TestSearchAllUsesItemNavigationAndCardShelf(t *testing.T) {
 	}
 	if len(result.Artists) != 1 || result.Artists[0].ID != "UCother" {
 		t.Fatalf("artists = %#v", result.Artists)
+	}
+}
+
+// Android VR 1.65 links answer only bounded ranges, so mpv's open-ended request gets a 403
+// ("YouTube rejected the stream link"). Resolve must skip a link like that for the next client.
+func TestResolveSkipsLinkThatRefusesOpenEndedRange(t *testing.T) {
+	const media = "https://rr1---sn-test.googlevideo.com/videoplayback?client="
+	httpClient := &http.Client{Transport: authRoundTripper(func(request *http.Request) (*http.Response, error) {
+		answer := func(status int, body string) *http.Response {
+			return &http.Response{StatusCode: status, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(body)), Request: request}
+		}
+		if request.URL.Host == "rr1---sn-test.googlevideo.com" {
+			if request.URL.Query().Get("client") == "1.65.10" && !strings.HasPrefix(request.Header.Get("Range"), "bytes=0-1") {
+				return answer(http.StatusForbidden, ""), nil
+			}
+			return answer(http.StatusPartialContent, "audio"), nil
+		}
+		raw, _ := io.ReadAll(request.Body)
+		var body struct {
+			Context struct {
+				Client struct{ ClientName, ClientVersion string }
+			}
+		}
+		if err := json.Unmarshal(raw, &body); err != nil {
+			t.Fatal(err)
+		}
+		if body.Context.Client.ClientName == "VISIONOS" {
+			return answer(http.StatusOK, `{"playabilityStatus":{"status":"LOGIN_REQUIRED","reason":"Sign in to confirm you're not a bot"}}`), nil
+		}
+		return answer(http.StatusOK, `{"playabilityStatus":{"status":"OK"},"streamingData":{"adaptiveFormats":[{"itag":251,"url":"`+media+body.Context.Client.ClientVersion+`","mimeType":"audio/webm; codecs=\"opus\"","bitrate":130000,"audioQuality":"AUDIO_QUALITY_MEDIUM","audioChannels":2}]}}`), nil
+	})}
+	client, err := New(Options{KV: provider.MapKV{"visitor_data": "visitor"}, HTTPClient: httpClient, Log: slog.New(slog.DiscardHandler), DataDir: t.TempDir(), Cookies: &fakeCookieSource{}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer client.Close()
+	stream, err := client.Resolve(context.Background(), model.Track{VideoID: "dQw4w9WgXcQ"}, model.QualityAuto)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if stream.URL != media+"1.43.32" {
+		t.Fatalf("resolved %q, want the Android VR 1.43 link", stream.URL)
 	}
 }

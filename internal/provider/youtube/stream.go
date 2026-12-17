@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
 	"net/url"
 	"os/exec"
 	"sort"
@@ -79,6 +80,9 @@ func (c *Client) Resolve(ctx context.Context, track model.Track, quality model.Q
 		}
 		stream, response, err := c.resolveClient(ctx, cfg, track.VideoID, quality)
 		if err == nil {
+			err = c.opensLikeMPV(ctx, stream)
+		}
+		if err == nil {
 			c.rememberPlaybackPing(track.VideoID, playbackPing(response, cfg.key))
 			return stream, nil
 		}
@@ -89,6 +93,9 @@ func (c *Client) Resolve(ctx context.Context, track model.Track, quality model.Q
 	}
 	stream, err := c.resolveYTDLP(ctx, track.VideoID, quality)
 	if err == nil {
+		err = c.opensLikeMPV(ctx, stream)
+	}
+	if err == nil {
 		return stream, nil
 	}
 	failures = append(failures, err)
@@ -96,6 +103,34 @@ func (c *Client) Resolve(ctx context.Context, track model.Track, quality model.Q
 		return model.Stream{}, fmt.Errorf("%w: YouTube's bot gate rejected every playback client for %s", provider.ErrBotGated, track.VideoID)
 	}
 	return model.Stream{}, errors.Join(failures...)
+}
+
+// opensLikeMPV asks for the link the way mpv opens it, an open-ended range. Some clients'
+// links answer only bounded ranges and would fail in mpv as "YouTube rejected the stream link".
+// A network failure says nothing about the link, so it is left for mpv to try.
+func (c *Client) opensLikeMPV(ctx context.Context, stream model.Stream) error {
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, stream.URL, nil)
+	if err != nil {
+		return err
+	}
+	for key, value := range stream.Headers {
+		req.Header.Set(key, value)
+	}
+	if stream.UserAgent != "" {
+		req.Header.Set("User-Agent", stream.UserAgent)
+	}
+	req.Header.Set("Range", "bytes=0-")
+	resp, err := c.http.Do(req)
+	if err != nil {
+		return nil
+	}
+	resp.Body.Close()
+	if resp.StatusCode >= 400 {
+		return fmt.Errorf("%w: stream link refused with %s", provider.ErrUnavailable, resp.Status)
+	}
+	return nil
 }
 
 // player asks one InnerTube client for videoID's player response.
