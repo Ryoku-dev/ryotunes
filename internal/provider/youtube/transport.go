@@ -242,21 +242,23 @@ func (c *Client) bootstrapVisitor(ctx context.Context) {
 }
 
 // RefreshVisitorData refreshes the anonymous browser identity with a five-minute cooldown.
-func (c *Client) RefreshVisitorData(ctx context.Context) error {
+// It reports whether it fetched a new identity; inside the cooldown it keeps the current one.
+func (c *Client) RefreshVisitorData(ctx context.Context) (bool, error) {
 	c.mu.Lock()
 	if time.Since(c.lastVisitorTry) < 5*time.Minute {
 		hasVisitor := c.visitor != ""
 		c.mu.Unlock()
 		if hasVisitor {
-			return nil
+			return false, nil
 		}
-		return errors.New("visitorData not found in sw.js_data")
+		return false, errors.New("visitorData not found in sw.js_data")
 	}
 	c.lastVisitorTry = time.Now()
 	attempt := c.lastVisitorTry
 	c.mu.Unlock()
 	_ = c.kv.Set(lastVisitorKey, strconv.FormatInt(attempt.Unix(), 10))
-	return c.fetchVisitorData(ctx)
+	err := c.fetchVisitorData(ctx)
+	return err == nil, err
 }
 
 func (c *Client) fetchVisitorData(ctx context.Context) error {

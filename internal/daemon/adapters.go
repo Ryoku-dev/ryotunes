@@ -107,12 +107,17 @@ func (h queueHooks) PreventDuplicates() bool { return h.app.Store.Settings().Pre
 func (h queueHooks) HealIdentity() bool {
 	ctx, cancel := context.WithTimeout(h.app.ctx, 30*time.Second)
 	defer cancel()
-	if err := h.app.YouTube.RefreshVisitorData(ctx); err != nil {
+	// Inside the cooldown the identity is the one that was just refused, so a retry would only
+	// make each blocked song in a skipped stretch pay for a second full resolve.
+	fresh, err := h.app.YouTube.RefreshVisitorData(ctx)
+	if err != nil {
 		h.app.Log.Info("YouTube visitor identity repair failed", "error", err)
 		return false
 	}
-	h.app.Log.Info("refreshed YouTube visitor identity after playback gate")
-	return true
+	if fresh {
+		h.app.Log.Info("refreshed YouTube visitor identity after playback gate")
+	}
+	return fresh
 }
 
 type lyricsCache struct{ store *store.Store }

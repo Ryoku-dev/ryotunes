@@ -102,7 +102,7 @@ func clearCaches(ctx context.Context, a *App, p protocol.ClearCachesParams) (pro
 	}
 	refreshed := false
 	if rotate {
-		if err := a.YouTube.RefreshVisitorData(ctx); err != nil {
+		if _, err := a.YouTube.RefreshVisitorData(ctx); err != nil {
 			return protocol.ClearCachesResult{}, err
 		}
 		refreshed = true

@@ -195,3 +195,28 @@ func TestPlayerFlagsBotGateWhateverTheApostrophe(t *testing.T) {
 		}
 	}
 }
+
+// Within the cooldown the identity is not new, so a bot-blocked resolve must not be retried
+// with it: every blocked song in a skipped stretch would pay for a second full resolve.
+func TestRefreshVisitorDataReportsOnlyAFreshIdentity(t *testing.T) {
+	fetches := 0
+	httpClient := &http.Client{Transport: authRoundTripper(func(request *http.Request) (*http.Response, error) {
+		fetches++
+		body := ")]}'\n[[null,null,[7,\"other\",\"CgtFixtureVisitor\"]]]"
+		return &http.Response{StatusCode: http.StatusOK, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(body)), Request: request}, nil
+	})}
+	client, err := New(Options{KV: provider.MapKV{"visitor_data": "visitor"}, HTTPClient: httpClient, Log: slog.New(slog.DiscardHandler), DataDir: t.TempDir(), Cookies: &fakeCookieSource{}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer client.Close()
+	if fresh, err := client.RefreshVisitorData(context.Background()); err != nil || !fresh {
+		t.Fatalf("first refresh = %v, %v, want a fresh identity", fresh, err)
+	}
+	if fresh, err := client.RefreshVisitorData(context.Background()); err != nil || fresh {
+		t.Fatalf("refresh inside the cooldown = %v, %v, want the kept identity reported as not fresh", fresh, err)
+	}
+	if fetches != 1 {
+		t.Fatalf("fetched sw.js_data %d times, want 1", fetches)
+	}
+}
