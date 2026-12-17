@@ -275,6 +275,15 @@ func holoFoil(c holoCard, yaw, pitch, seed float64, tint, gold [3]float64) *imag
 	w, h := c.w/k, c.h/k
 	img := image.NewRGBA(image.Rect(0, 0, w, h))
 	state := uint32(seed*1e6) | 1
+	// the tint-to-gold ramp, mixed in linear light once rather than per
+	// pixel: the foil runs for every pixel of every frame
+	var ramp [256][3]float64
+	for i := range ramp {
+		t := float64(i) / 255
+		for ch := range 3 {
+			ramp[i][ch] = linearToSRGB(tint[ch] + (gold[ch]-tint[ch])*t)
+		}
+	}
 	for y := range h {
 		for x := range w {
 			state ^= state << 13
@@ -286,20 +295,19 @@ func holoFoil(c holoCard, yaw, pitch, seed float64, tint, gold [3]float64) *imag
 			// the card, the shade sliding a little as it turns
 			mix := .5 + .5*math.Sin(2*math.Pi*(u*.5+v*.7+yaw*.18-pitch*.1))
 			band := .5 + .5*math.Sin(2*math.Pi*(u*.8-v*.6+yaw*.22)*2)
-			r := linearToSRGB(tint[0] + (gold[0]-tint[0])*mix)
-			g := linearToSRGB(tint[1] + (gold[1]-tint[1])*mix)
-			b := linearToSRGB(tint[2] + (gold[2]-tint[2])*mix)
+			tone := ramp[int(mix*255)]
+			r, g, b := tone[0], tone[1], tone[2]
 			var alpha float64
 			switch {
 			case !c.inFace(p):
 				// brushed metal, a soft catch-light crossing it
 				alpha = .9
-				lift := .35 * math.Pow(band, 6)
+				lift := .35 * pow6(band)
 				shade := .72 + .28*band
 				r, g, b = r*shade+(1-r*shade)*lift, g*shade+(1-g*shade)*lift, b*shade+(1-b*shade)*lift
 			case p.In(c.art):
 				// a faint wash of the metal over the art, sliding with the turn
-				streak := math.Pow(.5+.5*math.Sin(2*math.Pi*(u*.7+v*.5-yaw*.3)), 6)
+				streak := pow6(.5 + .5*math.Sin(2*math.Pi*(u*.7+v*.5-yaw*.3)))
 				alpha = .09 * streak
 				if state%400 == 0 {
 					// a fleck of glitter, bright only near its own angle
@@ -313,7 +321,7 @@ func holoFoil(c holoCard, yaw, pitch, seed float64, tint, gold [3]float64) *imag
 				// only coloured where the light catches it
 				dx, dy := float64(p.X-c.w*8/10), float64(p.Y-c.h*7/10)
 				ring := math.Hypot(dx, dy)/float64(c.w)*140 + 2.2*math.Sin(math.Atan2(dy, dx)*7)
-				line := math.Pow(.5+.5*math.Cos(ring), 14)
+				line := pow6(.5+.5*math.Cos(ring)) * pow6(.5+.5*math.Cos(ring))
 				alpha = line * (.025 + .07*band)
 			}
 			at := y*img.Stride + x*4
@@ -324,6 +332,11 @@ func holoFoil(c holoCard, yaw, pitch, seed float64, tint, gold [3]float64) *imag
 		}
 	}
 	return img
+}
+
+func pow6(x float64) float64 {
+	x2 := x * x
+	return x2 * x2 * x2
 }
 
 func mixColor(a, b color.NRGBA, t float32) color.NRGBA { return palette.Mix(a, b, t) }
