@@ -140,10 +140,18 @@ func (q *Queue) Playback() model.PlaybackSnapshot {
 
 // Play replaces the context with one seed while retaining upcoming manual rows.
 func (q *Queue) Play(ctx context.Context, item model.Track) error {
-	return q.play(ctx, item, false)
+	return q.play(ctx, item, false, nil)
 }
 
-func (q *Queue) play(ctx context.Context, item model.Track, paused bool) error {
+// PlayAt starts at the handoff position on the first audible frame.
+func (q *Queue) PlayAt(ctx context.Context, item model.Track, position float64) error {
+	if !(position >= 0 && position <= 1e8) {
+		return errors.New("invalid playback position")
+	}
+	return q.play(ctx, item, false, &position)
+}
+
+func (q *Queue) play(ctx context.Context, item model.Track, paused bool, position *float64) error {
 	if item.VideoID == "" {
 		return errNothingToPlay
 	}
@@ -155,7 +163,7 @@ func (q *Queue) play(ctx context.Context, item model.Track, paused bool) error {
 	q.stopAfterCurrent = false
 	q.mu.Unlock()
 	q.changed()
-	if err := q.playIndex(ctx, 0, paused); err != nil {
+	if err := q.playIndexAt(ctx, 0, paused, position); err != nil {
 		return err
 	}
 	if forceHydrate {
@@ -414,7 +422,7 @@ const followDriftSeconds = 2.0
 // seeks only when it drifted. A paused host opens the track paused.
 func (q *Queue) Follow(ctx context.Context, track model.Track, position float64, playing bool) error {
 	if !q.isLoaded(track.VideoID) {
-		if err := q.play(ctx, track, !playing); err != nil {
+		if err := q.play(ctx, track, !playing, nil); err != nil {
 			return err
 		}
 		if position > 0 {

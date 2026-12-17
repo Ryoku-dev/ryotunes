@@ -3,16 +3,32 @@ package spotify
 import (
 	"bytes"
 	"context"
+	"errors"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"sync"
 	"testing"
+	"time"
 
+	collectionpb "github.com/devgianlu/go-librespot/proto/spotify/collection/v2"
+	extmetadatapb "github.com/devgianlu/go-librespot/proto/spotify/extendedmetadata"
 	audiofilespb "github.com/devgianlu/go-librespot/proto/spotify/extendedmetadata/audiofiles"
 	metadatapb "github.com/devgianlu/go-librespot/proto/spotify/metadata"
+	playlist4pb "github.com/devgianlu/go-librespot/proto/spotify/playlist4"
+	"github.com/devgianlu/go-librespot/spclient"
 	"github.com/ryoku-dev/ryotunes/internal/bus"
 	"github.com/ryoku-dev/ryotunes/internal/model"
 	"github.com/ryoku-dev/ryotunes/internal/protocol"
+	providerapi "github.com/ryoku-dev/ryotunes/internal/provider"
+	"google.golang.org/protobuf/encoding/protowire"
+	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/types/known/anypb"
 )
 
 func TestTrackIDConversions(t *testing.T) {
@@ -104,5 +120,290 @@ func TestRepeatedSignInReemitsPendingURL(t *testing.T) {
 		if event.State != "url" || event.URL == nil || *event.URL != authURL {
 			t.Fatalf("event = %#v", event)
 		}
+	}
+}
+
+// fakeSpotify answers the spclient collection, metadata and rootlist calls
+// and the Web API library calls a library read makes, and counts them.
+type fakeSpotify struct {
+	t      *testing.T
+	server *httptest.Server
+	mu     sync.Mutex
+	calls  map[string]int
+	// busy, when set, answers every request for a key with that status and
+	// Retry-After until it returns 0.
+	busy func(key string, call int) (int, string)
+	// pause holds the first collection page so parallel callers pile up.
+	pause time.Duration
+}
+
+func newFakeSpotify(t *testing.T) *fakeSpotify {
+	f := &fakeSpotify{t: t, calls: map[string]int{}}
+	f.server = httptest.NewTLSServer(http.HandlerFunc(f.serve))
+	t.Cleanup(f.server.Close)
+	return f
+}
+
+func (f *fakeSpotify) count(key string) int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.calls[key]
+}
+
+func (f *fakeSpotify) serve(w http.ResponseWriter, r *http.Request) {
+	body, _ := io.ReadAll(r.Body)
+	key := r.URL.Path
+	set, token := "", ""
+	if key == collectionPaging {
+		if got := r.Header.Get("Content-Type"); got != collectionType {
+			f.t.Errorf("paging Content-Type = %q", got)
+		}
+		for b := body; len(b) > 0; {
+			num, typ, n := protowire.ConsumeTag(b)
+			b = b[n:]
+			if typ != protowire.BytesType {
+				b = b[protowire.ConsumeFieldValue(num, typ, b):]
+				continue
+			}
+			v, n := protowire.ConsumeBytes(b)
+			b = b[n:]
+			switch num {
+			case 2:
+				set = string(v)
+			case 3:
+				token = string(v)
+			}
+		}
+		key += "?" + set + "&" + token
+	}
+	f.mu.Lock()
+	f.calls[key]++
+	call := f.calls[key]
+	busy := f.busy
+	f.mu.Unlock()
+	if busy != nil {
+		if status, after := busy(key, call); status != 0 {
+			if after != "" {
+				w.Header().Set("Retry-After", after)
+			}
+			w.WriteHeader(status)
+			return
+		}
+	}
+	item := func(uri string, added int64, removed bool) []byte {
+		raw, _ := proto.Marshal(&collectionpb.CollectionItem{Uri: uri, AddedAt: added, IsRemoved: removed})
+		return protowire.AppendBytes(protowire.AppendTag(nil, 1, protowire.BytesType), raw)
+	}
+	switch {
+	case key == collectionPaging+"?collection&":
+		time.Sleep(f.pause)
+		page := append(item("spotify:track:a", 100, false), item("spotify:album:x", 50, false)...)
+		page = append(page, item("spotify:track:gone", 400, true)...)
+		w.Write(protowire.AppendString(protowire.AppendTag(page, 2, protowire.BytesType), "p2"))
+	case key == collectionPaging+"?collection&p2":
+		w.Write(item("spotify:track:b", 300, false))
+	case key == collectionPaging+"?artist&":
+		w.Write(item("spotify:artist:z", 10, false))
+	case key == "/extended-metadata/v0/extended-metadata":
+		var req extmetadatapb.BatchedEntityRequest
+		if err := proto.Unmarshal(body, &req); err != nil {
+			f.t.Errorf("metadata request: %v", err)
+		}
+		var resp extmetadatapb.BatchedExtensionResponse
+		for _, entity := range req.GetEntityRequest() {
+			uri := entity.GetEntityUri()
+			kind := entity.GetQuery()[0].GetExtensionKind()
+			var msg proto.Message
+			switch kind {
+			case extmetadatapb.ExtensionKind_TRACK_V4:
+				msg = &metadatapb.Track{Name: proto.String("Track " + uri)}
+			case extmetadatapb.ExtensionKind_ALBUM_V4:
+				msg = &metadatapb.Album{Name: proto.String("Album " + uri), Artist: []*metadatapb.Artist{{Name: proto.String("Someone")}}}
+			default:
+				msg = &metadatapb.Artist{Name: proto.String("Artist " + uri)}
+			}
+			data, _ := anypb.New(msg)
+			resp.ExtendedMetadata = append(resp.ExtendedMetadata, &extmetadatapb.EntityExtensionDataArray{ExtensionKind: kind, ExtensionData: []*extmetadatapb.EntityExtensionData{{EntityUri: uri, Header: &extmetadatapb.EntityExtensionDataHeader{StatusCode: 200}, ExtensionData: data}}})
+		}
+		raw, _ := proto.Marshal(&resp)
+		w.Write(raw)
+	case strings.HasSuffix(key, "/rootlist"):
+		raw, _ := proto.Marshal(&playlist4pb.SelectedListContent{Contents: &playlist4pb.ListItems{Pos: proto.Int32(0), Truncated: proto.Bool(false), Items: []*playlist4pb.Item{{Uri: proto.String("spotify:playlist:p")}}}})
+		w.Write(raw)
+	case key == "/v1/me/tracks":
+		io.WriteString(w, `{"items":[{"track":{"id":"w","name":"Web track"}}]}`)
+	case key == "/v1/me/albums":
+		io.WriteString(w, `{"items":[{"album":{"id":"wa","name":"Web album"}}]}`)
+	case key == "/v1/me/following":
+		io.WriteString(w, `{"artists":{"items":[{"id":"wz","name":"Web artist"}]}}`)
+	default:
+		w.WriteHeader(http.StatusNotFound)
+	}
+}
+
+func (f *fakeSpotify) provider(t *testing.T, path string) (*Spotify, *spclient.Spclient) {
+	log := slog.New(slog.DiscardHandler)
+	host := strings.TrimPrefix(f.server.URL, "https://")
+	sp, err := spclient.NewSpclient(t.Context(), &librespotLogger{log: log}, f.server.Client(),
+		func(context.Context) string { return host },
+		func(context.Context, bool) (string, error) { return "token", nil }, "device", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return &Spotify{log: log, http: f.server.Client(), webAPI: f.server.URL, libraryPath: path}, sp
+}
+
+func trackIDs(tracks []model.Track) []string {
+	var ids []string
+	for _, track := range tracks {
+		ids = append(ids, track.VideoID)
+	}
+	return ids
+}
+
+// The collection page format, written out by hand: two items (the second
+// removed), the next page token and a field the reader does not know.
+func TestDecodeCollectionPage(t *testing.T) {
+	page := "\x0a\x13" + "\x0a\x0fspotify:track:a\x10\x05" +
+		"\x0a\x13" + "\x0a\x0fspotify:track:r\x18\x01" +
+		"\x12\x04next" + "\x38\x01"
+	items, next, err := decodeCollectionPage([]byte(page))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(items) != 1 || items[0] != (savedItem{uri: "spotify:track:a", addedAt: 5}) || next != "next" {
+		t.Fatalf("items %+v next %q", items, next)
+	}
+}
+
+func TestLibraryReadsTheCollectionThroughSpclient(t *testing.T) {
+	fake := newFakeSpotify(t)
+	path := filepath.Join(t.TempDir(), "library.json")
+	p, sp := fake.provider(t, path)
+	entry, err := p.cachedLibrary(t.Context(), sp, "user")
+	if err != nil {
+		t.Fatal(err)
+	}
+	lib := entry.Library
+	if got := trackIDs(lib.Liked); !entry.Liked || !slices.Equal(got, []string{"spotify:track:b", "spotify:track:a"}) {
+		t.Fatalf("liked = %v (%v), want newest first without the removed one", got, entry.Liked)
+	}
+	if len(lib.Albums) != 1 || lib.Albums[0].ID != "spotify:album:x" || lib.Albums[0].Subtitle == nil || *lib.Albums[0].Subtitle != "Someone" {
+		t.Fatalf("albums = %+v", lib.Albums)
+	}
+	if len(lib.Artists) != 1 || lib.Artists[0].ID != "spotify:artist:z" || len(lib.Playlists) != 1 {
+		t.Fatalf("artists = %+v playlists = %+v", lib.Artists, lib.Playlists)
+	}
+	for _, web := range []string{"/v1/me/tracks", "/v1/me/albums", "/v1/me/following"} {
+		if n := fake.count(web); n != 0 {
+			t.Fatalf("%s asked %d times, want only spclient", web, n)
+		}
+	}
+	if saved := readLibraryFile(path); saved == nil || saved.User != "user" || len(saved.Library.Liked) != 2 {
+		t.Fatalf("saved library = %+v", saved)
+	}
+}
+
+func TestLibraryCallsShareOneRead(t *testing.T) {
+	fake := newFakeSpotify(t)
+	fake.pause = 100 * time.Millisecond
+	p, sp := fake.provider(t, filepath.Join(t.TempDir(), "library.json"))
+	var wg sync.WaitGroup
+	for range 8 {
+		wg.Go(func() {
+			if _, err := p.cachedLibrary(t.Context(), sp, "user"); err != nil {
+				t.Error(err)
+			}
+		})
+	}
+	wg.Wait()
+	if _, err := p.cachedLibrary(t.Context(), sp, "user"); err != nil {
+		t.Fatal(err)
+	}
+	if n := fake.count(collectionPaging + "?collection&"); n != 1 {
+		t.Fatalf("collection read %d times for 9 calls, want 1", n)
+	}
+}
+
+func TestLibraryWaitsOutRetryAfter(t *testing.T) {
+	fake := newFakeSpotify(t)
+	fake.busy = func(key string, call int) (int, string) {
+		switch {
+		case key == collectionPaging+"?collection&" && call == 1:
+			return http.StatusTooManyRequests, "1"
+		case key == collectionPaging+"?artist&":
+			return http.StatusForbidden, ""
+		case key == "/v1/me/following" && call == 1:
+			return http.StatusTooManyRequests, "1"
+		}
+		return 0, ""
+	}
+	p, sp := fake.provider(t, filepath.Join(t.TempDir(), "library.json"))
+	start := time.Now()
+	entry, err := p.cachedLibrary(t.Context(), sp, "user")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if time.Since(start) < 2*time.Second {
+		t.Fatalf("returned after %s, before the two Retry-After waits", time.Since(start))
+	}
+	if len(entry.Library.Liked) != 2 || fake.count("/v1/me/tracks") != 0 {
+		t.Fatalf("liked = %v, web reads %d", trackIDs(entry.Library.Liked), fake.count("/v1/me/tracks"))
+	}
+	if len(entry.Library.Artists) != 1 || entry.Library.Artists[0].ID != "spotify:artist:wz" || fake.count("/v1/me/following") != 2 {
+		t.Fatalf("artists = %+v after %d Web API reads", entry.Library.Artists, fake.count("/v1/me/following"))
+	}
+}
+
+func TestLibrarySurvivesABusySpotifyAndRestarts(t *testing.T) {
+	fake := newFakeSpotify(t)
+	path := filepath.Join(t.TempDir(), "library.json")
+	first, sp := fake.provider(t, path)
+	if _, err := first.cachedLibrary(t.Context(), sp, "user"); err != nil {
+		t.Fatal(err)
+	}
+	fake.busy = func(string, int) (int, string) { return http.StatusTooManyRequests, "3600" }
+	before := fake.count(collectionPaging + "?collection&")
+
+	restarted, sp := fake.provider(t, path)
+	entry, err := restarted.cachedLibrary(t.Context(), sp, "user")
+	if err != nil || len(entry.Library.Liked) != 2 || fake.count(collectionPaging+"?collection&") != before {
+		t.Fatalf("after a restart: liked %v, err %v, collection reads %d", trackIDs(entry.Library.Liked), err, fake.count(collectionPaging+"?collection&")-before)
+	}
+
+	restarted.forgetLibrary(false)
+	start := time.Now()
+	entry, err = restarted.cachedLibrary(t.Context(), sp, "user")
+	if err != nil || !entry.Liked || len(entry.Library.Liked) != 2 || len(entry.Library.Playlists) != 1 {
+		t.Fatalf("busy Spotify: liked %v, playlists %d, err %v", trackIDs(entry.Library.Liked), len(entry.Library.Playlists), err)
+	}
+	if time.Since(start) > busyWaitMax {
+		t.Fatalf("waited %s for an hour-long Retry-After", time.Since(start))
+	}
+
+	restarted.forgetLibrary(true)
+	if _, err := os.Stat(path); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("sign-out left the library on disk: %v", err)
+	}
+	if _, err := restarted.cachedLibrary(t.Context(), sp, "user"); !errors.Is(err, providerapi.ErrUnavailable) || !strings.Contains(err.Error(), "busy") {
+		t.Fatalf("no library and a busy Spotify: err = %v", err)
+	}
+}
+
+func TestLikedSongsFailingKeepsThePlaylists(t *testing.T) {
+	fake := newFakeSpotify(t)
+	fake.busy = func(key string, _ int) (int, string) {
+		if key == collectionPaging+"?collection&" || key == "/v1/me/tracks" {
+			return http.StatusTooManyRequests, "3600"
+		}
+		return 0, ""
+	}
+	p, sp := fake.provider(t, filepath.Join(t.TempDir(), "library.json"))
+	entry, err := p.cachedLibrary(t.Context(), sp, "user")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if entry.Liked || entry.likedErr == nil || len(entry.Library.Playlists) != 1 || len(entry.Library.Albums) != 1 {
+		t.Fatalf("entry = %+v", entry)
 	}
 }

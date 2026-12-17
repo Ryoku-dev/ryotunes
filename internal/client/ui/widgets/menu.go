@@ -34,6 +34,8 @@ type menuEntry struct {
 // and lean under the pointer as the Hub's rows do, press deeper with the
 // glyph at .86, and a rule before the destructive ones.
 type ItemMenu struct {
+	phones     <-chan []hubPhone
+	paired     []hubPhone
 	rows       []*menuRow
 	measure    op.Ops
 	add        AddToPlaylistDialog
@@ -79,6 +81,10 @@ func (m *ItemMenu) OpenAt(e *env.Env, target env.MenuTarget, at image.Point) {
 	if target.Card != nil {
 		card := *target.Card
 		target.Card = &card
+	}
+	m.phones, m.paired = nil, nil
+	if target.Track != nil && canHandoff(e, *target.Track) {
+		m.phones = readPhones(e)
 	}
 	m.target = target
 	m.done = false
@@ -224,6 +230,9 @@ func trackEntries(m *ItemMenu, e *env.Env, target env.MenuTarget) []menuEntry {
 	entries := []menuEntry{
 		menuItem(look.Icon.Next, "Play next", func() { act.PlayNext(e, []model.Track{track}, target.Context) }),
 		menuItem(look.Icon.Queue, "Add to queue", func() { act.AddToQueue(e, []model.Track{track}, target.Context) }),
+	}
+	if canHandoff(e, track) {
+		entries = append(entries, m.handoffEntries(e, track)...)
 	}
 	if act.CanStartRadio(provider, "song") {
 		entries = append(entries, menuItem(look.Icon.Radio, "Start radio", func() {

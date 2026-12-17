@@ -161,6 +161,7 @@ func (p *Spotify) SignOut() error {
 		old.Close()
 	}
 	p.closeActiveStream()
+	p.forgetLibrary(true)
 	var joined error
 	for _, path := range []string{p.credPath, p.legacyCredPath} {
 		if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {

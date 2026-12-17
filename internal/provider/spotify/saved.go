@@ -9,6 +9,7 @@ import (
 
 // Rate implements provider.Rater by updating Spotify Liked Songs.
 func (p *Spotify) Rate(ctx context.Context, trackID string, rating model.Rating) error {
+	defer p.forgetLibrary(false)
 	bare, err := bareID(trackID, "track")
 	if err != nil {
 		return err
@@ -23,6 +24,7 @@ func (p *Spotify) Rate(ctx context.Context, trackID string, rating model.Rating)
 
 // SetAlbumSaved implements provider.AlbumSaver.
 func (p *Spotify) SetAlbumSaved(ctx context.Context, albumID string, saved bool) error {
+	defer p.forgetLibrary(false)
 	bare, err := bareID(albumID, "album")
 	if err != nil {
 		return err

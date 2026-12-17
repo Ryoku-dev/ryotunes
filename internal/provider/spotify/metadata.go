@@ -11,39 +11,47 @@ import (
 	librespot "github.com/devgianlu/go-librespot"
 	extmetadatapb "github.com/devgianlu/go-librespot/proto/spotify/extendedmetadata"
 	metadatapb "github.com/devgianlu/go-librespot/proto/spotify/metadata"
-	"github.com/devgianlu/go-librespot/session"
+	"github.com/devgianlu/go-librespot/spclient"
 	"github.com/ryoku-dev/ryotunes/internal/model"
+	"google.golang.org/protobuf/types/known/anypb"
 )
 
-func (p *Spotify) trackMetadata(ctx context.Context, sess *session.Session, uris []string) (map[string]model.Track, error) {
+func (p *Spotify) trackMetadata(ctx context.Context, sp *spclient.Spclient, uris []string) (map[string]model.Track, error) {
 	known := make(map[string]model.Track, len(uris))
+	err := extendedMetadata(ctx, sp, uris, extmetadatapb.ExtensionKind_TRACK_V4, func(uri string, data *anypb.Any) {
+		var raw metadatapb.Track
+		if data.UnmarshalTo(&raw) == nil {
+			known[uri] = mapProtoTrack(uri, &raw)
+		}
+	})
+	return known, err
+}
+
+// extendedMetadata asks for one kind of metadata for uris, 500 per request,
+// and hands each entity Spotify answered to found.
+func extendedMetadata(ctx context.Context, sp *spclient.Spclient, uris []string, kind extmetadatapb.ExtensionKind, found func(string, *anypb.Any)) error {
 	for start := 0; start < len(uris); start += 500 {
 		end := min(start+500, len(uris))
 		requests := make([]*extmetadatapb.EntityRequest, 0, end-start)
 		for _, uri := range uris[start:end] {
-			requests = append(requests, &extmetadatapb.EntityRequest{EntityUri: uri, Query: []*extmetadatapb.ExtensionQuery{{ExtensionKind: extmetadatapb.ExtensionKind_TRACK_V4}}})
+			requests = append(requests, &extmetadatapb.EntityRequest{EntityUri: uri, Query: []*extmetadatapb.ExtensionQuery{{ExtensionKind: kind}}})
 		}
-		answer, err := sess.Spclient().ExtendedMetadata(ctx, &extmetadatapb.BatchedEntityRequest{EntityRequest: requests})
+		answer, err := sp.ExtendedMetadata(ctx, &extmetadatapb.BatchedEntityRequest{EntityRequest: requests})
 		if err != nil {
-			return nil, err
+			return err
 		}
 		for _, group := range answer.GetExtendedMetadata() {
-			if group.GetExtensionKind() != extmetadatapb.ExtensionKind_TRACK_V4 {
+			if group.GetExtensionKind() != kind {
 				continue
 			}
 			for _, entity := range group.GetExtensionData() {
-				if entity.GetHeader().GetStatusCode() != 200 || entity.ExtensionData == nil {
-					continue
+				if entity.GetHeader().GetStatusCode() == 200 && entity.ExtensionData != nil {
+					found(entity.GetEntityUri(), entity.ExtensionData)
 				}
-				var raw metadatapb.Track
-				if entity.ExtensionData.UnmarshalTo(&raw) != nil {
-					continue
-				}
-				known[entity.GetEntityUri()] = mapProtoTrack(entity.GetEntityUri(), &raw)
 			}
 		}
 	}
-	return known, nil
+	return nil
 }
 
 func mapProtoTrack(uri string, raw *metadatapb.Track) model.Track {

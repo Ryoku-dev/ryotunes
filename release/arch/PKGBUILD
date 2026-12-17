@@ -1,6 +1,6 @@
 # Local-source PKGBUILD for the Ryotunes release archive.
 pkgname=ryotunes
-pkgver=2.13.3
+pkgver=2.13.4
 pkgrel=1
 # This epoch is permanent so the rebuilt line upgrades every legacy package.
 epoch=1
@@ -64,7 +64,10 @@ prepare() {
 
 build() {
   cd "$srcdir/ryotunes"
+  # The track comes from the build, not the tree: build-arch-package.sh passes
+  # RYOTUNES_PRERELEASE=false for a stable release.
   local ldflags="-s -w -X github.com/ryoku-dev/ryotunes/internal/version.Version=$pkgver"
+  ldflags+=" -X github.com/ryoku-dev/ryotunes/internal/version.prerelease=${RYOTUNES_PRERELEASE:-true}"
   mkdir -p build
   CGO_ENABLED=1 go build -trimpath -buildmode=pie -ldflags "$ldflags" -o build/ryotunes ./cmd/ryotunes
   CGO_ENABLED=1 go build -trimpath -buildmode=pie -ldflags "$ldflags" -o build/ryotunesd ./cmd/ryotunesd

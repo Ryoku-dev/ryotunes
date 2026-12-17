@@ -372,7 +372,7 @@ func (p *Spotify) searchTracks(ctx context.Context, query string) ([]model.Track
 			}
 		}
 	}
-	known, err := p.trackMetadata(ctx, sess, uris)
+	known, err := p.trackMetadata(ctx, sess.Spclient(), uris)
 	if err != nil {
 		return nil, mapProviderError(err)
 	}
@@ -578,7 +578,7 @@ func (p *Spotify) Artist(ctx context.Context, id string) (model.ArtistPage, erro
 			}
 		}
 	}
-	known, err := p.trackMetadata(ctx, sess, uris)
+	known, err := p.trackMetadata(ctx, sess.Spclient(), uris)
 	if err != nil {
 		return page, mapProviderError(err)
 	}

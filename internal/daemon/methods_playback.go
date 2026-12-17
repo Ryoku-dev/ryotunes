@@ -13,6 +13,7 @@ import (
 
 func init() {
 	register(protocol.MethodPlay, typed(play))
+	register(protocol.MethodPlayAt, typed(playAt))
 	register(protocol.MethodPlayPlaylist, typed(playPlaylist))
 	register(protocol.MethodPlayIndex, typed(playIndex))
 	register(protocol.MethodNextTrack, typed(nextTrack))
@@ -43,6 +44,9 @@ func init() {
 
 func play(ctx context.Context, a *App, p protocol.PlayParams) (protocol.Null, error) {
 	return protocol.Null{}, a.Queue.Play(ctx, p.Item)
+}
+func playAt(ctx context.Context, a *App, p protocol.PlayAtParams) (protocol.Null, error) {
+	return protocol.Null{}, a.Queue.PlayAt(ctx, p.Item, p.Position)
 }
 func playPlaylist(ctx context.Context, a *App, p protocol.PlayPlaylistParams) (protocol.Null, error) {
 	shuffle := p.Shuffle != nil && *p.Shuffle

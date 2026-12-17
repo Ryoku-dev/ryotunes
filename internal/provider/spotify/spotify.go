@@ -80,6 +80,15 @@ type Spotify struct {
 	hashMu sync.Mutex
 	hashes *hashRegistry
 
+	// The saved library, read once for every caller and kept on disk.
+	libraryPath   string
+	webAPI        string
+	libMu         sync.Mutex
+	libEntry      *libraryEntry
+	libLoaded     bool
+	libWalk       *libraryWalk
+	libGeneration uint64
+
 	streamMu sync.RWMutex
 	stream   *activeStream
 	server   *http.Server
@@ -112,8 +121,8 @@ func New(opts Options) (*Spotify, error) {
 		root: root, credPath: filepath.Join(root, "credentials.json"),
 		devicePath: filepath.Join(root, "device.id"), hashPath: filepath.Join(root, "pathfinder.json"),
 		legacyCredPath: filepath.Join(legacyRoot, "credentials.json"), legacyDevicePath: filepath.Join(legacyRoot, "device.id"),
-		migratedPath: filepath.Join(root, "1x-migrated"),
-		events:       opts.Events, log: opts.Log, http: opts.HTTPClient, restoreTimeout: opts.RestoreTimeout,
+		migratedPath: filepath.Join(root, "1x-migrated"), libraryPath: filepath.Join(root, "library.json"), webAPI: "https://api.spotify.com",
+		events: opts.Events, log: opts.Log, http: opts.HTTPClient, restoreTimeout: opts.RestoreTimeout,
 	}
 	p.liblog = &librespotLogger{log: opts.Log}
 	if err := p.migrateLegacyCache(); err != nil {

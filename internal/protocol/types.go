@@ -61,6 +61,12 @@ type PlayParams struct {
 	Item model.Track `json:"item"`
 }
 
+// PlayAtParams sets an initial position in seconds.
+type PlayAtParams struct {
+	Item     model.Track `json:"item"`
+	Position float64     `json:"position"`
+}
+
 // PrefetchStreamParams resolves a stream without starting playback.
 type PrefetchStreamParams struct {
 	VideoID  string `json:"videoId"`

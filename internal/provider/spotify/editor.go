@@ -18,6 +18,7 @@ import (
 
 // CreatePlaylist implements provider.PlaylistEditor.
 func (p *Spotify) CreatePlaylist(ctx context.Context, title string) (string, error) {
+	defer p.forgetLibrary(false)
 	title = strings.TrimSpace(title)
 	if title == "" {
 		return "", fmt.Errorf("playlist title is empty")
@@ -47,6 +48,7 @@ func (p *Spotify) CreatePlaylist(ctx context.Context, title string) (string, err
 
 // EditPlaylist implements provider.PlaylistEditor.
 func (p *Spotify) EditPlaylist(ctx context.Context, id string, name, description *string, public *bool) error {
+	defer p.forgetLibrary(false)
 	bare, err := bareID(id, "playlist")
 	if err != nil {
 		return err
@@ -70,6 +72,7 @@ func (p *Spotify) EditPlaylist(ctx context.Context, id string, name, description
 
 // DeletePlaylist implements provider.PlaylistEditor.
 func (p *Spotify) DeletePlaylist(ctx context.Context, id string) error {
+	defer p.forgetLibrary(false)
 	bare, err := bareID(id, "playlist")
 	if err != nil {
 		return err
@@ -89,6 +92,7 @@ func (p *Spotify) DeletePlaylist(ctx context.Context, id string) error {
 
 // AddToPlaylist implements provider.PlaylistEditor.
 func (p *Spotify) AddToPlaylist(ctx context.Context, playlistID, trackID string) error {
+	defer p.forgetLibrary(false)
 	playlistBare, err := bareID(playlistID, "playlist")
 	if err != nil {
 		return err
@@ -120,6 +124,7 @@ func (p *Spotify) AddToPlaylist(ctx context.Context, playlistID, trackID string)
 
 // RemoveFromPlaylist implements provider.PlaylistEditor.
 func (p *Spotify) RemoveFromPlaylist(ctx context.Context, playlistID, trackID, _ string) error {
+	defer p.forgetLibrary(false)
 	playlistBare, err := bareID(playlistID, "playlist")
 	if err != nil {
 		return err

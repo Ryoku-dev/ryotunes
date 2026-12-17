@@ -160,6 +160,8 @@ const (
 	MethodOpenLogsFolder = "open_logs_folder"
 	// MethodPlay starts one track.
 	MethodPlay = "play"
+	// MethodPlayAt resumes a track from another player.
+	MethodPlayAt = "play_at"
 	// MethodPlayCounts returns trailing play counts.
 	MethodPlayCounts = "play_counts"
 	// MethodPlayIndex starts a queue row.
@@ -366,6 +368,7 @@ var Methods = []Method{
 	def[URLParams, Null](MethodOpenExternal, "Open a safe web link."),
 	def[Null, Null](MethodOpenLogsFolder, "Open the diagnostics folder."),
 	def[PlayParams, Null](MethodPlay, "Start one track."),
+	def[PlayAtParams, Null](MethodPlayAt, "Start a track at the supplied position in seconds."),
 	def[Null, model.PlayCounts](MethodPlayCounts, "Return trailing play counts."),
 	def[IndexParams, Null](MethodPlayIndex, "Start a queue row."),
 	def[Null, model.PlaylistIndex](MethodPlaylistIndex, "Return cached playlist memberships."),
