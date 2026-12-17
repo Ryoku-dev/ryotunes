@@ -3,6 +3,8 @@ package share
 import (
 	"context"
 	"math"
+	"net/url"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"strconv"
@@ -49,6 +51,24 @@ func TestSpectrumFindsATone(t *testing.T) {
 	high := 50 * math.Pow(14000.0/50, float64(loudest+1)/audioBands)
 	if low > 440 || high < 440 {
 		t.Fatalf("loudest band %d covers %.0f to %.0f Hz, want 440 Hz in it", loudest, low, high)
+	}
+}
+
+// A downloaded song comes as a file:// URL with its spaces and brackets
+// escaped, which ffmpeg cannot open as given.
+func TestCutAudioReadsADownloadURL(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "Kendrick Lamar")
+	if err := os.Mkdir(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	song := filepath.Join(dir, "Not Like Us [phLb_SoPBlA].wav")
+	if err := os.Rename(tone(t, 440, 3), song); err != nil {
+		t.Fatal(err)
+	}
+	link := (&url.URL{Scheme: "file", Path: song}).String()
+	pcm := filepath.Join(t.TempDir(), "clip.pcm")
+	if err := cutAudio(context.Background(), Audio{URL: link}, 1, pcm); err != nil {
+		t.Fatalf("cut %s: %v", link, err)
 	}
 }
 

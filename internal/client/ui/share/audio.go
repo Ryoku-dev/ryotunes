@@ -5,6 +5,7 @@ import (
 	"encoding/binary"
 	"fmt"
 	"math"
+	"net/url"
 	"os"
 	"sort"
 	"strconv"
@@ -46,11 +47,16 @@ func cutAudio(ctx context.Context, a Audio, seconds float64, path string) error 
 		}
 		args = append(args, "-headers", headers.String())
 	}
+	// A download comes as an escaped file:// URL; ffmpeg wants the path.
+	source := a.URL
+	if u, err := url.Parse(source); err == nil && u.Scheme == "file" {
+		source = u.Path
+	}
 	fade := strconv.FormatFloat(seconds-.8, 'f', 2, 64)
 	args = append(args,
 		"-ss", strconv.FormatFloat(max(a.Start, 0), 'f', 2, 64),
 		"-t", strconv.FormatFloat(seconds, 'f', 2, 64),
-		"-i", a.URL, "-vn", "-ac", "2", "-ar", strconv.Itoa(audioRate),
+		"-i", source, "-vn", "-ac", "2", "-ar", strconv.Itoa(audioRate),
 		"-af", "afade=t=in:d=0.3,afade=t=out:st="+fade+":d=0.8",
 		"-f", "s16le", path)
 	return ffmpeg(ctx, args, nil)
