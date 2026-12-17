@@ -2,6 +2,7 @@ package look
 
 import (
 	"image"
+	"image/color"
 	"math"
 	"strings"
 
@@ -137,9 +138,10 @@ func drawLitWords(gtx layout.Context, th *Theme, f cardFrame, a *CardArt, words 
 	}
 	origin := f32.Pt(float32(box.Min.X), float32(box.Min.Y+(box.Dy()-height)*2/5))
 	// a pool of shade behind the words, so the lit letters stand off the
-	// faint picture around them
+	// faint picture around them; round and soft, as a square one drew a
+	// box on bright covers
 	shade := image.Rect(box.Min.X, int(origin.Y), box.Max.X, int(origin.Y)+height)
-	blit(gtx, cardShadow, shade.Inset(-box.Dx()/3), .55)
+	blit(gtx, cardPool, image.Rect(shade.Min.X-shade.Dx()*6/10, shade.Min.Y-shade.Dy()*8/10, shade.Max.X+shade.Dx()*6/10, shade.Max.Y+shade.Dy()*8/10), .8)
 	glyphs := 0
 	for _, line := range lines {
 		glyphs += len(line.glyphs)
@@ -193,3 +195,6 @@ func drawLitWords(gtx layout.Context, th *Theme, f cardFrame, a *CardArt, words 
 		done += len(line.glyphs)
 	}
 }
+
+// cardPool is a round soft shade.
+var cardPool = paint.NewImageOp(softDot(color.NRGBA{A: 0xff}, 64))

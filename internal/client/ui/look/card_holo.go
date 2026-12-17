@@ -102,11 +102,12 @@ func drawCardHolo(gtx layout.Context, th *Theme, f cardFrame, song CardSong, a *
 	}
 	centre := f32.Pt(float32(room.Min.X+room.Max.X)/2, float32(room.Min.Y+room.Max.Y)/2)
 
-	// the turn: a sway left and right once a loop, a nod, and a bob twice
+	// the turn: a slow sway left and right once a loop, a nod and a bob,
+	// small enough to read as a card held in the hand
 	turn := 2 * math.Pi * f.t
 	yaw := math.Sin(turn)
 	pitch := math.Sin(turn + 1.3)
-	bob := float32(10*f.ty.scale) * float32(math.Sin(2*turn))
+	bob := float32(7*f.ty.scale) * float32(math.Sin(turn+.6))
 	centre.Y += bob
 
 	// the cover's light behind it, leaning away from the turn
@@ -121,8 +122,8 @@ func drawCardHolo(gtx layout.Context, th *Theme, f cardFrame, song CardSong, a *
 
 	stack := op.Affine(f32.AffineId().
 		Offset(centre.Sub(f32.Pt(float32(c.w)/2, float32(c.h)/2))).
-		Scale(centre, f32.Pt(1-.07*float32(math.Abs(yaw)), 1)).
-		Shear(centre, 0, float32(yaw)*.018).
+		Scale(centre, f32.Pt(1-.035*float32(math.Abs(yaw)), 1)).
+		Shear(centre, 0, float32(yaw)*.01).
 		Rotate(centre, float32(pitch)*.018)).Push(gtx.Ops)
 	drawHoloFace(gtx, th, f, song, a, c, yaw, pitch)
 	stack.Pop()
@@ -209,13 +210,15 @@ func drawHoloFace(gtx layout.Context, th *Theme, f cardFrame, song CardSong, a *
 
 	// the foil over everything: solid in the rim, glitter in the art, a
 	// faint shimmer on the face; then the glare
-	blit(gtx, paint.NewImageOp(holoFoil(c, yaw, pitch, f.seed)), bounds, 1)
-	gx := float32(c.w) * float32(.5-yaw*.55)
-	gy := float32(c.h) * float32(.32-pitch*.25)
+	metal := colorToOKLCH(a.Accent)
+	metal.L, metal.C = .74, min(metal.C, .1)
+	blit(gtx, paint.NewImageOp(holoFoil(c, yaw, pitch, f.seed, linearOf(oklchToColor(metal)), linearOf(palette.Signature(true).Gold))), bounds, 1)
+	gx := float32(c.w) * float32(.5-yaw*.3)
+	gy := float32(c.h) * float32(.32-pitch*.12)
 	glare := image.Rect(int(gx)-c.w*6/10, int(gy)-c.w*6/10, int(gx)+c.w*6/10, int(gy)+c.w*6/10)
-	blit(gtx, cardSpeck, glare, .26)
-	streak := op.Affine(f32.AffineId().Rotate(f32.Pt(0, 0), -.5).Offset(f32.Pt(float32(c.w)*float32(.1-yaw*.9), -float32(c.h)*.1))).Push(gtx.Ops)
-	blit(gtx, cardStreak, image.Rect(0, 0, c.w/3, c.h*2), .35)
+	blit(gtx, cardSpeck, glare, .18)
+	streak := op.Affine(f32.AffineId().Rotate(f32.Pt(0, 0), -.5).Offset(f32.Pt(float32(c.w)*float32(.2-yaw*.45), -float32(c.h)*.1))).Push(gtx.Ops)
+	blit(gtx, cardStreak, image.Rect(0, 0, c.w/3, c.h*2), .22)
 	streak.Pop()
 	outline.Pop()
 	// the rim's own edge catching the light
@@ -250,7 +253,7 @@ func drawHoloSignature(gtx layout.Context, f cardFrame, song CardSong, a *CardAr
 		if at <= played {
 			ink = lit
 			// the bars already played breathe a little, in turn
-			level *= .85 + .15*math.Sin(2*math.Pi*(f.t*3-at*2))
+			level *= .9 + .1*math.Sin(2*math.Pi*(f.t-at*2))
 		}
 		h := int(level * float64(r.Dy()))
 		x := r.Min.X + int(pitch*fi)
@@ -267,7 +270,7 @@ func drawHoloSignature(gtx layout.Context, f cardFrame, song CardSong, a *CardAr
 // its size: a rainbow that slides as the card turns, banded like pressed
 // foil, solid in the rim; in the art, glitter that flashes at its own
 // angle; on the face, a shimmer.
-func holoFoil(c holoCard, yaw, pitch, seed float64) *image.RGBA {
+func holoFoil(c holoCard, yaw, pitch, seed float64, tint, gold [3]float64) *image.RGBA {
 	const k = 3
 	w, h := c.w/k, c.h/k
 	img := image.NewRGBA(image.Rect(0, 0, w, h))
@@ -279,23 +282,30 @@ func holoFoil(c holoCard, yaw, pitch, seed float64) *image.RGBA {
 			state ^= state << 5
 			u, v := float64(x)/float64(w), float64(y)/float64(h)
 			p := image.Pt(x*k, y*k)
-			hue := math.Mod(u*.7+v*1.1+yaw*.45-pitch*.3+10, 1)
-			band := .5 + .5*math.Sin(2*math.Pi*(u*1.3-v*.9+yaw*.5)*3)
-			r, g, b := hsv(hue, .55, 1)
+			// the metal shades from the cover's tint to Ryoku gold across
+			// the card, the shade sliding a little as it turns
+			mix := .5 + .5*math.Sin(2*math.Pi*(u*.5+v*.7+yaw*.18-pitch*.1))
+			band := .5 + .5*math.Sin(2*math.Pi*(u*.8-v*.6+yaw*.22)*2)
+			r := linearToSRGB(tint[0] + (gold[0]-tint[0])*mix)
+			g := linearToSRGB(tint[1] + (gold[1]-tint[1])*mix)
+			b := linearToSRGB(tint[2] + (gold[2]-tint[2])*mix)
 			var alpha float64
 			switch {
 			case !c.inFace(p):
-				alpha = .82 + .18*band
-				r, g, b = r+(1-r)*band*.4, g+(1-g)*band*.4, b+(1-b)*band*.4
+				// brushed metal, a soft catch-light crossing it
+				alpha = .9
+				lift := .35 * math.Pow(band, 6)
+				shade := .72 + .28*band
+				r, g, b = r*shade+(1-r*shade)*lift, g*shade+(1-g*shade)*lift, b*shade+(1-b*shade)*lift
 			case p.In(c.art):
-				// rainbow streaks over the art, sliding with the turn
-				streak := math.Pow(.5+.5*math.Sin(2*math.Pi*(u*.9+v*.6-yaw*.7)*2), 5)
-				alpha = .2 * streak
+				// a faint wash of the metal over the art, sliding with the turn
+				streak := math.Pow(.5+.5*math.Sin(2*math.Pi*(u*.7+v*.5-yaw*.3)), 6)
+				alpha = .09 * streak
 				if state%400 == 0 {
 					// a fleck of glitter, bright only near its own angle
 					angle := float64(state>>8%1000) / 1000
-					flash := math.Pow(.5+.5*math.Cos(2*math.Pi*(angle+yaw*.8+pitch*.3)), 30)
-					alpha = max(alpha, .95*flash)
+					flash := math.Pow(.5+.5*math.Cos(2*math.Pi*(angle+yaw*.35+pitch*.15)), 10)
+					alpha = max(alpha, .8*flash)
 					r, g, b = r+(1-r)*.75, g+(1-g)*.75, b+(1-b)*.75
 				}
 			default:
@@ -304,7 +314,7 @@ func holoFoil(c holoCard, yaw, pitch, seed float64) *image.RGBA {
 				dx, dy := float64(p.X-c.w*8/10), float64(p.Y-c.h*7/10)
 				ring := math.Hypot(dx, dy)/float64(c.w)*140 + 2.2*math.Sin(math.Atan2(dy, dx)*7)
 				line := math.Pow(.5+.5*math.Cos(ring), 14)
-				alpha = line * (.03 + .12*band)
+				alpha = line * (.025 + .07*band)
 			}
 			at := y*img.Stride + x*4
 			img.Pix[at] = uint8(255 * r * alpha)
@@ -314,14 +324,6 @@ func holoFoil(c holoCard, yaw, pitch, seed float64) *image.RGBA {
 		}
 	}
 	return img
-}
-
-func hsv(h, s, v float64) (r, g, b float64) {
-	f := func(n float64) float64 {
-		k := math.Mod(n+h*6, 6)
-		return v - v*s*max(0, min(k, 4-k, 1))
-	}
-	return f(5), f(3), f(1)
 }
 
 func mixColor(a, b color.NRGBA, t float32) color.NRGBA { return palette.Mix(a, b, t) }
