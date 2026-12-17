@@ -221,18 +221,25 @@ func (a *App) scanLocalOnStart() {
 
 // prefetchLyrics warms the lyrics cache when Now Playing changes so the
 // lyrics panel usually hits a flight or SQLite row instead of starting cold.
+// It is off unless lyrics_prefetch is on: by default lyrics are looked up
+// only when the lyrics panel shows.
 func (a *App) prefetchLyrics(payload any) {
 	track, ok := payload.(*model.PlaybackTrack)
-	if !ok || track == nil || track.VideoID == "" || a.Lyrics == nil {
+	if !ok || track == nil || track.VideoID == "" || a.Lyrics == nil || a.Store == nil {
 		return
 	}
-	if model.ProviderOf(track.VideoID) == model.ProviderRadio {
+	if model.ProviderOf(track.VideoID) == model.ProviderRadio || !a.Store.Settings().LyricsPrefetch {
 		return
 	}
 	params := protocol.LyricsParams{
 		VideoID: track.VideoID,
 		Title:   track.Title,
 		Artists: track.Artists,
+	}
+	// The album narrows the match the same way the lyrics panel's request does.
+	if queue := a.Queue.Snapshot(); queue.CurrentIndex >= 0 && queue.CurrentIndex < len(queue.Items) &&
+		queue.Items[queue.CurrentIndex].VideoID == track.VideoID {
+		params.Album = queue.Items[queue.CurrentIndex].Album
 	}
 	if playback := a.Queue.Playback(); playback.Duration > 0 {
 		duration := playback.Duration

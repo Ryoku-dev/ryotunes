@@ -21,6 +21,7 @@ var rendererSettingKeys = []model.SettingKey{
 	model.SettingAutoplay,
 	model.SettingPreventDuplicates,
 	model.SettingLyricsBoidu,
+	model.SettingLyricsPrefetch,
 	model.SettingLyricsRomanize,
 	model.SettingLowResourceMode,
 	model.SettingDisabledStreamClients,
@@ -64,6 +65,7 @@ func (s *Store) Settings() model.Settings {
 	out.Autoplay = s.boolSetting(model.SettingAutoplay, out.Autoplay)
 	out.PreventDuplicates = s.boolSetting(model.SettingPreventDuplicates, out.PreventDuplicates)
 	out.LyricsBoidu = s.boolSetting(model.SettingLyricsBoidu, out.LyricsBoidu)
+	out.LyricsPrefetch = s.boolSetting(model.SettingLyricsPrefetch, out.LyricsPrefetch)
 	out.LyricsRomanize = s.boolSetting(model.SettingLyricsRomanize, out.LyricsRomanize)
 	out.LowResourceMode = s.boolSetting(model.SettingLowResourceMode, out.LowResourceMode)
 	if value, ok := s.validSetting(model.SettingDisabledStreamClients); ok {

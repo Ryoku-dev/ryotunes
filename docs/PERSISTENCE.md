@@ -53,6 +53,7 @@ Every value is a string, even when its logical type is boolean, integer, JSON, o
 | `autoplay` | `true` or `false` | `true` | Queue radio extension. |
 | `prevent_duplicates` | `true` or `false` | `false` | Manual queue insertion policy. |
 | `lyrics_boidu` | `true` or `false` | `false` | Boidu lyrics source; changing it invalidates source lyrics. |
+| `lyrics_prefetch` | `true` or `false` | `false` | Daemon looks lyrics up when the song changes instead of waiting for the lyrics panel. |
 | `lyrics_romanize` | `true` or `false` | `false` | Output-only lyric readings; readings are never cached. |
 | `low_resource_mode` | `true` or `false` | `false` | Daemon cadence and client rendering policy. |
 | `disabled_stream_clients` | sorted, deduplicated comma list of known stream-client names | empty | YouTube stream fallback selection. |

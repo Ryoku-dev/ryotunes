@@ -19,6 +19,7 @@ var settingDefaults = map[model.SettingKey]string{
 	model.SettingCloseToTray:           "true",
 	model.SettingAutostart:             "false",
 	model.SettingLyricsBoidu:           "true",
+	model.SettingLyricsPrefetch:        "false",
 	model.SettingLyricsRomanize:        "false",
 	model.SettingLowResourceMode:       "false",
 	model.SettingDiscordRPC:            "false",
@@ -29,8 +30,9 @@ var settingDefaults = map[model.SettingKey]string{
 // settingDefaultKeys orders settingDefaults for counting.
 var settingDefaultKeys = []model.SettingKey{
 	model.SettingQuality, model.SettingAutoplay, model.SettingPreventDuplicates, model.SettingEnableHistory,
-	model.SettingCloseToTray, model.SettingAutostart, model.SettingLyricsBoidu, model.SettingLyricsRomanize,
-	model.SettingLowResourceMode, model.SettingDiscordRPC, model.SettingUIScale, model.SettingDisabledStreamClients,
+	model.SettingCloseToTray, model.SettingAutostart, model.SettingLyricsBoidu, model.SettingLyricsPrefetch,
+	model.SettingLyricsRomanize, model.SettingLowResourceMode, model.SettingDiscordRPC, model.SettingUIScale,
+	model.SettingDisabledStreamClients,
 }
 
 // value is a daemon setting as the page shows it: a write still on its way,

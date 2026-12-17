@@ -170,6 +170,8 @@ func (p *page) layoutLyrics(gtx layout.Context, e *env.Env, snapshot state.State
 		}),
 		p.toggleSettingRow(e, &p.lyrics.timedSource, snapshot.Settings, model.SettingLyricsBoidu,
 			"Word-timed lyrics", "Ask Boidu first for lyrics timed word by word"),
+		p.toggleSettingRow(e, &p.lyrics.prefetch, snapshot.Settings, model.SettingLyricsPrefetch,
+			"Look up lyrics early", "Find the lyrics as soon as the song changes, even while the lyrics are hidden"),
 		p.toggleSettingRow(e, &p.lyrics.romanize, snapshot.Settings, model.SettingLyricsRomanize,
 			"Romanized lyrics", "Show romanized readings when the lyrics service provides them."))
 }

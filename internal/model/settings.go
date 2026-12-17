@@ -33,6 +33,8 @@ const (
 	SettingPreventDuplicates SettingKey = "prevent_duplicates"
 	// SettingLyricsBoidu enables the Boidu lyrics source.
 	SettingLyricsBoidu SettingKey = "lyrics_boidu"
+	// SettingLyricsPrefetch looks lyrics up as soon as the song changes.
+	SettingLyricsPrefetch SettingKey = "lyrics_prefetch"
 	// SettingLyricsRomanize enables client lyric readings.
 	SettingLyricsRomanize SettingKey = "lyrics_romanize"
 	// SettingLowResourceMode enables reduced daemon and client cadence.
@@ -57,6 +59,7 @@ type Settings struct {
 	Autoplay              bool           `json:"autoplay"`
 	PreventDuplicates     bool           `json:"prevent_duplicates"`
 	LyricsBoidu           bool           `json:"lyrics_boidu"`
+	LyricsPrefetch        bool           `json:"lyrics_prefetch"`
 	LyricsRomanize        bool           `json:"lyrics_romanize"`
 	LowResourceMode       bool           `json:"low_resource_mode"`
 	DisabledStreamClients []StreamClient `json:"disabled_stream_clients"`
@@ -138,7 +141,7 @@ func ValidateSetting(key, value string) error {
 			return settingError("Unknown audio quality.")
 		}
 	case "enable_history", "discord_rpc", "close_to_tray", "autostart", "autoplay",
-		"prevent_duplicates", "lyrics_boidu", "lyrics_romanize", "low_resource_mode":
+		"prevent_duplicates", "lyrics_boidu", "lyrics_prefetch", "lyrics_romanize", "low_resource_mode":
 		if value != "true" && value != "false" {
 			return settingError(fmt.Sprintf("%s must be true or false.", key))
 		}
