@@ -51,8 +51,6 @@ func (f *providerFixture) client() *http.Client {
 			} else {
 				body = `{"hits":[]}`
 			}
-		case request.URL.Host == "api.liriqo-alfarrizi.my.id":
-			body = `{"primary":null,"tracks":[]}`
 		case request.URL.Host == "lyrics-api.boidu.dev":
 			status = http.StatusNotFound
 		case request.URL.Host == "music.163.com" && request.URL.Path == "/api/search/get":

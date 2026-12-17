@@ -195,8 +195,6 @@ func (s *Service) fetch(ctx context.Context, req Request, forced string) (fetchO
 			out, err = s.boidu(ctx, q)
 		case "lrcred", "lrc.red":
 			out, err = s.lrcRed(ctx, q)
-		case "liriqo":
-			out, err = s.liriqo(ctx, q)
 		case "netease":
 			out, err = s.netease(ctx, q)
 		case "qq":
@@ -273,15 +271,6 @@ func (s *Service) fetch(ctx context.Context, req Request, forced string) (fetchO
 			if timed(lyrics) {
 				return fetchOutcome{lyrics: lyrics, definitive: true}, nil
 			}
-		}
-	}
-
-	if out, err := s.liriqo(ctx, q); err != nil {
-		errs = append(errs, fmt.Errorf("LiriQo: %w", err))
-	} else {
-		definitive = definitive || out.definitive
-		if timed(out.lyrics) {
-			return out, nil
 		}
 	}
 

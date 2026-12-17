@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Lyrics start faster: lrc.red and LiriQo join the sources, the fast catalogues are raced under a short budget before the slower ones run, and the daemon prefetches the lyrics when the song changes so the panel usually opens on the words.
+- Lyrics show up faster: lrc.red joins the sources, the quick catalogues are asked all at once with a short time limit before the slower ones run, and a search that runs out of time is tried again next time instead of being remembered as having no lyrics. Settings, Lyrics can look the lyrics up as soon as the song changes, so the panel opens on the words; it is off by default.
 
 - The Spotify Library loads for big libraries again. Liked Songs, saved albums and followed artists are read the way 1.x read them, the Library is read once for every page that asks and kept between runs, and when Spotify asks Ryotunes to slow down it waits or shows the last Library it read instead of a "status 429" error.
 

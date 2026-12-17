@@ -40,30 +40,6 @@ func TestLrcRedFetchesTTMLByISRC(t *testing.T) {
 	}
 }
 
-func TestLiriqoPrefersTTML(t *testing.T) {
-	ttml := `<tt xmlns="http://www.w3.org/ns/ttml"><body><div><p begin="2s" end="4s">from liriqo</p></div></body></tt>`
-	client := &http.Client{Transport: roundTripFunc(func(request *http.Request) (*http.Response, error) {
-		if request.URL.Host != "api.liriqo-alfarrizi.my.id" {
-			t.Errorf("unexpected %s", request.URL)
-		}
-		body := `{"primary":{"ttml":` + jsonQuote(ttml) + `,"lrc":"[00:01.00]ignored","plain":"ignored","provider":"apple","metadata":{"title":"LEGACY","artist":"PIXY","duration":140}},"tracks":[]}`
-		return &http.Response{StatusCode: http.StatusOK, Header: make(http.Header), Body: io.NopCloser(strings.NewReader(body))}, nil
-	})}
-	service := New(Options{HTTPClient: client})
-	out, err := service.liriqo(context.Background(), newQuery(Request{
-		VideoID: "YjCBpTCgmjM", Title: "LEGACY", Artists: "PIXY", Duration: new(140.0),
-	}))
-	if err != nil || out.lyrics == nil || !out.lyrics.Synced {
-		t.Fatalf("liriqo = %#v, %v", out, err)
-	}
-	if out.lyrics.Source != "LiriQo · apple" {
-		t.Fatalf("source = %q", out.lyrics.Source)
-	}
-	if got := out.lyrics.Lines[0].TimeMS; got == nil || *got != 2000 {
-		t.Fatalf("time = %v", got)
-	}
-}
-
 func TestTier1TimedHitSkipsNetease(t *testing.T) {
 	t.Setenv("RYOTUNES_LYRICS_ONLY", "")
 	var netease atomic.Int32
@@ -78,8 +54,6 @@ func TestTier1TimedHitSkipsNetease(t *testing.T) {
 			return &http.Response{StatusCode: http.StatusOK, Header: make(http.Header), Body: io.NopCloser(strings.NewReader(ttml))}, nil
 		case "lrclib.net":
 			return &http.Response{StatusCode: http.StatusNotFound, Header: make(http.Header), Body: http.NoBody}, nil
-		case "api.liriqo-alfarrizi.my.id":
-			return jsonResponse(`{"primary":null,"tracks":[]}`), nil
 		case "music.163.com":
 			netease.Add(1)
 			return jsonResponse(`{"code":200,"result":{"songs":[]}}`), nil
@@ -123,7 +97,7 @@ func TestTier1HungProviderDoesNotBlockPastBudget(t *testing.T) {
 				return jsonResponse(`[]`), nil
 			}
 			return jsonResponse(body), nil
-		case "api.liriqo-alfarrizi.my.id", "lyrics-api.boidu.dev", "music.163.com", "c.y.qq.com", "songsearch.kugou.com", "krcs.kugou.com", "lyrics.kugou.com", "lrc.red":
+		case "lyrics-api.boidu.dev", "music.163.com", "c.y.qq.com", "songsearch.kugou.com", "krcs.kugou.com", "lyrics.kugou.com", "lrc.red":
 			return &http.Response{StatusCode: http.StatusNotFound, Header: make(http.Header), Body: http.NoBody}, nil
 		default:
 			t.Errorf("unexpected %s", request.URL)
@@ -165,28 +139,6 @@ func jsonResponse(body string) *http.Response {
 		Header:     make(http.Header),
 		Body:       io.NopCloser(strings.NewReader(body)),
 	}
-}
-
-func jsonQuote(value string) string {
-	var b strings.Builder
-	b.WriteByte('"')
-	for _, r := range value {
-		switch r {
-		case '\\', '"':
-			b.WriteByte('\\')
-			b.WriteRune(r)
-		case '\n':
-			b.WriteString(`\n`)
-		case '\r':
-			b.WriteString(`\r`)
-		case '\t':
-			b.WriteString(`\t`)
-		default:
-			b.WriteRune(r)
-		}
-	}
-	b.WriteByte('"')
-	return b.String()
 }
 
 func TestLrcRedHonoursRetryAfter(t *testing.T) {
@@ -282,55 +234,5 @@ func TestRetryAfterDuration(t *testing.T) {
 		if got == nil || got.String() != tc.want {
 			t.Fatalf("Retry-After %q = %v, want %s", tc.header, got, tc.want)
 		}
-	}
-}
-
-func TestLiriqoUsesTimedCuesInMilliseconds(t *testing.T) {
-	timed := `[{"text":"Why you so mad?","start":3296,"end":4155,"words":[{"text":"Why","start":3296,"end":3626}]}]`
-	client := &http.Client{Transport: roundTripFunc(func(request *http.Request) (*http.Response, error) {
-		if request.URL.Host != "api.liriqo-alfarrizi.my.id" {
-			t.Errorf("unexpected %s", request.URL)
-		}
-		body := `{"primary":{"title":"LEGACY","artist":"PIXY","duration":140,"timed":` + timed + `,"plain":"ignored","provider":"apple"},"tracks":[]}`
-		return jsonResponse(body), nil
-	})}
-	service := New(Options{HTTPClient: client})
-	out, err := service.liriqo(context.Background(), newQuery(Request{
-		VideoID: "YjCBpTCgmjM", Title: "LEGACY", Artists: "PIXY", Duration: new(140.0),
-	}))
-	if err != nil || out.lyrics == nil || !out.lyrics.Synced || len(out.lyrics.Lines) != 1 {
-		t.Fatalf("liriqo = %#v, %v", out, err)
-	}
-	line := out.lyrics.Lines[0]
-	if line.TimeMS == nil || *line.TimeMS != 3296 || line.EndTimeMS == nil || *line.EndTimeMS != 4155 {
-		t.Fatalf("line timing = %v..%v, want 3296..4155", line.TimeMS, line.EndTimeMS)
-	}
-	if len(line.Words) != 1 || line.Words[0].StartMS != 3296 || line.Words[0].EndMS != 3626 {
-		t.Fatalf("words = %#v", line.Words)
-	}
-}
-
-func TestLiriqoFallsBackToLRCAndPlain(t *testing.T) {
-	synced := liriqoBest(liriqoTrack{LRC: "[00:01.50]from lrc", Provider: "p"})
-	if synced == nil || !synced.Synced || len(synced.Lines) != 1 || synced.Lines[0].TimeMS == nil || *synced.Lines[0].TimeMS != 1500 {
-		t.Fatalf("LRC fallback = %#v", synced)
-	}
-	plain := liriqoBest(liriqoTrack{Plain: "first line\nsecond line", Provider: "p"})
-	if plain == nil || plain.Synced || len(plain.Lines) != 2 || plain.Lines[1].Text != "second line" {
-		t.Fatalf("plain fallback = %#v", plain)
-	}
-}
-
-func TestLiriqoRejectsWrongSongEvenWithTimedCues(t *testing.T) {
-	body := `{"primary":{"title":"Other Song","artist":"Another Artist","duration":300,"plain":"wrong lyrics","provider":"apple"},"tracks":[]}`
-	client := &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
-		return jsonResponse(body), nil
-	})}
-	service := New(Options{HTTPClient: client})
-	out, err := service.liriqo(context.Background(), newQuery(Request{
-		VideoID: "YjCBpTCgmjM", Title: "LEGACY", Artists: "PIXY", Duration: new(140.0),
-	}))
-	if err != nil || out.lyrics != nil {
-		t.Fatalf("liriqo = %#v, %v; want no lyrics for another song", out, err)
 	}
 }

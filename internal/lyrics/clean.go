@@ -14,16 +14,13 @@ type query struct {
 	Artists  string
 	Album    *string
 	Duration *float64
-	// VideoID is the wire track id (YouTube, local, …) for providers that
-	// can resolve by id.
-	VideoID string
 	// Variant marks a slowed, sped up, nightcore, reverb, 8D or daycore
 	// upload: its timing never follows the original recording.
 	Variant bool
 }
 
 func newQuery(req Request) query {
-	q := query{Album: req.Album, Duration: req.Duration, VideoID: strings.TrimSpace(req.VideoID)}
+	q := query{Album: req.Album, Duration: req.Duration}
 	if q.Duration != nil && *q.Duration <= 0 {
 		q.Duration = nil
 	}
