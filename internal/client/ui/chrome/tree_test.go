@@ -1,6 +1,7 @@
 package chrome
 
 import (
+	"context"
 	"image"
 	"testing"
 	"time"
@@ -15,6 +16,7 @@ import (
 	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/anim"
 	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/palette"
 	libtheme "github.com/ryoku-dev/ryoku/docs/lithic/library/go/theme"
+	"github.com/ryoku-dev/ryotunes/internal/client/conn"
 	"github.com/ryoku-dev/ryotunes/internal/client/state"
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/env"
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/look"
@@ -337,22 +339,82 @@ func kitPad(n int) string { return string(rune('0'+n/10)) + string(rune('0'+n%10
 func TestSearchHitsGroupByKindWithCrumbs(t *testing.T) {
 	subtitle := "Kite Assembly"
 	hits := topSearchHits(model.SearchAll{
-		Top:     []model.BrowseItem{{Kind: "album", Title: "Mineral lines", Subtitle: &subtitle}},
-		Songs:   []model.BrowseItem{{Kind: "song", Title: "Stone in the water", ArtistRuns: []model.Artist{{Text: "Kite Assembly"}}}, {Kind: "song", Title: "mineral LINES"}},
-		Artists: []model.BrowseItem{{Kind: "artist", Title: "Kite Assembly"}},
+		Top:     []model.BrowseItem{{Kind: "album", ID: "MPRE1", Title: "Mineral lines", Subtitle: &subtitle}},
+		Songs:   []model.BrowseItem{{Kind: "song", ID: "v1", Title: "Stone in the water", ArtistRuns: []model.Artist{{Text: "Kite Assembly"}}}, {Kind: "song", Title: "mineral LINES"}},
+		Artists: []model.BrowseItem{{Kind: "Artist ", ID: "UC1", Title: "Kite Assembly"}},
 	})
-	want := []topSearchHit{
-		{text: "Mineral lines", group: "Albums", crumb: "Album › Kite Assembly"},
-		{text: "Stone in the water", group: "Songs", crumb: "Song › Kite Assembly"},
-		{text: "Kite Assembly", group: "Artists", crumb: "Artist"},
+	want := []struct{ text, group, crumb, kind, id string }{
+		{"Mineral lines", "Albums", "Album › Kite Assembly", "album", "MPRE1"},
+		{"Stone in the water", "Songs", "Song › Kite Assembly", "song", "v1"},
+		{"Kite Assembly", "Artists", "Artist", "artist", "UC1"},
 	}
 	if len(hits) != len(want) {
 		t.Fatalf("hits = %+v, want %+v", hits, want)
 	}
-	for index := range want {
-		if hits[index] != want[index] {
-			t.Fatalf("hit %d = %+v, want %+v", index, hits[index], want[index])
+	for index, w := range want {
+		hit := hits[index]
+		if hit.text != w.text || hit.group != w.group || hit.crumb != w.crumb || hit.item == nil || hit.item.Kind != w.kind || hit.item.ID != w.id {
+			t.Fatalf("hit %d = %+v (item %+v), want %+v", index, hit, hit.item, w)
 		}
+	}
+}
+
+// Issue 52: a suggestion that names something acts on it, as YouTube Music's search box
+// does, instead of searching for its title; plain words still search.
+func TestSearchSuggestionActsOnWhatItNames(t *testing.T) {
+	tests := []struct {
+		name  string
+		item  model.BrowseItem
+		route env.Route
+		plays bool
+	}{
+		{name: "artist", item: model.BrowseItem{Kind: "artist", ID: "UC1", Title: "whysoKai"}, route: env.Route{Kind: env.RouteArtist, ID: "UC1", Title: "whysoKai"}},
+		{name: "soundcloud user", item: model.BrowseItem{Kind: "user", ID: "sc:user:1", Title: "Kite"}, route: env.Route{Kind: env.RouteArtist, ID: "sc:user:1", Title: "Kite"}},
+		{name: "album", item: model.BrowseItem{Kind: "album", ID: "MPRE1", Title: "Mineral lines"}, route: env.Route{Kind: env.RouteAlbum, ID: "MPRE1", Title: "Mineral lines"}},
+		{name: "single", item: model.BrowseItem{Kind: "Single", ID: "MPRE2", Title: "One"}, route: env.Route{Kind: env.RouteAlbum, ID: "MPRE2", Title: "One"}},
+		{name: "playlist", item: model.BrowseItem{Kind: "playlist", ID: "VL1", Title: "Late"}, route: env.Route{Kind: env.RoutePlaylist, ID: "VL1", Title: "Late"}},
+		{name: "song", item: model.BrowseItem{Kind: "song", ID: "v1", Title: "3 DRAGS"}, plays: true},
+		{name: "no id", item: model.BrowseItem{Kind: "artist", Title: "Nameless"}, route: env.Route{Kind: env.RouteSearch, Query: "Nameless", Title: "Search"}},
+		{name: "unknown kind", item: model.BrowseItem{Kind: "episode", ID: "e1", Title: "Talk"}, route: env.Route{Kind: env.RouteSearch, Query: "Talk", Title: "Search"}},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			home := env.Route{Kind: env.RouteHome}
+			nav := &topBarTestNav{current: home}
+			calls := 0
+			e := &env.Env{Nav: nav, Overlays: new(look.Overlays), Conn: new(conn.Client), Go: func(func(context.Context)) { calls++ }}
+			var search topSearch
+			search.field.SetText("kai")
+			hits := topSearchHits(model.SearchAll{Top: []model.BrowseItem{test.item}})
+			if len(hits) != 1 {
+				t.Fatalf("hits = %+v", hits)
+			}
+			search.choose(e, hits[0])
+			want := test.route
+			if test.plays {
+				want = home
+				if calls != 1 {
+					t.Fatalf("the song started %d daemon calls, want 1", calls)
+				}
+			} else if calls != 0 {
+				t.Fatalf("%s started %d daemon calls, want none", test.name, calls)
+			}
+			if nav.current != want {
+				t.Fatalf("route = %+v, want %+v", nav.current, want)
+			}
+			if !search.suppressed || search.suggestions != nil {
+				t.Fatal("the overlay stayed open after a choice")
+			}
+		})
+	}
+
+	// a recent search is plain words: choosing it searches
+	nav := &topBarTestNav{current: env.Route{Kind: env.RouteHome}}
+	var search topSearch
+	search.remember("3 drags")
+	search.choose(&env.Env{Nav: nav}, search.recentHits[0])
+	if want := (env.Route{Kind: env.RouteSearch, Query: "3 drags", Title: "Search"}); nav.current != want {
+		t.Fatalf("recent search route = %+v, want %+v", nav.current, want)
 	}
 }
 

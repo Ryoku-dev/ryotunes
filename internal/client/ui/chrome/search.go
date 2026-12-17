@@ -33,10 +33,12 @@ const (
 	topSearchRecents     = 8
 )
 
-// topSearchHit is one line of the search overlay: what choosing it searches for, the
-// group it stands under ("Recent searches", "Songs") and its crumb ("Song › Artist").
+// topSearchHit is one line of the search overlay: its words, the group it stands under
+// ("Recent searches", "Songs"), its crumb ("Song › Artist") and, when it names a song,
+// artist, album or playlist, that item. Choosing it acts on the item, else searches.
 type topSearchHit struct {
 	text, group, crumb string
+	item               *model.BrowseItem
 }
 
 // topSearchRow is one hit's row in the overlay.
@@ -144,14 +146,48 @@ func (search *topSearch) submit(e *env.Env, query string) {
 	search.routeQuery = query
 	search.field.SetText(query)
 	search.lastText = query
+	search.dismiss(e)
+	e.Nav.Push(env.Route{Kind: env.RouteSearch, Query: query, Title: "Search"})
+}
+
+// dismiss closes the overlay until the words change.
+func (search *topSearch) dismiss(e *env.Env) {
 	search.suggestions = nil
 	search.highlighted = false
 	search.suppressed = true
 	search.request++
-	if e.Overlays != nil {
+	if e != nil && e.Overlays != nil {
 		e.Overlays.Close(&search.tag)
 	}
-	e.Nav.Push(env.Route{Kind: env.RouteSearch, Query: query, Title: "Search"})
+}
+
+// choose acts on a hit as YouTube Music's search box does: a song plays (autoplay's radio
+// follows it), an artist, album or playlist opens, and plain words are searched for.
+func (search *topSearch) choose(e *env.Env, hit topSearchHit) {
+	if hit.item == nil {
+		search.submit(e, hit.text)
+		return
+	}
+	if e == nil {
+		return
+	}
+	search.remember(search.field.Text())
+	search.dismiss(e)
+	act.OpenCard(e, *hit.item)
+}
+
+// topSearchItem is the item a suggestion acts on, or nil when it has no id or names
+// something the overlay can only search for.
+func topSearchItem(item model.BrowseItem) *model.BrowseItem {
+	item.Kind = strings.ToLower(strings.TrimSpace(item.Kind))
+	if strings.TrimSpace(item.ID) == "" {
+		return nil
+	}
+	switch item.Kind {
+	case "song", "track", "video", "artist", "channel", "user", "album", "single", "ep", "playlist", "mix":
+		return &item
+	}
+	return nil
 }
 
 // topSearchKind names a result's kind for its group and its crumb.
@@ -161,7 +197,7 @@ func topSearchKind(item model.BrowseItem) (group, kind string) {
 		return "Albums", "Album"
 	case "artist", "channel", "user":
 		return "Artists", "Artist"
-	case "playlist":
+	case "playlist", "mix":
 		return "Playlists", "Playlist"
 	default:
 		return "Songs", "Song"
@@ -207,7 +243,7 @@ func topSearchHits(result model.SearchAll) []topSearchHit {
 			}
 			seen[key] = struct{}{}
 			group, kind := topSearchKind(item)
-			picked = append(picked, topSearchHit{text: title, group: group, crumb: topSearchCrumb(item, kind)})
+			picked = append(picked, topSearchHit{text: title, group: group, crumb: topSearchCrumb(item, kind), item: topSearchItem(item)})
 			known := false
 			for _, name := range order {
 				known = known || name == group
@@ -307,7 +343,7 @@ func (search *topSearch) update(gtx layout.Context, e *env.Env) (escaped, blurre
 		if submitted, ok := raw.(widget.SubmitEvent); ok {
 			entries = search.entries()
 			if search.highlighted && search.highlight >= 0 && search.highlight < len(entries) {
-				search.submit(e, entries[search.highlight].text)
+				search.choose(e, entries[search.highlight])
 			} else {
 				search.submit(e, submitted.Text)
 			}
@@ -453,7 +489,7 @@ func (search *topSearch) layoutOverlay(gtx layout.Context, e *env.Env, entries [
 		}
 		row := &search.rows[index]
 		if row.click.Clicked(gtx) {
-			search.submit(e, hit.text)
+			search.choose(e, hit)
 			gtx.Execute(op.InvalidateCmd{})
 		}
 		if heads[index] >= 0 {

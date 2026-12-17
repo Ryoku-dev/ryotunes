@@ -7,6 +7,7 @@ import (
 
 	"gioui.org/f32"
 	"gioui.org/io/input"
+	"gioui.org/io/key"
 	"gioui.org/io/pointer"
 	"gioui.org/io/system"
 	"gioui.org/layout"
@@ -144,5 +145,53 @@ func TestTopBarControlsAreNotWindowMoveAreas(t *testing.T) {
 	click(compactProvider)
 	if !e.Overlays.IsOpen(&top.providers.menuTag) {
 		t.Fatal("compact provider click did not open its menu")
+	}
+}
+
+// Issue 52: the arrows still walk the suggestions, and Enter on a highlighted one acts on
+// what it names (here an artist opens) where Enter on the field searches its words.
+func TestSearchEnterActsOnTheHighlightedSuggestion(t *testing.T) {
+	const width, height = 1280, 56
+	store := state.New(protocol.Snapshot{Provider: model.ProviderYouTube})
+	theme := look.NewTheme(palette.Signature(true), libtheme.Comfortable)
+	nav := &topBarTestNav{current: env.Route{Kind: env.RouteHome}}
+	e := &env.Env{Th: theme, Overlays: new(look.Overlays), Store: store, Nav: nav}
+	frame := Frame{Class: look.Expanded, Sidebar: 248, Content: image.Rect(256, 56, width-8, 700)}
+
+	var top TopBar
+	var operations op.Ops
+	var router input.Router
+	now := time.Now()
+	layoutFrame := func() {
+		operations.Reset()
+		gtx := layout.Context{Ops: &operations, Now: now, Source: router.Source(), Metric: unit.Metric{PxPerDp: 1, PxPerSp: 1}, Constraints: layout.Exact(image.Pt(width, height))}
+		top.Layout(gtx, e, frame)
+		router.Frame(&operations)
+		now = now.Add(time.Millisecond)
+	}
+	press := func(name key.Name) {
+		router.Queue(key.Event{Name: name, State: key.Press})
+		layoutFrame()
+	}
+
+	top.search.focusNext = true
+	layoutFrame()
+	layoutFrame()
+	top.search.field.SetText("kai")
+	top.search.lastText = "kai"
+	top.search.provider = model.ProviderYouTube
+	top.search.suggestions = topSearchHits(model.SearchAll{
+		Songs:   []model.BrowseItem{{Kind: "song", ID: "v1", Title: "Cash in Cash out"}},
+		Artists: []model.BrowseItem{{Kind: "artist", ID: "UC1", Title: "whysoKai"}},
+	})
+	layoutFrame()
+	press(key.NameDownArrow)
+	press(key.NameDownArrow)
+	if !top.search.highlighted || top.search.highlight != 1 {
+		t.Fatalf("highlight = %v %d, want the artist row", top.search.highlighted, top.search.highlight)
+	}
+	press(key.NameReturn)
+	if want := (env.Route{Kind: env.RouteArtist, ID: "UC1", Title: "whysoKai"}); nav.current != want {
+		t.Fatalf("Enter on the artist row went to %+v, want %+v", nav.current, want)
 	}
 }

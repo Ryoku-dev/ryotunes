@@ -592,8 +592,12 @@ fg2, 28 tall). A suggestion is its title in `T.Row` with every query word
 underlined 1 dp at its first match (accent folded, case insensitive) over a
 crumb in `T.Detail` fg2 ("Song › Kite Assembly"); a recent is a search glyph
 and the query. Rows hover with the row wash; ↑ and ↓ move a travelling select
-wash; the recents and suggestions swap over `Motion.Quick`. Enter submits the
-highlighted row or the typed text and pushes `RouteSearch{Query}`. The field
+wash; the recents and suggestions swap over `Motion.Quick`. Choosing a
+suggestion (click, or Enter on the highlighted row) acts on what it names, as
+YouTube Music's search box does: a song plays (autoplay's radio follows it), an
+artist, album or playlist opens its page. A recent, a suggestion with no id or
+of another kind, and Enter with no row highlighted push `RouteSearch{Query}`
+for the words. The field
 keeps the query while the results page is current and clears when the user
 navigates elsewhere. Escape closes the list and clears the field, then blurs.
 

@@ -12,6 +12,7 @@
 - Shuffle on a playlist, album or artist starts on a random song instead of always the first one.
 - A YouTube song no longer fails with "YouTube rejected the stream link" when the first playback client is turned away. Ryotunes checks each link before playing it and moves on to the next client when YouTube refuses it.
 - When YouTube refuses playback from your connection, Ryotunes skips the songs it blocks and plays the ones it still allows, with one notice saying why instead of stopping the queue. The block was missed before because YouTube words it with a curly apostrophe.
+- Picking a suggestion in the search box now does what YouTube Music does: a song starts playing and, with Autoplay on, its radio follows it, and an artist, album or playlist opens its page. Recent searches still search.
 
 ## v2.13.4 - 2026-12-15
 
