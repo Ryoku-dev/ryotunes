@@ -51,27 +51,37 @@ func (panel *RightPanel) Layout(gtx layout.Context, e *env.Env) layout.Dimension
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 			height := gtx.Dp(panelHead)
 			gtx.Constraints.Min.Y, gtx.Constraints.Max.Y = height, height
-			dims := layout.Inset{Left: 13, Right: 13}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-				return layout.Flex{Axis: layout.Horizontal, Alignment: layout.Middle, Gap: gtx.Dp(8)}.Layout(gtx,
-					layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
+			gtx.Constraints.Min.X = gtx.Constraints.Max.X
+			// Tabs keep 13 left; close sits flush on the panel's trailing edge
+			// (no right inset) so it reads as the panel's dismiss control.
+			const closeRoom unit.Dp = 32 + 8
+			dims := layout.Stack{Alignment: layout.NW}.Layout(gtx,
+				layout.Expanded(func(gtx layout.Context) layout.Dimensions {
+					return layout.Inset{Left: 13, Right: closeRoom}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 						dims := panel.tabs.Layout(gtx, e.Th.Theme)
 						if index, changed := panel.tabs.Changed(); changed {
 							e.Nav.OpenPanel(rightPanelAt(index))
 						}
-						if !e.Th.Engraved() {
-							dims.Size.X = max(dims.Size.X, gtx.Constraints.Min.X)
-						}
+						dims.Size.X = max(dims.Size.X, gtx.Constraints.Min.X)
+						dims.Size.Y = max(dims.Size.Y, height)
 						return dims
-					}),
-					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+					})
+				}),
+				layout.Expanded(func(gtx layout.Context) layout.Dimensions {
+					return layout.E.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+						size := gtx.Dp(32)
+						gtx.Constraints.Min = image.Pt(size, size)
+						gtx.Constraints.Max = image.Pt(size, size)
 						dims := panel.closeGlyph.Layout(gtx, e.Th, &panel.close, look.Icon.Close)
 						if panel.close.Clicked(gtx) {
 							e.Nav.TogglePanel(current)
 						}
 						return dims
-					}),
-				)
-			})
+					})
+				}),
+			)
+			dims.Size.X = max(dims.Size.X, gtx.Constraints.Max.X)
+			dims.Size.Y = height
 			if !e.Th.Engraved() {
 				return dims
 			}

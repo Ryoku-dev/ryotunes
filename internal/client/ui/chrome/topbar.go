@@ -273,11 +273,10 @@ func (top *TopBar) Layout(gtx layout.Context, e *env.Env, frame Frame) layout.Di
 		searchX = leading
 		searchRight = spanEnd
 	} else {
-		// the field stands centred in the free span of the bar, capped
-		// slim: a search bar is a target, not a headline
-		field := min(gtx.Dp(460), max(0, spanEnd-spanStart))
-		searchX = spanStart + (spanEnd-spanStart-field)/2
-		searchRight = searchX + field
+		// Fill the free span between nav and Discord so the bar does not leave
+		// a dead gap before the provider cluster on wide windows.
+		searchX = spanStart
+		searchRight = max(spanStart, spanEnd)
 	}
 	if frame.Class == look.Compact && !top.compactSearch {
 		searchRight = searchX

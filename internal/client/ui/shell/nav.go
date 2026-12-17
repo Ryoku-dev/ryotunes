@@ -16,7 +16,6 @@ type navigator struct {
 	stack        []env.Route
 	forward      []env.Route
 	panel        env.Panel
-	nowPlaying   bool
 	mini         bool
 	focusSearch  bool
 	collapsed    bool
@@ -57,7 +56,6 @@ func (n *navigator) Push(route env.Route) {
 	n.mu.Lock()
 	n.stack = append(n.stack, route)
 	n.forward = nil
-	n.nowPlaying = false
 	n.mu.Unlock()
 	n.changed()
 }
@@ -72,19 +70,12 @@ func (n *navigator) Replace(route env.Route) {
 	} else {
 		n.stack[len(n.stack)-1] = route
 	}
-	n.nowPlaying = false
 	n.mu.Unlock()
 	n.changed()
 }
 
 func (n *navigator) Back() bool {
 	n.mu.Lock()
-	if n.nowPlaying {
-		n.nowPlaying = false
-		n.mu.Unlock()
-		n.changed()
-		return true
-	}
 	if len(n.stack) <= 1 {
 		n.mu.Unlock()
 		return false
@@ -106,7 +97,6 @@ func (n *navigator) Forward() bool {
 	index := len(n.forward) - 1
 	n.stack = append(n.stack, n.forward[index])
 	n.forward = n.forward[:index]
-	n.nowPlaying = false
 	n.mu.Unlock()
 	n.changed()
 	return true
@@ -115,7 +105,7 @@ func (n *navigator) Forward() bool {
 func (n *navigator) CanBack() bool {
 	n.mu.RLock()
 	defer n.mu.RUnlock()
-	return n.nowPlaying || len(n.stack) > 1
+	return len(n.stack) > 1
 }
 
 func (n *navigator) CanForward() bool {
@@ -131,7 +121,6 @@ func (n *navigator) root(route env.Route) {
 	n.mu.Lock()
 	n.stack = []env.Route{route}
 	n.forward = nil
-	n.nowPlaying = false
 	n.mu.Unlock()
 	n.changed()
 }
@@ -175,28 +164,73 @@ func (n *navigator) Panel() env.Panel {
 	return n.panel
 }
 
+// nowPlayingIndexLocked is where Now Playing sits in the stack, -1 when it is
+// not open. The caller holds the lock.
+func (n *navigator) nowPlayingIndexLocked() int {
+	for index := len(n.stack) - 1; index >= 0; index-- {
+		if n.stack[index].Kind == env.RouteNowPlaying {
+			return index
+		}
+	}
+	return -1
+}
+
 func (n *navigator) NowPlaying() bool {
 	n.mu.RLock()
 	defer n.mu.RUnlock()
-	return n.nowPlaying
+	index := n.nowPlayingIndexLocked()
+	return index >= 0 && index == len(n.stack)-1
 }
 
+// ToggleNowPlaying opens Now Playing above the current page, or closes it when
+// it is the open view. Opened from a page, Back returns there.
 func (n *navigator) ToggleNowPlaying() {
 	n.mu.Lock()
-	n.nowPlaying = !n.nowPlaying
+	index := n.nowPlayingIndexLocked()
+	switch {
+	case index < 0:
+		n.stack = append(n.stack, env.Route{Kind: env.RouteNowPlaying, Title: "Now playing"})
+		n.forward = nil
+	case index == len(n.stack)-1:
+		n.stack = n.stack[:index]
+		n.forward = append(n.forward, env.Route{Kind: env.RouteNowPlaying, Title: "Now playing"})
+	default:
+		// the view is under something else: bring it back to the top
+		n.stack = n.stack[:index+1]
+		n.forward = nil
+	}
+	n.mu.Unlock()
+	n.changed()
+}
+
+// OpenNowPlaying shows Now Playing with one of its panels selected: what a
+// press on the player bar asks for.
+func (n *navigator) OpenNowPlaying(panel env.Panel) {
+	n.mu.Lock()
+	n.panel = panel
+	index := n.nowPlayingIndexLocked()
+	if index < 0 {
+		n.stack = append(n.stack, env.Route{Kind: env.RouteNowPlaying, Title: "Now playing"})
+	} else {
+		n.stack = n.stack[:index+1]
+	}
+	n.forward = nil
 	n.mu.Unlock()
 	n.changed()
 }
 
 func (n *navigator) closeNowPlaying() bool {
 	n.mu.Lock()
-	wasOpen := n.nowPlaying
-	n.nowPlaying = false
+	index := n.nowPlayingIndexLocked()
+	open := index >= 0 && index == len(n.stack)-1
+	if open {
+		n.stack = n.stack[:index]
+	}
 	n.mu.Unlock()
-	if wasOpen {
+	if open {
 		n.changed()
 	}
-	return wasOpen
+	return open
 }
 
 func (n *navigator) ToggleMini() {

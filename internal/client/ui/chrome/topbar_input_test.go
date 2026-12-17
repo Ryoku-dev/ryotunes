@@ -41,6 +41,7 @@ func (*topBarTestNav) TogglePanel(env.Panel)       {}
 func (*topBarTestNav) Panel() env.Panel            { return env.PanelNone }
 func (*topBarTestNav) NowPlaying() bool            { return false }
 func (*topBarTestNav) ToggleNowPlaying()           {}
+func (*topBarTestNav) OpenNowPlaying(env.Panel)    {}
 func (*topBarTestNav) ToggleMini()                 {}
 func (*topBarTestNav) FocusSearch()                {}
 func (*topBarTestNav) OpenSound(image.Rectangle)   {}
@@ -87,7 +88,9 @@ func TestTopBarControlsAreNotWindowMoveAreas(t *testing.T) {
 	layoutFrame()
 	spotify := f32.Pt(1074, 28)
 	discord := f32.Pt(977, 28)
-	blank := f32.Pt(930, 28)
+	// Search now fills through spanEnd (discordX - 13 = 948); blank drag
+	// area is the 13 dp gutter between the field and Discord.
+	blank := f32.Pt(954, 28)
 	controlPoints := map[string]f32.Point{
 		"Sidebar":    f32.Pt(272, 28),
 		"Back":       f32.Pt(308, 28),

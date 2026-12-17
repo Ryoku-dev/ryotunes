@@ -54,14 +54,22 @@ type upNextRowState struct {
 	wash  look.RowWash
 }
 
-// upNextAt is the queue's i-th row to come: the manual block, then autoplay.
+// upNextAt is the queue's i-th row to come: manual, then the rest of the
+// collection, then recommended. Past rows are never surfaced here.
 func upNextAt(groups state.QueueGroups, at int) (state.QueueRow, bool) {
+	if at < 0 {
+		return state.QueueRow{}, false
+	}
 	if at < len(groups.UpNextManual) {
 		return groups.UpNextManual[at], true
 	}
 	at -= len(groups.UpNextManual)
-	if at < len(groups.Continuation) {
-		return groups.Continuation[at], true
+	if at < len(groups.NextIn) {
+		return groups.NextIn[at], true
+	}
+	at -= len(groups.NextIn)
+	if at < len(groups.Recommended) {
+		return groups.Recommended[at], true
 	}
 	return state.QueueRow{}, false
 }
@@ -85,7 +93,7 @@ func (u *upNext) Layout(gtx layout.Context, e *env.Env, track model.Track) layou
 	defer clip.Rect(image.Rectangle{Max: size}).Push(gtx.Ops).Pop()
 	snapshot := e.Store.Snapshot()
 	groups := e.Store.QueueGroups()
-	upcoming := len(groups.UpNextManual) + len(groups.Continuation)
+	upcoming := len(groups.UpNextManual) + len(groups.NextIn) + len(groups.Recommended)
 
 	// the head: where the queue stands, or where the music plays from
 	head := gtx.Dp(upNextHead)

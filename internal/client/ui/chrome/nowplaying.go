@@ -72,7 +72,6 @@ type NowPlaying struct {
 	more       nowAct
 	artist     textLink
 	album      textLink
-	stageTab   int
 	backdrop   look.Backdrop
 	poster     look.Stage
 }
@@ -216,14 +215,33 @@ func (playing *NowPlaying) layoutWide(gtx layout.Context, e *env.Env, track mode
 	)
 }
 
+// stageTabOf is the stage's tab as the router holds it. The Queue panel
+// selects the queue and anything else the lyrics, so the stage tab and the
+// docked panel never disagree and a press on the player bar can ask for the
+// queue by opening the sheet with that panel.
+func stageTabOf(e *env.Env) int {
+	if e.Nav != nil && e.Nav.Panel() == env.PanelQueue {
+		return 1
+	}
+	return 0
+}
+
+// stagePanel is the panel a stage tab asks the router for.
+func stagePanel(tab int) env.Panel {
+	if tab == 1 {
+		return env.PanelQueue
+	}
+	return env.PanelLyrics
+}
+
 // layoutTabs draws the stage's Lyrics and Queue tabs.
 func (playing *NowPlaying) layoutTabs(e *env.Env) layout.Widget {
 	return func(gtx layout.Context) layout.Dimensions {
 		playing.tabs.Labels = []string{"Lyrics", "Queue"}
-		playing.tabs.Selected = playing.stageTab
+		playing.tabs.Selected = stageTabOf(e)
 		dims := playing.tabs.Layout(gtx, e.Th.Theme)
 		if selected, changed := playing.tabs.Changed(); changed {
-			playing.stageTab = selected
+			e.Nav.OpenPanel(stagePanel(selected))
 		}
 		return dims
 	}
@@ -297,7 +315,7 @@ func (playing *NowPlaying) layoutHeadWithUpNext(gtx layout.Context, e *env.Env, 
 // crossfades with the Hub's short rise on OutCubic.
 func (playing *NowPlaying) layoutStage(gtx layout.Context, e *env.Env, inset layout.Inset) layout.Dimensions {
 	playing.stage.Ease = e.Th.Ease
-	return playing.stage.Layout(gtx, e.Th, nowStageKeys[min(max(playing.stageTab, 0), 1)], 8, e.Th.Motion.Move, func(gtx layout.Context, key string) layout.Dimensions {
+	return playing.stage.Layout(gtx, e.Th, nowStageKeys[stageTabOf(e)], 8, e.Th.Motion.Move, func(gtx layout.Context, key string) layout.Dimensions {
 		if key == nowStageKeys[1] {
 			return playing.queue.LayoutList(gtx, e, inset)
 		}

@@ -194,6 +194,9 @@ func (l *textLink) Layout(gtx layout.Context, th *look.Theme, w layout.Widget) l
 // Clicked reports one activation.
 func (l *textLink) Clicked(gtx layout.Context) bool { return l.click.Clicked(gtx) }
 
+// Hovered reports whether the pointer is over the link.
+func (l *textLink) Hovered() bool { return l.click.Hovered() }
+
 // Ruled group heads, from the Hub's tree folders and ruled sections: the
 // name in the group face's spaced capitals, tracking 1.4, a vein leader to
 // the count in the smallest mono (Pad2), all fg3.

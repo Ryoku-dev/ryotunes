@@ -104,13 +104,20 @@ type State struct {
 type QueueRow struct {
 	Index int
 	Item  model.Track
+	// Played is true when the row has been the playhead at least once
+	// (index >= PlayedFrom). Rows earlier in a collection that was started
+	// mid-playlist stay false until the playhead reaches them.
+	Played bool
 }
 
-// QueueGroups is the QueuePanel projection of now playing, manual future, and continuation rows.
+// QueueGroups is the Queue panel's projection: history above the playhead,
+// then now playing, manual up-next, the rest of the collection, and autoplay.
 type QueueGroups struct {
+	Earlier      []QueueRow
 	NowPlaying   *QueueRow
 	UpNextManual []QueueRow
-	Continuation []QueueRow
+	NextIn       []QueueRow // collection rows still ahead (Autoplay == false)
+	Recommended  []QueueRow // autoplay rows (Autoplay == true)
 }
 
 // Store holds one synchronized client state and invalidation subscriptions.
@@ -338,22 +345,43 @@ func (s *Store) playingRatingLocked() model.Rating {
 	return model.RatingIndifferent
 }
 
-// QueueGroups returns the QueuePanel's three stable row groups.
+// QueueGroups returns the Queue panel's row groups, including every song
+// before the playhead so the list can scroll back through history.
 func (s *Store) QueueGroups() QueueGroups {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	queue := s.snapshot.Queue
-	groups := QueueGroups{UpNextManual: []QueueRow{}, Continuation: []QueueRow{}}
-	if queue.CurrentIndex >= 0 && queue.CurrentIndex < len(queue.Items) {
-		groups.NowPlaying = &QueueRow{Index: queue.CurrentIndex, Item: queue.Items[queue.CurrentIndex]}
+	groups := QueueGroups{
+		Earlier:      []QueueRow{},
+		UpNextManual: []QueueRow{},
+		NextIn:       []QueueRow{},
+		Recommended:  []QueueRow{},
 	}
-	start := max(0, queue.CurrentIndex+1)
+	rowAt := func(index int) QueueRow {
+		return QueueRow{
+			Index:  index,
+			Item:   queue.Items[index],
+			Played: index >= queue.PlayedFrom,
+		}
+	}
+	current := queue.CurrentIndex
+	if current >= 0 && current < len(queue.Items) {
+		now := rowAt(current)
+		groups.NowPlaying = &now
+		for index := 0; index < current; index++ {
+			groups.Earlier = append(groups.Earlier, rowAt(index))
+		}
+	}
+	start := max(0, current+1)
 	for index := start; index < len(queue.Items); index++ {
-		row := QueueRow{Index: index, Item: queue.Items[index]}
-		if row.Item.Queued || row.Item.QueuedEnd {
+		row := rowAt(index)
+		switch {
+		case row.Item.Queued || row.Item.QueuedEnd:
 			groups.UpNextManual = append(groups.UpNextManual, row)
-		} else {
-			groups.Continuation = append(groups.Continuation, row)
+		case row.Item.Autoplay:
+			groups.Recommended = append(groups.Recommended, row)
+		default:
+			groups.NextIn = append(groups.NextIn, row)
 		}
 	}
 	return groups

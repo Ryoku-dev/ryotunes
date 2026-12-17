@@ -549,7 +549,7 @@ tree's head, not here.
 - **Expanded and medium:** at the page pane's left edge (tweening with the
   fold) the sidebar toggle, Back and Forward: small quiet `IconPlaque`s, 32 at
   y 12, 36 apart; Back and Forward show disabled ink when the router cannot
-  move. 13 to their right the search field flexes up to 520, stopping 13
+  move. 13 to their right the search field fills the free span, stopping 13
   short of the Discord toggle. At the right: the Discord toggle, 13, the
   provider switcher (180 × 40), 13, then window controls when the client
   draws its own decorations, ending 13 from the window edge.
@@ -691,13 +691,21 @@ glyph in sel and the label in fg.
 
 ### Player bar (chrome/playerbar.go)
 
-A pane (above), 88 high, x 8 to `W - 8`, side insets 21. Three zones:
-`side = clamp(barW × .28, 220, 360)`; the centre column is
-`min(560, barW - 2·side - 42)` wide and centred on the bar.
+A pane (above), 88 high, x 8 to `W - 8`, side insets 21. Three zones fill the
+interior (`barW − 42`) with **zero slack**: `side = max(interior × .30,
+240)`; `centre = interior − 2·side`, then capped to `[220, 720]`; the sides are
+re-solved as `(interior − centre) / 2` so they stay equal and absorb every
+leftover dp. The transport sits on the bar's centre by construction. A press
+on the bar's empty paper (the `barArea` under the three zones) opens Now
+Playing on the `now-playing` route with the Queue panel selected; the cover
+does the same. Title still opens the album, artist the band; plaques and both
+scrubbers keep their own presses.
 
 - **Left zone**, one `layout.Flex` so nothing can overlap: art 56 (cut 6) │
   13 │ text column (flexed): title `T.Row` fg, one line (a link: opens the
-  album, or the now playing view when there is no album), 2 below the artists
+  album, or the now playing view when there is no album); a title wider than
+  the zone scrolls once through its full text on hover at 30 dp/s after a
+  1.5 s hold, and is stilled under reduced motion, 2 below the artists
   `T.Caption` fg2 (the first artist is a link; links wash 4 × 1 around their
   letters, cut 3), 5 below a facts line in `MonoSm` spaced caps, tracking
   1.2: the provider glyph 12 in its brand ink, 6, the provider's name, and,
@@ -718,17 +726,21 @@ A pane (above), 88 high, x 8 to `W - 8`, side insets 21. Three zones:
   digit count, so Martian Mono never clips; "--:--" and a disabled scrubber
   while the duration is unknown. A live stream replaces the scrubber and
   times with a jade `kit.Claim` "Live".
-- **Right zone**, right aligned: lyrics, queue, now playing (small icon
-  plaques, 4 apart, `PlaqueOn` while their panel or view is open; lyrics is
-  disabled for radio) │ 13 │ mini player │ 13 │ volume icon │ 4 │ volume
-  scrubber │ 13 │ sound. `fitPlayerBar` fits the zone: the scrubber 120, then
-  72, then the now playing plaque goes, then the major gaps 13 → 8, then the
-  side zones borrow from the centre down to a 220 transport. The volume icon
-  reflects the level (`volume_off` at 0, `volume_mute` under 34 %,
-  `volume_down` under 67 %, `volume_up` above) and toggles mute, restoring the
-  previous level or 70. A volume change from anywhere but the pointer (mute,
-  wheel, another client) is chased (`anim.Chase`); a drag shows the pointer's
-  value exactly.
+- **Right zone**, right aligned by a leading flexed spacer before the cluster:
+  lyrics, queue, now playing (small icon plaques, 4 apart, `PlaqueOn` while
+  their panel or view is open; lyrics is disabled for radio) │ 13 │ mini
+  player │ 13 │ volume icon │ 4 │ volume scrubber │ 13 │ sound. `fitPlayerBar`
+  fits the scrubber to the room its zone has, clamped to `[72, 96]`, after
+  reserving 48 dp of air before the cluster, then the ladder: drop the now
+  playing plaque, tighten major gaps 13 → 8, then borrow from the centre down
+  to a 220 transport. A zone with more than MinLead+40 dp spare spreads up to
+  a third of the excess into the gaps (cap 26), keeping the lead as spacing
+  between the seek row and the plaques.
+  The volume icon reflects the level (`volume_off` at 0, `volume_mute` under
+  34 %, `volume_down` under 67 %, `volume_up` above) and toggles mute,
+  restoring the previous level or 70. A volume change from anywhere but the
+  pointer (mute, wheel, another client) is chased (`anim.Chase`); a drag shows
+  the pointer's value exactly.
 
 Every icon plaque draws its glyph through `widgets.PressGlyph`: it sinks 1 and
 scales to .86 over `Motion.Press` (OutCubic) while the plaque grows its cut by
@@ -808,27 +820,35 @@ the view.
 ### Right panel (chrome/rightpanel.go, queue.go, lyrics.go, together.go)
 
 A pane 340 wide (above), 8 from the page while docked. A 48 head: `kit.Tabs`
-Queue, Lyrics, Together, flexed, inset 13, 8, a small quiet close plaque
-("Close panel"), and a line wash across the head's foot from 13 to `W - 13`.
-Switching tabs swaps the body over `Motion.Move` with an 8 rise (OutCubic).
+Queue, Lyrics, Together, flexed, inset 13 left, with a small quiet close
+plaque ("Close panel") flush on the trailing edge, and a line wash across
+the head's foot from 13 to `W - 13`. Switching tabs swaps the body over
+`Motion.Move` with an 8 rise (OutCubic).
 
 - **Queue:** ruled group heads 40 tall (`chrome/common.go` `ruledHead`): the
   name in `T.Group` spaced caps, tracking 1.4, fg3, an optional lead, a vein
-  leader, a padded count in `MonoSm` fg3, and a trailing control. "Now
-  playing" (lead "From <collection>", a more plaque "Queue actions"), "Up
-  next" with its count and a quiet "Clear", then "Autoplay" with its count.
-  Rows 56, inset 8: a 24 lead column holding the row's numeral (`MonoSm`
-  fg3, padded) that crossfades into the drag grip under hover, art 40
-  (cut 3), 13, title `T.Row` (fg2 for autoplay rows) and artists `T.Caption`
-  fg2, then the duration `T.Mono` fg3, which a remove plaque replaces while
-  hovered. A line wash separates rows from x 40. The playing row is a select
-  wash with a play glyph in `Accent.Ink` (fg3 when paused) in its lead. Row
-  wash and lean under the pointer. Click plays from that row; right click
-  opens the item menu; dragging the grip reorders with a pointer grab and the
-  press wash, applied on release with `move_in_queue`. A removed row
-  collapses over `Motion.HubUnfold` (260, OutCubic) before the daemon is told;
-  an added row shows an `Accent.Ink` notch (12) at its top-left that fades
-  over `Motion.Notch`. The head's more menu: Stop after this track (or Keep
+  leader, a padded count in `MonoSm` fg3, and a trailing control. Groups in
+  order: "Earlier in <collection>" (every row before the playhead, oldest
+  first; always shown), "Now playing" (lead "From <collection>", a more
+  plaque "Queue actions"), "Up next" with its count and a quiet "Clear",
+  "Next in <collection>" (remaining playlist rows), then "Recommended"
+  (autoplay rows) with its count. Opening the panel (and a track change while
+  the user has not scrolled) anchors the playing row at the top of the
+  viewport so history sits above it. Rows 56, inset 8: a 24 lead column
+  holding the absolute queue place (`MonoSm` fg3, padded, matching the bar's
+  "13/450") that crossfades into the drag grip under hover only for rows
+  after the playhead; past and playing rows keep the numeral. Art 40 (cut 3),
+  13, title `T.Row` (fg2 for autoplay, fg3 for earlier-unplayed collection
+  rows) and artists `T.Caption` fg2, then the duration `T.Mono` fg3, which a
+  remove plaque replaces while hovered on upcoming rows only. A line wash
+  separates rows from x 40. The playing row is a select wash with a play
+  glyph in `Accent.Ink` (fg3 when paused) in its lead. Row wash and lean under
+  the pointer. Click plays from that row; right click opens the item menu;
+  dragging the grip reorders with a pointer grab and the press wash, applied
+  on release with `move_in_queue`. A removed row collapses over
+  `Motion.HubUnfold` (260, OutCubic) before the daemon is told; an added row
+  shows an `Accent.Ink` notch (12) at its top-left that fades over
+  `Motion.Notch`. The head's more menu: Stop after this track (or Keep
   playing after this track), Save queue as playlist, Clear. Empty:
   `widgets.EmptyState` "Nothing queued" / "Play something and the next tracks
   show here.", in the whole body, with no row inset around it.

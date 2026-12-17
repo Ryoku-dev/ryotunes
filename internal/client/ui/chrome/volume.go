@@ -7,6 +7,7 @@ import (
 
 	"gioui.org/layout"
 	"gioui.org/op"
+	"gioui.org/unit"
 
 	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/anim"
 	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/kit"
@@ -18,6 +19,13 @@ import (
 )
 
 const volumeSendInterval = 50 * time.Millisecond
+
+// volumeScrubberMax is the widest the scrubber is ever drawn. The player bar
+// fits it to the room its zone has up to this; what the zone leaves over
+// becomes air between the seek row and the right cluster. The cap lives
+// here as well so a caller cannot hand the control a width the bar itself
+// would never choose.
+const volumeScrubberMax = unit.Dp(96)
 
 // volumeControl is the mute plaque and the volume scrubber. What the hand
 // does on the scrubber is exact (owner ruling: easy to drag precisely): a
@@ -68,7 +76,7 @@ func (v *volumeControl) Layout(gtx layout.Context, e *env.Env, width int) layout
 		}),
 		layout.Rigid(layout.Spacer{Width: 4}.Layout),
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-			width = max(0, min(width, gtx.Constraints.Max.X))
+			width = max(0, min(width, min(gtx.Constraints.Max.X, gtx.Dp(volumeScrubberMax))))
 			gtx.Constraints.Min.X, gtx.Constraints.Max.X = width, width
 			return v.scrubber.Layout(gtx, e.Th, shown, look.ScrubberStyle{
 				Fill:         e.Th.R.Fg2,
