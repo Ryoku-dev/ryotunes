@@ -14,6 +14,7 @@
 - When YouTube refuses playback from your connection, Ryotunes skips the songs it blocks and plays the ones it still allows, with one notice saying why instead of stopping the queue. The block was missed before because YouTube words it with a curly apostrophe.
 - Lyrics, song titles, search results and the queue show Hindi, Bengali, Tamil, Arabic, Hebrew, Thai and other scripts in the fonts installed on your system instead of empty boxes.
 - Picking a suggestion in the search box now does what YouTube Music does: a song starts playing and, with Autoplay on, its radio follows it, and an artist, album or playlist opens its page. Recent searches still search.
+- Playing a song from the search results starts that song and, with Autoplay on, its radio, instead of queueing the rest of the results after it.
 
 ## v2.13.4 - 2026-12-15
 

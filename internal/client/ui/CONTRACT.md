@@ -1350,7 +1350,7 @@ type TrackTable struct{ ... }
 type TrackColumns uint8 // bit set: ColArt, ColArtist, ColAlbum, ColPlays, ColAdded
 type TrackTableOpts struct {
     Columns  TrackColumns
-    Context  string        // menu context: playlist id, "album", "queue", "library"
+    Context  string        // menu context: playlist id, "album", "queue", "library", "search" (a row plays alone, radio follows)
     SourceID, SourceName string // for PlayCollection
     SourceItems   []model.Track // the whole collection a filtered table plays
     SourceIndices []int

@@ -389,6 +389,12 @@ func (t *TrackTable) play(e *env.Env, items []model.Track, index int, opts Track
 	if index < 0 || index >= len(items) {
 		return
 	}
+	// A search result plays on its own, as on YouTube Music, so autoplay's radio follows it
+	// instead of the rest of the results.
+	if opts.Context == "search" {
+		act.Play(e, items[index])
+		return
+	}
 	source := items
 	sourceIndex := index
 	if len(opts.SourceItems) > 0 {
