@@ -52,15 +52,23 @@ var testDesign = func() design.Style {
 
 var testSong = look.CardSong{
 	Title: "Midnight on the Overpass", Artists: "Lumen Drift",
-	Position: 74, Duration: 228,
-	Lines: []string{
-		"we were never lost, just early for the light",
-		"counting every streetlamp like it owed us something",
-		"you said the city hums in a key only we know",
-		"so we sang it back until the morning came",
-		"and the overpass held its breath for us",
+	Position: 74, Duration: 228, Plays: 14, Serial: 427,
+	Lines: []look.CardLine{
+		{Text: "we were never lost, just early for the light", Start: 72.5},
+		{Text: "counting every streetlamp like it owed us something", Start: 75.8},
+		{Text: "you said the city hums in a key only we know", Start: 79.4},
+		{Text: "so we sang it back until the morning came", Start: 83.1},
+		{Text: "and the overpass held its breath for us", Start: 86.6},
 	},
 }
+
+// loopSong has no lyric: a sung lyric runs on with the song and does not
+// loop, everything else on a card does.
+var loopSong = func() look.CardSong {
+	song := testSong
+	song.Lines = nil
+	return song
+}()
 
 // Every shape draws at its size, with the cover's light in it rather than
 // a blank or black frame. RYOTUNES_CARD_OUT keeps the renders to look at.
@@ -71,7 +79,7 @@ func TestCardsDrawEveryFormat(t *testing.T) {
 	for _, style := range look.CardStyles {
 		for _, format := range look.CardFormats {
 			var got *image.RGBA
-			err := Frames(context.Background(), Card{style, format, testSong, art, testDesign, nil}, 1, 1, true, func(img *image.RGBA) error {
+			err := Frames(context.Background(), Card{look.CardLook{Style: style}, format, testSong, art, testDesign, nil}, 1, 1, true, func(img *image.RGBA) error {
 				got = img
 				return nil
 			})
@@ -109,7 +117,7 @@ func TestMovingCardLoopsWithoutSeam(t *testing.T) {
 	art := look.NewCardArt(testCover(t))
 	for _, style := range look.CardStyles {
 		var frames []*image.RGBA
-		err := Frames(context.Background(), Card{style, look.CardSquare, testSong, art, testDesign, nil}, .25, 15, false, func(img *image.RGBA) error {
+		err := Frames(context.Background(), Card{look.CardLook{Style: style}, look.CardSquare, loopSong, art, testDesign, nil}, .25, 15, false, func(img *image.RGBA) error {
 			frames = append(frames, img)
 			return nil
 		})
@@ -133,7 +141,7 @@ func TestMovingCardLoopsWithoutSeam(t *testing.T) {
 // Frames drawn together in one atlas come out the same as frames drawn
 // alone: a cell offset wrong by a pixel shifts or crops every frame.
 func TestAtlasFramesMatchSingleFrames(t *testing.T) {
-	card := Card{look.CardLyrics, look.CardWide, testSong, look.NewCardArt(testCover(t)), testDesign, nil}
+	card := Card{look.CardLook{Style: look.CardLyrics}, look.CardWide, testSong, look.NewCardArt(testCover(t)), testDesign, nil}
 	moments := []time.Duration{0, time.Second, 2 * time.Second, 3 * time.Second, 4 * time.Second}
 	batch, err := newRenderer(card, .25, len(moments))
 	if err != nil {
@@ -198,7 +206,7 @@ func TestSaveMovingCards(t *testing.T) {
 			format := look.CardStory
 			started := time.Now()
 			path := filepath.Join(dir, strings.ReplaceAll(strings.ToLower(style.Name()), " ", "-")+kind.ext())
-			if err := Save(context.Background(), path, kind, Card{style, format, testSong, art, testDesign, nil}, nil); err != nil {
+			if err := Save(context.Background(), path, kind, Card{look.CardLook{Style: style}, format, testSong, art, testDesign, nil}, nil); err != nil {
 				t.Fatal(err)
 			}
 			info, _ := os.Stat(path)
@@ -225,7 +233,7 @@ func TestVideoFitsDiscord(t *testing.T) {
 		noise.Pix[i] = 255
 	}
 	path := filepath.Join(t.TempDir(), "card.mp4")
-	card := Card{look.CardHolo, look.CardStory, testSong, look.NewCardArt(noise), testDesign, nil}
+	card := Card{look.CardLook{Style: look.CardHolo, Rarity: look.RarityMythic}, look.CardStory, testSong, look.NewCardArt(noise), testDesign, nil}
 	if _, err := exec.LookPath("ffmpeg"); err != nil {
 		t.Skip("no ffmpeg")
 	}

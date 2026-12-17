@@ -2,199 +2,219 @@ package look
 
 import (
 	"image"
-	"image/color"
 	"math"
-	"strings"
 
 	"gioui.org/f32"
 	"gioui.org/font"
 	"gioui.org/layout"
-	"gioui.org/op"
 	"gioui.org/op/clip"
-	"gioui.org/op/paint"
 	"gioui.org/text"
-	"golang.org/x/image/math/fixed"
 )
 
-// The Lyrics look: the words as large as they fit, their letters cut from
-// the cover itself, lifted bright, with the art drifting inside them. They
-// light in the order sung: ghosts at first, then the cover wipes in glyph
-// by glyph, holds, and fades back for the next turn.
-
-// lyricWords is what the card quotes: the lyric from the line playing, as
-// many lines as stay a quote, or the title when there is none.
-func lyricWords(song CardSong) string {
-	var lines []string
-	runes := 0
-	for _, line := range song.Lines {
-		line = strings.TrimSpace(line)
-		if line == "" {
-			continue
-		}
-		if len(lines) > 0 && (runes+len([]rune(line)) > 84 || len(lines) == 3) {
-			break
-		}
-		lines = append(lines, line)
-		runes += len([]rune(line))
-	}
-	if len(lines) == 0 {
-		return song.Title
-	}
-	return strings.Join(lines, "\n")
-}
+// The Lyrics look: the lyric sung in time with the song, as large as it
+// fits, each word lit from the cover as it is sung. The line before stays
+// faintly lit above, the next waits below, and the column glides up a line
+// as the song moves on. A player row under it names the song by its cover,
+// its time running and its sound moving.
 
 func drawCardLyrics(gtx layout.Context, th *Theme, f cardFrame, song CardSong, a *CardArt) {
 	ty := f.ty
 	col := f.safe
-	// the cover fills the card faintly over its liquid, drifting on a
-	// circle once a loop; the letters show the same picture lit, in place
-	side := float64(max(f.size.X, f.size.Y)) * 1.1
-	turn := 2 * math.Pi * f.t
-	cx := float64(f.size.X)/2 + side*.025*math.Cos(turn)
-	cy := float64(f.size.Y)/2 + side*.025*math.Sin(turn)
-	art := image.Rect(int(cx-side/2), int(cy-side/2), int(cx+side/2), int(cy+side/2))
-	if a.hasCover {
-		blit(gtx, a.cover, art, .16)
-	}
-	drawCardMotes(gtx, f, 22, .3)
-
 	brand := record(gtx, cardBrand(th, f, col.Dx()))
-	bars := int(44 * ty.scale)
-	cell := gtx
-	cell.Constraints = layout.Constraints{Max: image.Pt(col.Dx()-bars*2, f.size.Y)}
-	head := ty.artist
-	head.Face.Weight = font.Bold
-	title := record(cell, cardLabel(th, head, cardInk(1), 2, text.Start, song.Title))
-	artist := record(cell, cardLabel(th, ty.artist, cardTint(a, .84), 1, text.Start, song.Artists))
-	footTop := col.Max.Y - title.size.Y - artist.size.Y
-
-	cardScrim(gtx, f, a, footTop-int(320*ty.scale), col.Max.Y, .75)
-	box := image.Rect(col.Min.X, col.Min.Y+brand.size.Y+int(80*ty.scale), col.Max.X, footTop-int(90*ty.scale))
-	drawLitWords(gtx, th, f, a, lyricWords(song), box, art)
-
-	place(gtx, title, image.Pt(col.Min.X, footTop))
-	place(gtx, artist, image.Pt(col.Min.X, footTop+title.size.Y))
-	cardBars(gtx, f, cardTint(a, .8), image.Pt(col.Max.X-bars*7/5, col.Max.Y-bars-artist.size.Y/4), bars)
+	foot := measureLyricFoot(gtx, th, f, song, a, col.Dx())
+	footTop := col.Max.Y - foot.h
+	cardScrim(gtx, f, a, footTop-int(300*ty.scale), f.size.Y, .72)
+	drawCardMotes(gtx, f, 8, .2)
+	box := image.Rect(col.Min.X, col.Min.Y+brand.size.Y+int(56*ty.scale), col.Max.X, footTop-int(64*ty.scale))
+	drawLyricColumn(gtx, th, f, song, a, box)
+	foot.draw(gtx, th, f, song, a, image.Pt(col.Min.X, footTop))
 	place(gtx, brand, col.Min)
 }
 
-// cardGlyphLine is one shaped line: its glyphs, where its pen starts, and
-// the right edge of each glyph from there.
-type cardGlyphLine struct {
-	glyphs []text.Glyph
-	at     f32.Point
-	ends   []float32
+// cardArtRect is where the cover lies for letters lit from it: one still
+// picture over the whole card, so every lit word shows its own part.
+func cardArtRect(f cardFrame) image.Rectangle {
+	side := int(float64(max(f.size.X, f.size.Y)) * 1.1)
+	c := image.Pt(f.size.X/2, f.size.Y/2)
+	return image.Rect(c.X-side/2, c.Y-side/2, c.X+side/2, c.Y+side/2)
 }
 
-// shapeCardLines shapes words at px a line, wrapped to width, and says
-// how tall they stand.
-func shapeCardLines(sh *text.Shaper, face font.Font, px, width int, words string) ([]cardGlyphLine, int) {
-	sh.LayoutString(text.Parameters{
-		Font: face, PxPerEm: fixed.I(px), MaxWidth: width,
-		LineHeight: fixed.I(px * 102 / 100), LineHeightScale: 1,
-	}, words)
-	var lines []cardGlyphLine
-	var cur []text.Glyph
-	bottom := 0
-	finish := func() {
-		if len(cur) == 0 {
+// lyricLit paints a lit letter: the cover lifted bright, or white with no
+// cover.
+func lyricLit(f cardFrame, a *CardArt, alpha float32) func(gtx layout.Context) {
+	return func(gtx layout.Context) {
+		if a.hasCover {
+			blit(gtx, a.lit, cardArtRect(f), alpha)
 			return
 		}
-		line := cardGlyphLine{glyphs: cur, at: f32.Pt(float32(cur[0].X)/64, float32(cur[0].Y))}
-		for _, g := range cur {
-			line.ends = append(line.ends, float32(g.X+g.Advance)/64-line.at.X)
-		}
-		lines = append(lines, line)
-		cur = nil
+		paintAll(gtx, cardInk(alpha))
 	}
-	for {
-		g, ok := sh.NextGlyph()
-		if !ok {
-			break
-		}
-		cur = append(cur, g)
-		bottom = max(bottom, int(g.Y)+g.Descent.Ceil())
-		if g.Flags&text.FlagLineBreak != 0 {
-			finish()
-		}
-	}
-	finish()
-	return lines, bottom
 }
 
-// drawLitWords sets words as large as box allows and lights them: ghost
-// letters, then the lit cover wiping through them in the order sung.
-func drawLitWords(gtx layout.Context, th *Theme, f cardFrame, a *CardArt, words string, box, art image.Rectangle) {
+// lyricSize is the one size every line the card sings over its loop fits
+// at: none taller than two fifths of box, none over three rows.
+func lyricSize(th *Theme, face font.Font, f cardFrame, lines []CardLine, box image.Rectangle) int {
+	lo, hi := int(56*f.ty.scale), int(136*f.ty.scale)
+	fits := func(px int) bool {
+		for _, line := range lines {
+			s := shapeSung(th.Theme.Shaper, face, px, box.Dx(), line.Text)
+			if len(s.rows) > 3 || s.height > box.Dy()*9/20 {
+				return false
+			}
+		}
+		return true
+	}
+	for hi-lo > 2 {
+		mid := (lo + hi) / 2
+		if fits(mid) {
+			lo = mid
+		} else {
+			hi = mid
+		}
+	}
+	return lo
+}
+
+func drawLyricColumn(gtx layout.Context, th *Theme, f cardFrame, song CardSong, a *CardArt, box image.Rectangle) {
 	face := th.T.Name.Face
 	face.Weight = font.Bold
 	sh := th.Theme.Shaper
-	var lines []cardGlyphLine
-	height := 0
-	for px := int(156 * f.ty.scale); ; px -= 4 {
-		lines, height = shapeCardLines(sh, face, px, box.Dx(), words)
-		if height <= box.Dy() || px <= int(48*f.ty.scale) {
-			break
-		}
+	lines := song.Lines
+	if len(lines) == 0 {
+		// no lyric: the title, sung whole
+		lines = []CardLine{{Text: song.Title, Start: -2, End: -1}}
 	}
-	origin := f32.Pt(float32(box.Min.X), float32(box.Min.Y+(box.Dy()-height)*2/5))
-	// a pool of shade behind the words, so the lit letters stand off the
-	// faint picture around them; round and soft, as a square one drew a
-	// box on bright covers
-	shade := image.Rect(box.Min.X, int(origin.Y), box.Max.X, int(origin.Y)+height)
-	blit(gtx, cardPool, image.Rect(shade.Min.X-shade.Dx()*6/10, shade.Min.Y-shade.Dy()*8/10, shade.Max.X+shade.Dx()*6/10, shade.Max.Y+shade.Dy()*8/10), .8)
-	glyphs := 0
-	for _, line := range lines {
-		glyphs += len(line.glyphs)
-	}
+	first := max(lineAt(lines, song.Position), 0)
+	last := max(lineAt(lines, song.Position+CardLoop.Seconds()), first)
+	px := lyricSize(th, face, f, lines[first:min(last+2, len(lines))], box)
+	gap := px * 42 / 100
 
-	seconds := f.t * CardLoop.Seconds()
-	sung := float32(clamp01(float32((seconds-.35)/3.75))) * float32(glyphs)
-	litAlpha := 1 - clamp01(float32((seconds-5.2)/.7))
-	done := 0
-	for _, line := range lines {
-		stack := op.Affine(f32.AffineId().Offset(origin.Add(line.at))).Push(gtx.Ops)
-		outline := clip.Outline{Path: sh.Shape(line.glyphs)}.Op().Push(gtx.Ops)
-		paint.ColorOp{Color: cardInk(.11)}.Add(gtx.Ops)
-		paint.PaintOp{}.Add(gtx.Ops)
-		if lit := sung - float32(done); lit > 0 && litAlpha > 0 {
-			edge := line.ends[len(line.ends)-1]
-			if whole := int(lit); whole < len(line.ends) {
-				from := float32(0)
-				if whole > 0 {
-					from = line.ends[whole-1]
-				}
-				edge = from + (line.ends[whole]-from)*(lit-float32(whole))
-			}
-			wipe := clip.Rect(image.Rect(-int(f.ty.title.Size), -int(f.size.Y), int(edge), int(f.size.Y))).Push(gtx.Ops)
-			back := op.Offset(image.Pt(-int(origin.X+line.at.X), -int(origin.Y+line.at.Y))).Push(gtx.Ops)
-			if a.hasCover {
-				blit(gtx, a.lit, art, litAlpha)
-			} else {
-				paint.Fill(gtx.Ops, cardInk(litAlpha))
-			}
-			back.Pop()
-			wipe.Pop()
-			// the wipe's front is a head of light running through the letters
-			if lit < float32(len(line.glyphs)) {
-				head := float32(f.ty.title.Size) * 1.6
-				for i, side := range [2]float32{-head, head * .3} {
-					from, to := cardInk(0), cardInk(.6*litAlpha)
-					if i == 1 {
-						from, to = to, from
-					}
-					x0, x1 := edge+min(side, 0), edge+max(side, 0)
-					band := clip.Rect(image.Rect(int(x0), -int(f.size.Y), int(x1)+1, int(f.size.Y))).Push(gtx.Ops)
-					paint.LinearGradientOp{Stop1: f32.Pt(x0, 0), Color1: from, Stop2: f32.Pt(x1, 0), Color2: to}.Add(gtx.Ops)
-					paint.PaintOp{}.Add(gtx.Ops)
-					band.Pop()
-				}
-			}
+	cur := lineAt(lines, f.song)
+	shown := max(cur, 0)
+	shaped := map[int]sungText{}
+	shape := func(i int) sungText {
+		if s, ok := shaped[i]; ok {
+			return s
 		}
-		outline.Pop()
-		stack.Pop()
-		done += len(line.glyphs)
+		s := shapeSung(sh, face, px, box.Dx(), lines[i].Text)
+		shaped[i] = s
+		return s
+	}
+	// the column glides up a line over the first moments of each new one
+	glide := 1.0
+	if cur > 0 {
+		glide = easeOut(clamp01(float32((f.song - lines[cur].Start) / .6)))
+	}
+	y := float64(box.Min.Y) + float64(box.Dy())*.34
+	if cur > 0 {
+		y += (1 - glide) * float64(shape(cur-1).height+gap)
+	}
+	fade := func(top, bottom float64) float32 {
+		edge := float64(box.Dy()) * .16
+		in := smoothstep(float64(box.Min.Y)-edge*.2, float64(box.Min.Y)+edge, top)
+		out := 1 - smoothstep(float64(box.Max.Y)-edge, float64(box.Max.Y)+edge*.2, bottom)
+		return float32(in * out)
+	}
+	draw := func(i int, top float64) {
+		s := shape(i)
+		alpha := fade(top, top+float64(s.height))
+		if alpha <= .01 {
+			return
+		}
+		origin := f32.Pt(float32(box.Min.X), float32(top))
+		switch {
+		case i < shown:
+			// sung: lit, dimmed back as the next takes over
+			dim := float32(.3)
+			if i == cur-1 {
+				dim = float32(.3 + .7*(1-glide))
+			}
+			s.draw(gtx, sh, origin, cardInk(.1*alpha), float64(len([]rune(lines[i].Text))), lyricLit(f, a, dim*alpha), 0, px)
+		case i == shown:
+			sung := sungRunes(lines[i], f.song)
+			drawLyricHalo(gtx, s, origin, sung, a, px, alpha)
+			s.draw(gtx, sh, origin, cardInk(.3*alpha), sung, lyricLit(f, a, alpha), .25*alpha, px)
+		default:
+			s.draw(gtx, sh, origin, cardInk(.24*alpha), 0, nil, 0, px)
+		}
+	}
+	draw(shown, y)
+	above := y
+	for i := shown - 1; i >= 0 && above > float64(box.Min.Y); i-- {
+		above -= float64(shape(i).height + gap)
+		draw(i, above)
+	}
+	below := y + float64(shape(shown).height+gap)
+	for i := shown + 1; i < len(lines) && below < float64(box.Max.Y); i++ {
+		draw(i, below)
+		below += float64(shape(i).height + gap)
 	}
 }
 
-// cardPool is a round soft shade.
-var cardPool = paint.NewImageOp(softDot(color.NRGBA{A: 0xff}, 64))
+// drawLyricHalo sets a soft glow of the cover's colour behind the word
+// being sung, so the eye finds the singing.
+func drawLyricHalo(gtx layout.Context, s sungText, origin f32.Point, sung float64, a *CardArt, px int, alpha float32) {
+	for _, row := range s.rows {
+		if len(row.runes) == 0 {
+			continue
+		}
+		from, to := row.runes[0]-int(row.glyphs[0].Runes), row.runes[len(row.runes)-1]
+		if sung <= float64(from) || sung >= float64(to) {
+			continue
+		}
+		at := origin.Add(row.at)
+		x := int(at.X + row.edge(sung))
+		y := int(at.Y) - px*35/100
+		r := px * 8 / 10
+		blit(gtx, a.halo, image.Rect(x-r, y-r, x+r, y+r), .28*alpha)
+	}
+}
+
+// lyricFoot is the player row under the lyric: the cover, the title and
+// artists beside it, and the signature under both with its times.
+type lyricFoot struct {
+	tile          int
+	gap           int
+	title, artist cardBlock
+	times         [2]cardBlock
+	sign          int
+	h             int
+}
+
+func measureLyricFoot(gtx layout.Context, th *Theme, f cardFrame, song CardSong, a *CardArt, width int) lyricFoot {
+	ty := f.ty
+	ft := lyricFoot{tile: int(128 * ty.scale), gap: int(30 * ty.scale), sign: int(52 * ty.scale)}
+	cell := gtx
+	cell.Constraints = layout.Constraints{Max: image.Pt(width-ft.tile-ft.gap, f.size.Y)}
+	head := ty.artist
+	head.Face.Weight = font.Bold
+	ft.title = record(cell, cardLabel(th, head, cardInk(1), 1, text.Start, song.Title))
+	ft.artist = record(cell, cardLabel(th, ty.artist, cardTint(a, .84), 1, text.Start, song.Artists))
+	ft.times = cardClocks(gtx, th, f, song, ty.site)
+	ft.h = max(ft.tile, ft.title.size.Y+ft.artist.size.Y) + ft.gap + ft.sign
+	return ft
+}
+
+func (ft lyricFoot) draw(gtx layout.Context, th *Theme, f cardFrame, song CardSong, a *CardArt, at image.Point) {
+	tile := image.Rectangle{Min: at, Max: at.Add(image.Pt(ft.tile, ft.tile))}
+	corner := holoCorner(th, ft.tile*4, 0) / 3
+	shape := clip.Outline{Path: holoPath(gtx, th, tile, corner)}.Op().Push(gtx.Ops)
+	if a.hasCover {
+		blit(gtx, a.cover, tile, 1)
+	} else {
+		paintAll(gtx, mixColor(a.Deep, a.Accent, .35))
+	}
+	shape.Pop()
+	text := ft.title.size.Y + ft.artist.size.Y
+	x := tile.Max.X + ft.gap
+	y := at.Y + (ft.tile-text)/2
+	place(gtx, ft.title, image.Pt(x, y))
+	place(gtx, ft.artist, image.Pt(x, y+ft.title.size.Y))
+	row := at.Y + max(ft.tile, text) + ft.gap
+	width := f.safe.Dx()
+	drawCardSignature(gtx, f, song, cardTint(a, .9), image.Rect(at.X, row, at.X+width, row+ft.sign), ft.times, ft.gap*2/3, 56)
+}
+
+func easeOut(t float32) float64 {
+	return 1 - math.Pow(1-float64(t), 3)
+}

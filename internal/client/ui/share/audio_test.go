@@ -79,7 +79,7 @@ func TestVideoCarriesSound(t *testing.T) {
 	}
 	source := tone(t, 220, 20)
 	path := filepath.Join(t.TempDir(), "card.mp4")
-	card := Card{look.CardLyrics, look.CardSquare, testSong, look.NewCardArt(testCover(t)), testDesign, &Audio{URL: source, Start: 3}}
+	card := Card{look.CardLook{Style: look.CardLyrics}, look.CardSquare, testSong, look.NewCardArt(testCover(t)), testDesign, &Audio{URL: source, Start: 3}}
 	if err := Save(context.Background(), path, Video, card, nil); err != nil {
 		if strings.Contains(err.Error(), "renderer") {
 			t.Skipf("no GPU for headless rendering: %v", err)

@@ -30,12 +30,30 @@ import (
 // moment of a seamless CardLoop. Both looks stand on the same ground: a
 // slow liquid of the cover's own colours, with grain over it like a print.
 
-// CardLoop is one turn of a moving card; CardStill the moment a picture
-// shows, with the lyric fully lit.
-const (
-	CardLoop  = 6 * time.Second
-	CardStill = 4500 * time.Millisecond
-)
+// CardLoop is one turn of a moving card, the length of its video: one
+// slow turn reads as a card held still, two read as it being waved.
+const CardLoop = 12 * time.Second
+
+// CardStillAt is the moment a picture of the card shows: just after the
+// first line it quotes is sung through, so the words stand fully lit.
+func CardStillAt(song CardSong) time.Duration {
+	lines := cardTimes(song.Lines)
+	at := 4.5
+	i := max(lineAt(lines, song.Position), 0)
+	// a card started just before a chosen line quotes that line, not the
+	// one already sung through
+	for i+1 < len(lines) && lines[i].End <= song.Position {
+		i++
+	}
+	if i < len(lines) {
+		end := lines[i].End
+		if i+1 < len(lines) {
+			end = min(end, lines[i+1].Start)
+		}
+		at = end - song.Position - .02
+	}
+	return time.Duration(min(max(at, .5), CardLoop.Seconds()-.5) * float64(time.Second))
+}
 
 // CardStyle is the card's look.
 type CardStyle uint8
@@ -71,14 +89,14 @@ var cardFormatSpecs = [...]struct {
 	name, hint string
 	size       image.Point
 	// safe is how far in from each edge (left, top, right, bottom) the
-	// apps' own buttons and captions stay clear of: a story's profile row
-	// and reply bar, TikTok's action rail and caption.
+	// words stay: clear of a story's profile row and reply bar, without
+	// leaving the card's foot empty for a caption that may never come.
 	safe [4]int
 	// scale sizes the type against the story's.
 	scale float32
 }{
-	CardStory:  {"Story", "Reels, TikTok, Shorts, Stories", image.Pt(1080, 1920), [4]int{150, 230, 150, 330}, 1},
-	CardPost:   {"Post", "X, Instagram, Threads, Bluesky", image.Pt(1080, 1350), [4]int{110, 96, 110, 96}, .86},
+	CardStory:  {"Story", "Reels, TikTok, Shorts, Stories", image.Pt(1080, 1920), [4]int{120, 160, 120, 200}, 1},
+	CardPost:   {"Post", "X, Instagram, Threads, Bluesky", image.Pt(1080, 1350), [4]int{100, 84, 100, 84}, .86},
 	CardSquare: {"Square", "Discord, Telegram, WhatsApp", image.Pt(1080, 1080), [4]int{96, 80, 96, 80}, .76},
 	CardWide:   {"Wide", "X, Mastodon, YouTube posts", image.Pt(1600, 900), [4]int{110, 96, 110, 96}, .8},
 }
@@ -95,16 +113,104 @@ func (f CardFormat) Size() image.Point { return cardFormatSpecs[f].size }
 // CardSong is what a card says.
 type CardSong struct {
 	Title, Artists string
-	// Lines are the lyric from the line playing on; empty sets the title
-	// in their place.
-	Lines []string
-	// Position and Duration are where the song was when it was shared, in
-	// seconds; a zero Duration leaves the times out.
+	// Lines are the song's lyric, timed in seconds into the song; the card
+	// sings those from Position on. Empty sets the title in their place.
+	Lines []CardLine
+	// Position and Duration are where the card starts in the song and how
+	// long the song is, in seconds; a zero Duration leaves the times out.
 	Position, Duration float64
 	// Spectrum gives the song's band levels, low to high, 0 to 1, at a
 	// moment of the card; nil draws a steady beat instead, for a card
 	// with no sound.
 	Spectrum func(at time.Duration) []float32
+	// Plays is how often the song was played in the last 30 days, which
+	// earns its rarity and score; Serial is this card's own number.
+	Plays, Serial int
+}
+
+// CardLine is one lyric line and when it is sung, in seconds into the
+// song. Words, when the lyric has them, time each word; an End of 0 ends
+// the line by its length.
+type CardLine struct {
+	Text       string
+	Start, End float64
+	Words      []CardWord
+}
+
+// CardWord is one sung word and when.
+type CardWord struct {
+	Text       string
+	Start, End float64
+}
+
+// CardRarity is how rare a song's card is, earned by playing it; each
+// wears its own finish.
+type CardRarity uint8
+
+const (
+	RarityCommon CardRarity = iota
+	RarityRare
+	RarityEpic
+	RarityLegendary
+	RarityMythic
+)
+
+// CardRarities lists every rarity, lowest first.
+var CardRarities = []CardRarity{RarityCommon, RarityRare, RarityEpic, RarityLegendary, RarityMythic}
+
+// rarityPlays are the plays in 30 days each rarity is earned at.
+var rarityPlays = [...]int{0, 3, 6, 12, 25}
+
+// Name is the rarity's name.
+func (r CardRarity) Name() string {
+	return [...]string{"Common", "Rare", "Epic", "Legendary", "Mythic"}[r]
+}
+
+// Plays is how many plays in 30 days earn the rarity.
+func (r CardRarity) Plays() int { return rarityPlays[r] }
+
+// RarityOf is the rarity plays in 30 days earn.
+func RarityOf(plays int) CardRarity {
+	r := RarityCommon
+	for next := RarityRare; next <= RarityMythic; next++ {
+		if plays >= rarityPlays[next] {
+			r = next
+		}
+	}
+	return r
+}
+
+// ScoreOf is a song's score from its plays in 30 days, 100 to 999: each
+// play counts for less than the one before, so a favourite climbs fast
+// and the top stays hard to reach.
+func ScoreOf(plays int) int {
+	return 100 + int(899*(1-math.Exp(-float64(max(plays, 0))/12))+.5)
+}
+
+// CardGround is what a card stands on.
+type CardGround uint8
+
+const (
+	// GroundGlow is the cover's colours flowing slowly.
+	GroundGlow CardGround = iota
+	// GroundCover is the cover itself, blurred and dimmed.
+	GroundCover
+	// GroundDark is near black with a little of the cover's tone.
+	GroundDark
+)
+
+// CardGrounds lists every ground in picker order.
+var CardGrounds = []CardGround{GroundGlow, GroundCover, GroundDark}
+
+// Name is the ground as the picker shows it.
+func (g CardGround) Name() string { return [...]string{"Cover colours", "Cover", "Dark"}[g] }
+
+// CardLook is how a card is drawn: its look, the Holo card's finish and
+// what it stands on.
+type CardLook struct {
+	Style  CardStyle
+	Rarity CardRarity
+	Ground CardGround
 }
 
 // seed picks the song's own spectrum and drift, so two songs never move
@@ -120,10 +226,14 @@ func (s CardSong) seed() float64 {
 type CardArt struct {
 	cover    paint.ImageOp
 	hasCover bool
+	// blur is the cover blurred small, stretched for the Cover ground
+	blur paint.ImageOp
 	// lit is the cover lifted bright, for letters cut from it to read on
 	// the dark ground whatever the cover's own light.
 	lit  paint.ImageOp
 	glow paint.ImageOp
+	// halo is a soft light of the cover's colour, behind a sung word
+	halo paint.ImageOp
 	// swatches are the cover's main colours, most of the cover first, deep
 	// enough for the ground.
 	swatches []color.NRGBA
@@ -145,6 +255,7 @@ func NewCardArt(cover image.Image) *CardArt {
 		}
 		if blur != nil {
 			a.glow = paint.NewImageOp(cardGlow(blur))
+			a.blur = paint.NewImageOp(blur)
 		}
 		a.lit = paint.NewImageOp(cardLit(nrgba(square)))
 		a.swatches = cardSwatches(nrgba(art.Square(square, 48)))
@@ -161,6 +272,7 @@ func NewCardArt(cover image.Image) *CardArt {
 	deep := colorToOKLCH(a.swatches[0])
 	deep.L, deep.C = .11, min(deep.C, .04)
 	a.Deep = oklchToColor(deep)
+	a.halo = paint.NewImageOp(softDot(cardTint(a, .72), 64))
 	return a
 }
 
@@ -179,8 +291,8 @@ func cardLit(src *image.NRGBA) *image.NRGBA {
 	out := image.NewNRGBA(src.Rect)
 	for i := 0; i < len(src.Pix); i += 4 {
 		c := colorToOKLCH(color.NRGBA{R: src.Pix[i], G: src.Pix[i+1], B: src.Pix[i+2], A: 255})
-		c.L = .62 + .38*c.L
-		c.C = min(c.C*1.3, .22)
+		c.L = .74 + .26*c.L
+		c.C = min(c.C*.55, .08)
 		lit := oklchToColor(c)
 		out.Pix[i], out.Pix[i+1], out.Pix[i+2], out.Pix[i+3] = lit.R, lit.G, lit.B, 255
 	}
@@ -344,10 +456,13 @@ type cardFrame struct {
 	size image.Point
 	safe image.Rectangle
 	ty   cardType
-	// t is the moment as a turn of the loop, 0 to 1.
+	// t is the moment as a turn of the loop, 0 to 1; song is the same
+	// moment in seconds into the song.
 	t    float64
 	at   time.Duration
+	song float64
 	seed float64
+	look CardLook
 	// bands are the music's levels at this moment, low to high
 	bands []float32
 }
@@ -377,7 +492,7 @@ func newCardType(th *Theme, scale float32) cardType {
 
 // DrawCard draws the card at moment at of its loop. gtx must be the card's
 // size at Metric 1:1.
-func DrawCard(gtx layout.Context, th *Theme, style CardStyle, format CardFormat, song CardSong, a *CardArt, at time.Duration) {
+func DrawCard(gtx layout.Context, th *Theme, lk CardLook, format CardFormat, song CardSong, a *CardArt, at time.Duration) {
 	spec := cardFormatSpecs[format]
 	size := spec.size
 	// parts measure themselves, so nothing is stretched to the card
@@ -388,8 +503,10 @@ func DrawCard(gtx layout.Context, th *Theme, style CardStyle, format CardFormat,
 		safe: image.Rect(spec.safe[0], spec.safe[1], size.X-spec.safe[2], size.Y-spec.safe[3]),
 		ty:   newCardType(th, spec.scale),
 		t:    float64(at%CardLoop) / float64(CardLoop),
-		at:   at, seed: song.seed(),
+		at:   at, seed: song.seed(), look: lk,
+		song: song.Position + at.Seconds(),
 	}
+	song.Lines = cardTimes(song.Lines)
 	if song.Spectrum != nil {
 		f.bands = song.Spectrum(at)
 	}
@@ -397,7 +514,7 @@ func DrawCard(gtx layout.Context, th *Theme, style CardStyle, format CardFormat,
 		f.bands = cardBeat(f)
 	}
 	drawCardGround(gtx, f, a)
-	if style == CardLyrics {
+	if lk.Style == CardLyrics {
 		drawCardLyrics(gtx, th, f, song, a)
 	} else {
 		drawCardHolo(gtx, th, f, song, a)
@@ -405,11 +522,50 @@ func DrawCard(gtx layout.Context, th *Theme, style CardStyle, format CardFormat,
 	drawCardGrain(gtx, f)
 }
 
-// drawCardGround floods the card with a slow liquid of the cover's
-// colours: each swatch a light drifting on its own closed path, mixed
-// into the deep tone and darkened toward the rim. It is worked out small
-// and stretched, which a field this soft never shows.
+// drawCardGround lays the card's ground as its look asks: the cover's
+// colours flowing, the cover itself blurred, or dark.
 func drawCardGround(gtx layout.Context, f cardFrame, a *CardArt) {
+	full := image.Rectangle{Max: f.size}
+	switch f.look.Ground {
+	case GroundCover:
+		if a.blur.Size().X > 0 {
+			// the cover overfills the card, breathing a few percent once a loop
+			side := float64(max(f.size.X, f.size.Y)) * (1.12 + .03*math.Sin(2*math.Pi*f.t))
+			c := image.Pt(f.size.X/2, f.size.Y/2)
+			blit(gtx, a.blur, image.Rect(c.X-int(side/2), c.Y-int(side/2), c.X+int(side/2), c.Y+int(side/2)), 1)
+			paint.FillShape(gtx.Ops, palette.WithAlpha(a.Deep, .72), clip.Rect(full).Op())
+			blit(gtx, cardVignette, full, .85)
+			return
+		}
+		fallthrough
+	case GroundDark:
+		paint.FillShape(gtx.Ops, a.Deep, clip.Rect(full).Op())
+		blit(gtx, a.glow, image.Rect(-f.size.X/2, -f.size.Y/3, f.size.X*3/2, f.size.Y*2/3), .14)
+		blit(gtx, cardVignette, full, 1)
+		return
+	}
+	drawCardFlow(gtx, f, a)
+}
+
+// cardVignette darkens toward the rim, stretched over the whole card.
+var cardVignette = func() paint.ImageOp {
+	const size = 64
+	out := image.NewRGBA(image.Rect(0, 0, size, size))
+	for y := range size {
+		for x := range size {
+			u, v := (float64(x)+.5)/size-.5, (float64(y)+.5)/size-.5
+			a := .75 * smoothstep(.3, .75, math.Hypot(u, v))
+			out.Pix[(y*size+x)*4+3] = uint8(255 * a)
+		}
+	}
+	return paint.NewImageOp(out)
+}()
+
+// drawCardFlow floods the card with a slow liquid of the cover's colours:
+// each swatch a light drifting on its own closed path, mixed into the deep
+// tone and darkened toward the rim. It is worked out small and stretched,
+// which a field this soft never shows.
+func drawCardFlow(gtx layout.Context, f cardFrame, a *CardArt) {
 	const cell = 12
 	w, h := f.size.X/cell, f.size.Y/cell
 	img := image.NewRGBA(image.Rect(0, 0, w, h))
@@ -421,8 +577,8 @@ func drawCardGround(gtx layout.Context, f cardFrame, a *CardArt) {
 		p := f.seed*6.283 + float64(i)*2.399
 		fx, fy := float64(1+i%2), float64(1+(i+1)%2)
 		lights[i] = light{
-			x: .5 + .42*math.Sin(fx*turn+p),
-			y: aspect * (.5 + .4*math.Cos(fy*turn+p*1.7)),
+			x: .5 + .3*math.Sin(fx*turn+p),
+			y: aspect * (.5 + .28*math.Cos(fy*turn+p*1.7)),
 			r: .34 + .08*float64(i%3),
 		}
 	}
@@ -435,8 +591,8 @@ func drawCardGround(gtx layout.Context, f cardFrame, a *CardArt) {
 		for x := range w {
 			u, v := (float64(x)+.5)/float64(w), (float64(y)+.5)/float64(w)
 			// a gentle warp, so the lights melt rather than sit as discs
-			u += .035 * math.Sin(v*7+turn)
-			v += .035 * math.Cos(u*6-turn)
+			u += .02 * math.Sin(v*7+turn)
+			v += .02 * math.Cos(u*6-turn)
 			sum, weight := [3]float64{deep[0] * .5, deep[1] * .5, deep[2] * .5}, .5
 			for i, l := range lights {
 				d := ((u-l.x)*(u-l.x) + (v-l.y)*(v-l.y)) / (l.r * l.r)
@@ -525,6 +681,60 @@ func cardBrand(th *Theme, f cardFrame, width int) layout.Widget {
 		stack.Pop()
 		return layout.Dimensions{Size: image.Pt(width, height)}
 	}
+}
+
+// paintAll paints ink over the whole clip.
+func paintAll(gtx layout.Context, ink color.NRGBA) {
+	paint.ColorOp{Color: ink}.Add(gtx.Ops)
+	paint.PaintOp{}.Add(gtx.Ops)
+}
+
+// cardClocks are the song's two times: where it is at this moment of the
+// card, running, and how long it is; none when its length is unknown.
+func cardClocks(gtx layout.Context, th *Theme, f cardFrame, song CardSong, style libtheme.TextStyle) [2]cardBlock {
+	if song.Duration <= 0 {
+		return [2]cardBlock{}
+	}
+	return [2]cardBlock{
+		record(gtx, cardLabel(th, style, cardInk(.66), 1, text.Start, clock(min(f.song, song.Duration)))),
+		record(gtx, cardLabel(th, style, cardInk(.66), 1, text.Start, clock(song.Duration))),
+	}
+}
+
+// drawCardSignature draws the song's signature across r: n bars of a
+// shape only this song has, moving with its music, lows in the middle and
+// highs at the ends, lit up to where it is playing, between its times.
+func drawCardSignature(gtx layout.Context, f cardFrame, song CardSong, lit color.NRGBA, r image.Rectangle, times [2]cardBlock, gap, n int) {
+	if times[0].size.X > 0 {
+		place(gtx, times[0], image.Pt(r.Min.X, r.Min.Y+(r.Dy()-times[0].size.Y)/2))
+		place(gtx, times[1], image.Pt(r.Max.X-times[1].size.X, r.Min.Y+(r.Dy()-times[1].size.Y)/2))
+		r.Min.X += times[0].size.X + gap
+		r.Max.X -= times[1].size.X + gap
+	}
+	played := .38
+	if song.Duration > 0 {
+		played = min(max(f.song/song.Duration, 0), 1)
+	}
+	pitch := float64(r.Dx()) / float64(n)
+	bar := max(int(pitch*.55), 2)
+	mid := (r.Min.Y + r.Max.Y) / 2
+	for i := range n {
+		fi := float64(i)
+		shape := math.Abs(math.Sin(fi*1.7+f.seed*50) * math.Sin(fi*.43+f.seed*13))
+		at := fi / float64(n)
+		music := cardLevel(f, math.Abs(2*at-1))
+		level := .1 + .9*music*(.55+.45*shape)
+		ink := palette.WithAlpha(lit, .28)
+		if at <= played {
+			ink = lit
+		}
+		h := max(int(level*float64(r.Dy())), bar)
+		x := r.Min.X + int(pitch*fi)
+		paint.FillShape(gtx.Ops, ink, clip.UniformRRect(image.Rect(x, mid-h/2, x+bar, mid+h/2), bar/2).Op(gtx.Ops))
+	}
+	head := r.Min.X + int(played*float64(r.Dx()))
+	dot := r.Dy() / 5
+	blit(gtx, cardSpeck, image.Rect(head-dot*3, mid-dot*3, head+dot*3, mid+dot*3), .7)
 }
 
 // cardBars is a small live meter: four bars bouncing a whole number of

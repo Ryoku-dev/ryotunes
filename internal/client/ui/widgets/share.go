@@ -4,6 +4,9 @@ import (
 	"context"
 	"errors"
 	"image"
+	"math/rand/v2"
+	"regexp"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -30,42 +33,54 @@ import (
 )
 
 // ShareDialog makes a share card of a song: the card playing in a preview
-// beside its choices (the look, the shape for the app it goes to, and
-// picture, video or GIF), then Copy for pasting into a chat or a post and
-// Save into Pictures/Ryotunes.
+// beside its choices (the look, the shape for the app it goes to, the
+// lyric it starts on, the Holo card's finish, its ground, and picture,
+// video or GIF), then Copy for pasting into a chat or a post and Save
+// into Pictures/Ryotunes.
 type ShareDialog struct {
 	Open  bool
 	Track model.Track
 
-	dialog kit.Dialog
-	style  look.FlowChoice
-	format look.FlowChoice
-	kind   look.FlowChoice
-	cancel kit.Plaque
-	save   kit.Plaque
-	copy   kit.Plaque
+	dialog  kit.Dialog
+	style   look.FlowChoice
+	format  look.FlowChoice
+	finish  look.FlowChoice
+	ground  look.FlowChoice
+	kind    look.FlowChoice
+	earlier kit.IconPlaque
+	later   kit.IconPlaque
+	cancel  kit.Plaque
+	save    kit.Plaque
+	copy    kit.Plaque
 
 	wasOpen bool
 	cancelJ context.CancelFunc // the preview's render
 	busy    context.CancelFunc // a save or copy in flight
 
-	mu       sync.Mutex
-	song     look.CardSong
-	art      *look.CardArt
-	design   design.Style
-	lyricsIn bool
-	artIn    bool
-	frames   []paint.ImageOp
-	still    *paint.ImageOp
-	shownFor previewKey
-	started  time.Time
-	progress float32
-	working  string
+	mu   sync.Mutex
+	song look.CardSong
+	// line is the lyric line the card starts on, nowLine the one playing
+	// when the dialog opened (-1 when none), now where the song was then
+	line, nowLine int
+	now           float64
+	earned        look.CardRarity
+	art           *look.CardArt
+	design        design.Style
+	lyricsIn      bool
+	artIn         bool
+	frames        []paint.ImageOp
+	still         *paint.ImageOp
+	shownFor      previewKey
+	started       time.Time
+	progress      float32
+	working       string
 }
 
 type previewKey struct {
-	style  look.CardStyle
+	look   look.CardLook
 	format look.CardFormat
+	line   int
+	plays  int
 	height int
 	ready  bool
 }
@@ -73,8 +88,10 @@ type previewKey struct {
 const (
 	shareDialogWidth unit.Dp = 860
 	sharePreview     unit.Dp = 470
-	sharePreviewFPS          = 12
-	shareLyricLines          = 3
+	sharePreviewFPS          = 10
+	// shareLeadIn is how long before a chosen line a card starts, so its
+	// first word is not cut
+	shareLeadIn = .6
 )
 
 // OpenFor starts the dialog for track.
@@ -86,18 +103,25 @@ func (d *ShareDialog) OpenFor(track model.Track) {
 func (d *ShareDialog) begin(e *env.Env) {
 	d.style.Labels = names(look.CardStyles, look.CardStyle.Name)
 	d.format.Labels = names(look.CardFormats, look.CardFormat.Name)
+	d.ground.Labels = names(look.CardGrounds, look.CardGround.Name)
 	d.kind.Labels = names(share.Kinds, share.Kind.Name)
+	d.finish.Labels, d.finish.Selected = names(look.CardRarities[:1], look.CardRarity.Name), 0
 	track := d.Track
-	song := look.CardSong{Title: strings.TrimSpace(track.Title), Artists: strings.TrimSpace(track.Artists)}
+	// every card gets its own number, as a printed card would
+	title, artists := splitFeature(track.Title, track.Artists)
+	song := look.CardSong{Title: title, Artists: artists, Serial: rand.IntN(9999) + 1}
 	snapshot := e.Store.Snapshot()
 	playing := snapshot.Playback.Now != nil && snapshot.Playback.Now.VideoID == track.VideoID
 	position := 0.0
 	if playing {
 		position = e.Store.PositionAt(time.Now())
 		song.Position, song.Duration = position, snapshot.Playback.Duration
+	} else if track.Duration != nil {
+		song.Duration = parseClock(*track.Duration)
 	}
 	d.mu.Lock()
 	d.design = e.Th.Design
+	d.line, d.nowLine, d.now, d.earned = 0, -1, position, look.RarityCommon
 	d.song, d.art, d.lyricsIn, d.artIn = song, nil, false, false
 	d.frames, d.still, d.shownFor, d.progress, d.working = nil, nil, previewKey{}, 0, ""
 	d.mu.Unlock()
@@ -136,33 +160,111 @@ func (d *ShareDialog) begin(e *env.Env) {
 		if err != nil || document == nil || document.Instrumental {
 			return
 		}
-		d.song.Lines = cardLines(document, position, playing)
+		d.song.Lines = cardLines(document, position)
+		if playing {
+			d.nowLine = nowLine(d.song.Lines, position)
+		}
+		d.line = max(d.nowLine, 0)
+		d.startAt()
+	})
+	// the rarity is earned by plays in the last 30 days, which is all the
+	// play ledger keeps
+	act.Call[model.PlayCounts](e, protocol.MethodPlayCounts, protocol.Null{}, func(counts model.PlayCounts, err error) {
+		if err != nil {
+			return
+		}
+		plays := counts[track.VideoID]
+		d.mu.Lock()
+		d.song.Plays, d.earned = plays, look.RarityOf(plays)
+		d.mu.Unlock()
+		d.finish.Labels = names(look.CardRarities[:d.earned+1], look.CardRarity.Name)
+		d.finish.Selected = int(d.earned)
 	})
 }
 
-// cardLines picks the lyric the card quotes: the line playing now and the
-// ones after it, or the song's opening lines when it is not playing or its
-// words are not timed.
-func cardLines(document *model.Lyrics, position float64, playing bool) []string {
-	start := 0
-	if playing && document.Synced {
-		at := uint64(position * 1000)
-		for index, line := range document.Lines {
-			if line.TimeMS != nil && *line.TimeMS <= at && strings.TrimSpace(line.Text) != "" {
-				start = index
+// cardLines are the lyric's lines as a card sings them, in seconds into
+// the song. A lyric with no times gets four seconds a line from the
+// start, which is the best a card can do without them.
+func cardLines(document *model.Lyrics, position float64) []look.CardLine {
+	var lines []look.CardLine
+	for _, line := range document.Lines {
+		text := strings.TrimSpace(line.Text)
+		if text == "" || strings.HasPrefix(text, "♪") {
+			continue
+		}
+		card := look.CardLine{Text: text, Start: position + .5 + 4*float64(len(lines))}
+		if document.Synced && line.TimeMS != nil {
+			card.Start = float64(*line.TimeMS) / 1000
+			if line.EndTimeMS != nil {
+				card.End = float64(*line.EndTimeMS) / 1000
+			}
+			for _, word := range line.Words {
+				card.Words = append(card.Words, look.CardWord{Text: word.Text, Start: float64(word.StartMS) / 1000, End: float64(word.EndMS) / 1000})
 			}
 		}
-	}
-	var lines []string
-	for _, line := range document.Lines[start:] {
-		if text := strings.TrimSpace(line.Text); text != "" && !strings.HasPrefix(text, "♪") {
-			lines = append(lines, text)
-		}
-		if len(lines) == shareLyricLines {
-			break
-		}
+		lines = append(lines, card)
 	}
 	return lines
+}
+
+// nowLine is the line sung at position, or -1 before the first.
+func nowLine(lines []look.CardLine, position float64) int {
+	at := -1
+	for i, line := range lines {
+		if line.Start <= position {
+			at = i
+		}
+	}
+	return at
+}
+
+// startAt sets where the card starts in the song: where it was playing
+// when the line chosen is the one playing, else just before the line.
+func (d *ShareDialog) startAt() {
+	switch {
+	case d.line == d.nowLine || len(d.song.Lines) == 0:
+		d.song.Position = d.now
+	default:
+		d.song.Position = max(d.song.Lines[d.line].Start-shareLeadIn, 0)
+	}
+}
+
+// featured finds "(feat. X)" in a title.
+var featured = regexp.MustCompile(`(?i)\s*[(\[](?:feat\.?|ft\.?|featuring)\s+([^)\]]+)[)\]]`)
+
+// splitFeature moves a featured artist from the title to the artists, so
+// a card's title is the song's own name and does not wrap on the credit.
+func splitFeature(title, artists string) (string, string) {
+	title, artists = strings.TrimSpace(title), strings.TrimSpace(artists)
+	match := featured.FindStringSubmatch(title)
+	if match == nil {
+		return title, artists
+	}
+	title = strings.TrimSpace(strings.Replace(title, match[0], "", 1))
+	if guest := strings.TrimSpace(match[1]); !strings.Contains(strings.ToLower(artists), strings.ToLower(guest)) {
+		artists += ", " + guest
+	}
+	return title, artists
+}
+
+func btoi(b bool) int {
+	if b {
+		return 1
+	}
+	return 0
+}
+
+// parseClock reads a track's length as m:ss or h:mm:ss, in seconds.
+func parseClock(value string) float64 {
+	total := 0.0
+	for _, part := range strings.Split(strings.TrimSpace(value), ":") {
+		n, err := strconv.Atoi(part)
+		if err != nil {
+			return 0
+		}
+		total = total*60 + float64(n)
+	}
+	return total
 }
 
 func names[T any](values []T, name func(T) string) []string {
@@ -180,7 +282,11 @@ func (d *ShareDialog) card() (share.Card, bool) {
 		return share.Card{}, false
 	}
 	return share.Card{
-		Style:  look.CardStyles[d.style.Selected],
+		Look: look.CardLook{
+			Style:  look.CardStyles[d.style.Selected],
+			Rarity: look.CardRarities[min(d.finish.Selected, int(d.earned))],
+			Ground: look.CardGrounds[d.ground.Selected],
+		},
 		Format: look.CardFormats[d.format.Selected],
 		Song:   d.song,
 		Art:    d.art,
@@ -194,7 +300,10 @@ func (d *ShareDialog) preview(gtx layout.Context, e *env.Env, height int) {
 	card, ready := d.card()
 	key := previewKey{height: height, ready: ready}
 	if ready {
-		key.style, key.format = card.Style, card.Format
+		key.look, key.format = card.Look, card.Format
+		d.mu.Lock()
+		key.line, key.plays = d.line, d.song.Plays
+		d.mu.Unlock()
 	}
 	d.mu.Lock()
 	same := d.shownFor == key
@@ -353,6 +462,14 @@ func (d *ShareDialog) Layout(gtx layout.Context, e *env.Env) layout.Dimensions {
 	if d.copy.Clicked(gtx) {
 		d.run(e, true)
 	}
+	if step := btoi(d.later.Clicked(gtx)) - btoi(d.earlier.Clicked(gtx)); step != 0 {
+		d.mu.Lock()
+		if next := d.line + step; next >= 0 && next < len(d.song.Lines) {
+			d.line = next
+			d.startAt()
+		}
+		d.mu.Unlock()
+	}
 	d.mu.Lock()
 	working := d.working
 	d.mu.Unlock()
@@ -425,20 +542,94 @@ func (d *ShareDialog) body(gtx layout.Context, e *env.Env) layout.Dimensions {
 			}
 			kindHint := map[share.Kind]string{
 				share.Picture: "A still, sharp at full size.",
-				share.Video:   "Twelve seconds that loop. Stories, Reels and X play it.",
-				share.GIF:     "Loops anywhere, smaller. Discord and Telegram play it.",
+				share.Video:   "Twelve seconds with the song's sound. Stories, Reels and X play it.",
+				share.GIF:     "Loops anywhere, smaller, without sound. Discord and Telegram play it.",
 			}[share.Kinds[d.kind.Selected]]
-			lookHint := [...]string{
-				look.CardHolo:   "The song on a foil card that turns in the light.",
-				look.CardLyrics: "The lyric playing now, its letters lit from the cover.",
-			}[look.CardStyles[d.style.Selected]]
-			return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
-				layout.Rigid(group("Look", &d.style, lookHint)),
-				layout.Rigid(layout.Spacer{Height: unit.Dp(22)}.Layout),
+			gap := layout.Spacer{Height: unit.Dp(18)}.Layout
+			children := []layout.FlexChild{
+				layout.Rigid(group("Look", &d.style, "")),
+				layout.Rigid(gap),
 				layout.Rigid(group("Shape", &d.format, look.CardFormats[d.format.Selected].Hint())),
-				layout.Rigid(layout.Spacer{Height: unit.Dp(22)}.Layout),
+				layout.Rigid(gap),
+				layout.Rigid(func(gtx layout.Context) layout.Dimensions { return d.lyricChoice(gtx, e) }),
+			}
+			if look.CardStyles[d.style.Selected] == look.CardHolo {
+				children = append(children, layout.Rigid(gap), layout.Rigid(group("Finish", &d.finish, d.finishHint())))
+			}
+			children = append(children,
+				layout.Rigid(gap),
+				layout.Rigid(group("Background", &d.ground, "")),
+				layout.Rigid(gap),
 				layout.Rigid(group("Save as", &d.kind, kindHint)),
 			)
+			return layout.Flex{Axis: layout.Vertical}.Layout(gtx, children...)
+		}),
+	)
+}
+
+// finishHint says what rarity the song has earned and what the next needs.
+func (d *ShareDialog) finishHint() string {
+	d.mu.Lock()
+	plays, earned := d.song.Plays, d.earned
+	d.mu.Unlock()
+	hint := "Played " + strconv.Itoa(plays) + " times in 30 days."
+	if plays == 1 {
+		hint = "Played once in 30 days."
+	}
+	if earned < look.RarityMythic {
+		next := earned + 1
+		hint += " " + next.Name() + " at " + strconv.Itoa(next.Plays()) + " plays."
+	}
+	return hint
+}
+
+// lyricChoice steps through the song's lines for the one the card starts
+// on; the video's sound starts there too.
+func (d *ShareDialog) lyricChoice(gtx layout.Context, e *env.Env) layout.Dimensions {
+	th := e.Th
+	d.mu.Lock()
+	line, now, lines := d.line, d.nowLine, d.song.Lines
+	d.mu.Unlock()
+	if len(lines) == 0 {
+		return layout.Dimensions{}
+	}
+	text := lines[line].Text
+	hint := "The card and its sound start on this line."
+	if line == now {
+		hint = "Playing now. The card and its sound start here."
+	}
+	button := gtx.Dp(36)
+	d.earlier.Kind, d.earlier.Small, d.earlier.Icon, d.earlier.Description = kit.PlaqueQuiet, true, look.Icon.Back, "Earlier line"
+	d.later.Kind, d.later.Small, d.later.Icon, d.later.Description = kit.PlaqueQuiet, true, look.Icon.Forward, "Later line"
+	step := func(plaque *kit.IconPlaque, enabled bool) layout.Widget {
+		return func(gtx layout.Context) layout.Dimensions {
+			gtx.Constraints = layout.Exact(image.Pt(button, button))
+			if !enabled {
+				gtx = gtx.Disabled()
+			}
+			return plaque.Layout(gtx, th.Theme)
+		}
+	}
+	return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
+		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+			return kit.Label{Style: th.T.Label, Color: th.R.Fg2, MaxLines: 1}.Layout(gtx, th.Theme, "Lyric")
+		}),
+		layout.Rigid(layout.Spacer{Height: unit.Dp(8)}.Layout),
+		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+			return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+				layout.Rigid(step(&d.earlier, line > 0)),
+				layout.Rigid(layout.Spacer{Width: unit.Dp(10)}.Layout),
+				layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
+					return kit.Label{Style: th.T.Body, Color: th.R.Fg, MaxLines: 2}.Layout(gtx, th.Theme, text)
+				}),
+				layout.Rigid(layout.Spacer{Width: unit.Dp(10)}.Layout),
+				layout.Rigid(step(&d.later, line < len(lines)-1)),
+			)
+		}),
+		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+			return layout.Inset{Top: unit.Dp(6)}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+				return kit.Label{Style: th.T.Detail, Color: th.R.Fg3, MaxLines: 2}.Layout(gtx, th.Theme, hint)
+			})
 		}),
 	)
 }

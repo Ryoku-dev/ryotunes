@@ -1347,28 +1347,51 @@ nothing moves when they arrive.
 ## Share cards (widgets/share.go, look/card*.go, share/)
 
 The share plaque in Now Playing and Share card in a track's menu open the
-share dialog: a playing preview on the left, Look (Holo card, Lyrics), Shape
-(Story 1080x1920, Post 1080x1350, Square 1080x1080, Wide 1600x900) and Save as
-(Picture, Video, GIF) on the right, then Cancel, Save and Copy.
+share dialog: a playing preview on the left; on the right Look (Holo card,
+Lyrics), Shape (Story 1080x1920, Post 1080x1350, Square 1080x1080, Wide
+1600x900), Lyric (earlier and later plaques round the line the card starts
+on), Finish (Holo only), Background (Cover colours, Cover, Dark) and Save as
+(Picture, Video, GIF); then Cancel, Save and Copy.
 
-- `look.DrawCard` draws one moment of a 6 s loop that joins without a seam:
-  every motion is periodic in the loop. A picture is the moment at 4.5 s.
-- Each shape keeps its text inside the apps' own safe areas (a story's top
-  row and reply bar, TikTok's rail). Only the Holo card may reach the sides.
-- Cards keep the house type and dark ground on every desktop; their corners
-  follow the desktop style (`share.Card.Design`): cut in Lithic, rounded in
-  the others, nested evenly from rim to face to art.
-- A video runs 12 s, two turns of the card drawn straight through, with
-  12 s of the song from where it was shared: the dialog asks the daemon for
-  the stream (`get_stream`), ffmpeg cuts the clip, and its spectrum (24 log
-  bands, 50 Hz to 14 kHz, each against its own loudest moment) drives the
-  bars frame by frame while the clock runs on. With no stream (Spotify,
-  TIDAL, offline) the video saves silent and the notice says so. Pictures,
-  GIFs and the preview have no sound: their bars follow a steady 120 a
-  minute beat that joins the loop.
+- `look.DrawCard` draws one moment of a 12 s loop. Motion is periodic in the
+  loop and slow (one lean of the case, the ground's lights drifting once);
+  the sung lyric and the clock follow the song instead and do not loop. A
+  picture is the moment the first quoted line is sung through
+  (`look.CardStillAt`).
+- The lyric is sung in time with the song: `get_lyrics` lines keep their
+  times in seconds; each word lights over its own time when the lyric times
+  words, else the line is spread by length. A line with no end ends when the
+  next starts or when a line that long is sung, whichever is first. Untimed
+  lyrics get 4 s a line. Choosing a line starts the card, and the video's
+  sound, 0.6 s before it; the line playing keeps the moment the dialog opened.
+- Lyrics: the brand row, then the lyric column (one size for every line the
+  loop sings, the line before lit dim above, the next lines in ghost ink
+  below, gliding up a line over 0.6 s as each starts; lit letters show the
+  cover lifted bright, a soft glow of its colour follows the sung word), then
+  a player row: cover, title and artists, the signature with both times.
+- Holo: the card sealed in a graded case. The label names Ryotunes, the
+  card's number (random per card, `No. 0427`), the rarity with five pips and
+  the score. Rarity is earned by plays in the last 30 days (`play_counts`):
+  Common 0, Rare 3, Epic 6, Legendary 12, Mythic 25; score is 100 to 999,
+  `100 + 899(1 - e^(-plays/12))`. Finishes: stone, blue silver, violet with
+  glitter, Ryoku gold, and a full-art obsidian card with a gold line. Finish
+  offers only the rarities earned. The card's lyric line changes with the
+  song, the old line leaving before the new rises in.
+- Words stay inside each shape's safe margins (story 120/160/120/200, post
+  100/84). The Holo case fills 90% of the card and is no text.
+- Cards keep the house type on every desktop; their corners follow the
+  desktop style (`share.Card.Design`): cut in Lithic, rounded in the others,
+  nested evenly from case to rim to face to art.
+- A video runs 12 s with 12 s of the song from where the card starts: the
+  dialog asks the daemon for the stream (`get_stream`), ffmpeg cuts the
+  clip, and its spectrum (24 log bands, 50 Hz to 14 kHz, each against its
+  own loudest moment) drives the bars frame by frame. With no stream
+  (Spotify, TIDAL, offline) the video saves silent and the notice says so.
+  Pictures, GIFs and the preview have no sound: their bars follow a steady
+  120 a minute beat.
 - `share.Frames` draws frames in batches on one headless window (an atlas up
   to 4096 px a side), because each separate draw costs a full GPU context
-  switch. Video is H.264 at 30 fps, two loops, its bitrate capped at 5 Mbit/s
+  switch. Video is H.264 at 30 fps, one loop, its bitrate capped at 5 Mbit/s
   so it stays under 9 MiB; a GIF steps down in size and colours until it is
   under 9 MiB. Both then fit Discord's free 10 MB upload.
 - Files go to `~/Pictures/Ryotunes/<artists> - <title> (<shape>).<ext>`. Copy

@@ -59,10 +59,9 @@ func (k Kind) ext() string {
 // down until it fits under uploadLimit.
 const (
 	videoFPS = 30
-	// videoSeconds is how long a video runs: two turns of the card, the
-	// song playing on under them. A story shows 15 s or so, and a card that
-	// ends after six looks cut short.
-	videoSeconds = 2 * look.CardLoop
+	// videoSeconds is how long a video runs: one slow turn of the card,
+	// the song playing under it
+	videoSeconds = look.CardLoop
 	// uploadLimit keeps a video or GIF under Discord's free upload, 10 MB
 	uploadLimit = 9 << 20
 	// videoRate caps a video's bitrate so its loops fit uploadLimit: crf 18
@@ -73,7 +72,7 @@ const (
 var gifSteps = []struct {
 	scale        float32
 	fps, colours int
-}{{.5, 15, 192}, {.4, 12, 128}, {.32, 12, 96}}
+}{{.45, 12, 192}, {.36, 10, 128}, {.3, 10, 96}}
 
 // mu keeps one card on the GPU at a time.
 var mu sync.Mutex
@@ -86,7 +85,7 @@ const atlasSide = 4096
 
 // Card is one card to draw: its look, its shape, what it says and its art.
 type Card struct {
-	Style  look.CardStyle
+	Look   look.CardLook
 	Format look.CardFormat
 	Song   look.CardSong
 	Art    *look.CardArt
@@ -140,7 +139,7 @@ func (r *renderer) draw(moments []time.Duration) ([]*image.RGBA, error) {
 		// a context with no source draws every label as disabled ink
 		gtx := layout.Context{Ops: &r.ops, Source: r.router.Source(), Now: time.Unix(0, 0).Add(at), Metric: unit.Metric{PxPerDp: 1, PxPerSp: 1}, Constraints: layout.Exact(r.card.Format.Size())}
 		stack := op.Affine(f32.AffineId().Scale(f32.Point{}, f32.Pt(r.scale, r.scale)).Offset(layout.FPt(cell))).Push(&r.ops)
-		look.DrawCard(gtx, r.th, r.card.Style, r.card.Format, r.card.Song, r.card.Art, at)
+		look.DrawCard(gtx, r.th, r.card.Look, r.card.Format, r.card.Song, r.card.Art, at)
 		stack.Pop()
 		area.Pop()
 	}
@@ -161,11 +160,12 @@ func (r *renderer) draw(moments []time.Duration) ([]*image.RGBA, error) {
 }
 
 // Frames draws the card's frames at scale and hands each to sink in
-// order. A still is one frame at look.CardStill; a moving card is
-// look.CardLoop at fps, which every look draws to end where it began.
+// order. A still is one frame at look.CardStillAt; a moving card is
+// look.CardLoop at fps, which every look but the sung lyric draws to end
+// where it began.
 func Frames(ctx context.Context, card Card, scale float32, fps int, still bool, sink func(*image.RGBA) error) error {
 	if still {
-		return drawAt(ctx, card, scale, []time.Duration{look.CardStill}, sink)
+		return drawAt(ctx, card, scale, []time.Duration{look.CardStillAt(card.Song)}, sink)
 	}
 	return drawAt(ctx, card, scale, moments(look.CardLoop, fps), sink)
 }
