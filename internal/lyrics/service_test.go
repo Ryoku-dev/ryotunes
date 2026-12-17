@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -66,9 +67,9 @@ func TestCacheTTLUsesFakeClock(t *testing.T) {
 			lyrics:    &model.Lyrics{Source: "LRCLIB", Lines: []model.LyricsLine{{Text: "still cached"}}},
 		},
 	}}
-	requests := 0
+	var requests atomic.Int32
 	client := &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
-		requests++
+		requests.Add(1)
 		return &http.Response{StatusCode: http.StatusNotFound, Status: "404 Not Found", Body: http.NoBody, Header: make(http.Header)}, nil
 	})}
 	service := New(Options{
@@ -81,8 +82,8 @@ func TestCacheTTLUsesFakeClock(t *testing.T) {
 	if err != nil || lyrics != nil {
 		t.Fatalf("fresh negative cache = (%v, %v), want (nil, nil)", lyrics, err)
 	}
-	if requests != 0 {
-		t.Fatalf("fresh negative cache made %d requests", requests)
+	if requests.Load() != 0 {
+		t.Fatalf("fresh negative cache made %d requests", requests.Load())
 	}
 	if cache.lastNow != start || cache.lastTTL != 24*time.Hour {
 		t.Fatalf("cache clock arguments = (%v, %v)", cache.lastNow, cache.lastTTL)
@@ -92,8 +93,8 @@ func TestCacheTTLUsesFakeClock(t *testing.T) {
 	if err != nil || lyrics == nil || lyrics.Lines[0].Text != "still cached" {
 		t.Fatalf("old positive cache = (%v, %v), want permanent hit", lyrics, err)
 	}
-	if requests != 0 {
-		t.Fatalf("positive cache made %d requests", requests)
+	if requests.Load() != 0 {
+		t.Fatalf("positive cache made %d requests", requests.Load())
 	}
 
 	now = start.Add(2 * time.Hour)
@@ -101,7 +102,7 @@ func TestCacheTTLUsesFakeClock(t *testing.T) {
 	if err != nil || lyrics != nil {
 		t.Fatalf("expired negative cache = (%v, %v), want remote miss", lyrics, err)
 	}
-	if requests == 0 {
+	if requests.Load() == 0 {
 		t.Fatal("expired negative cache did not refetch")
 	}
 	if cache.putCalls != 1 {

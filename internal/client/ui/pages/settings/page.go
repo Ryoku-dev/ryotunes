@@ -118,7 +118,7 @@ type soundControls struct {
 }
 
 type lyricsControls struct {
-	wordByWord, timedSource, romanize kit.Toggle
+	wordByWord, timedSource, prefetch, romanize kit.Toggle
 }
 
 type authFlowControls struct {

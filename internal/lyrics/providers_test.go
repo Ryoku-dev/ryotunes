@@ -45,6 +45,14 @@ func (f *providerFixture) client() *http.Client {
 			status = http.StatusNotFound
 		case request.URL.Host == "lrclib.net" && request.URL.Path == "/api/search":
 			body = `[]`
+		case request.URL.Host == "lrc.red":
+			if strings.HasSuffix(request.URL.Path, ".ttml") || strings.HasSuffix(request.URL.Path, ".lrc") {
+				status = http.StatusNotFound
+			} else {
+				body = `{"hits":[]}`
+			}
+		case request.URL.Host == "lyrics-api.boidu.dev":
+			status = http.StatusNotFound
 		case request.URL.Host == "music.163.com" && request.URL.Path == "/api/search/get":
 			if err := request.ParseForm(); err != nil {
 				f.t.Errorf("netease search form: %v", err)
@@ -66,6 +74,8 @@ func (f *providerFixture) client() *http.Client {
 			body = `{"data":{"song":{"list":[]}}}`
 		case request.URL.Host == "songsearch.kugou.com":
 			body = `{"data":{"lists":[]}}`
+		case request.URL.Host == "krcs.kugou.com", request.URL.Host == "lyrics.kugou.com":
+			body = `{"candidates":[]}`
 		default:
 			f.t.Errorf("unexpected request %s", request.URL)
 			status = http.StatusNotFound
