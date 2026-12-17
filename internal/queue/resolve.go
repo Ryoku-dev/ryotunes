@@ -448,6 +448,13 @@ func (q *Queue) extendAutoplayFrom(ctx context.Context, seedOnly bool) int {
 	return len(appendItems)
 }
 
+// Stream resolves a track's audio as playback would, a download first, for
+// a share card to cut its sound from.
+func (q *Queue) Stream(ctx context.Context, track model.Track) (model.Stream, error) {
+	stream, _, err := q.resolve(ctx, track, true)
+	return stream, err
+}
+
 // PrefetchStream resolves a track into the shared stream cache without loading it.
 func (q *Queue) PrefetchStream(ctx context.Context, track model.Track) {
 	if model.ProviderOf(track.VideoID) == model.ProviderSpotify {

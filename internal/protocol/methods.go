@@ -93,6 +93,8 @@ const (
 	MethodGetSettings = "get_settings"
 	// MethodGetStreamClients returns YouTube stream clients.
 	MethodGetStreamClients = "get_stream_clients"
+	// MethodGetStream resolves a track's audio stream for a share card.
+	MethodGetStream = "get_stream"
 	// MethodGetWaveform returns a normalized SoundCloud waveform.
 	MethodGetWaveform = "get_waveform"
 	// MethodHello performs the protocol handshake.
@@ -335,6 +337,7 @@ var Methods = []Method{
 	def[IDParams, model.ArtistPage](MethodGetSCUser, "Return a SoundCloud user page."),
 	def[Null, model.SettingsSnapshot](MethodGetSettings, "Return legacy string settings."),
 	def[Null, []model.StreamClient](MethodGetStreamClients, "Return YouTube stream clients."),
+	def[PrefetchStreamParams, model.Stream](MethodGetStream, "Resolve a track's audio stream for a share card."),
 	def[IDParams, model.Waveform](MethodGetWaveform, "Return a normalized SoundCloud waveform."),
 	def[Null, Hello](MethodHello, "Perform the protocol handshake."),
 	def[ImportEqualizerParams, ImportEqualizerResult](MethodImportEqualizer, "Read an Equalizer APO or AutoEQ parametric profile."),

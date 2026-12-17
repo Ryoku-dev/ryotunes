@@ -71,7 +71,7 @@ func TestCardsDrawEveryFormat(t *testing.T) {
 	for _, style := range look.CardStyles {
 		for _, format := range look.CardFormats {
 			var got *image.RGBA
-			err := Frames(context.Background(), Card{style, format, testSong, art, testDesign}, 1, 1, true, func(img *image.RGBA) error {
+			err := Frames(context.Background(), Card{style, format, testSong, art, testDesign, nil}, 1, 1, true, func(img *image.RGBA) error {
 				got = img
 				return nil
 			})
@@ -109,7 +109,7 @@ func TestMovingCardLoopsWithoutSeam(t *testing.T) {
 	art := look.NewCardArt(testCover(t))
 	for _, style := range look.CardStyles {
 		var frames []*image.RGBA
-		err := Frames(context.Background(), Card{style, look.CardSquare, testSong, art, testDesign}, .25, 15, false, func(img *image.RGBA) error {
+		err := Frames(context.Background(), Card{style, look.CardSquare, testSong, art, testDesign, nil}, .25, 15, false, func(img *image.RGBA) error {
 			frames = append(frames, img)
 			return nil
 		})
@@ -133,7 +133,7 @@ func TestMovingCardLoopsWithoutSeam(t *testing.T) {
 // Frames drawn together in one atlas come out the same as frames drawn
 // alone: a cell offset wrong by a pixel shifts or crops every frame.
 func TestAtlasFramesMatchSingleFrames(t *testing.T) {
-	card := Card{look.CardLyrics, look.CardWide, testSong, look.NewCardArt(testCover(t)), testDesign}
+	card := Card{look.CardLyrics, look.CardWide, testSong, look.NewCardArt(testCover(t)), testDesign, nil}
 	moments := []time.Duration{0, time.Second, 2 * time.Second, 3 * time.Second, 4 * time.Second}
 	batch, err := newRenderer(card, .25, len(moments))
 	if err != nil {
@@ -198,7 +198,7 @@ func TestSaveMovingCards(t *testing.T) {
 			format := look.CardStory
 			started := time.Now()
 			path := filepath.Join(dir, strings.ReplaceAll(strings.ToLower(style.Name()), " ", "-")+kind.ext())
-			if err := Save(context.Background(), path, kind, Card{style, format, testSong, art, testDesign}, nil); err != nil {
+			if err := Save(context.Background(), path, kind, Card{style, format, testSong, art, testDesign, nil}, nil); err != nil {
 				t.Fatal(err)
 			}
 			info, _ := os.Stat(path)
@@ -225,7 +225,7 @@ func TestVideoFitsDiscord(t *testing.T) {
 		noise.Pix[i] = 255
 	}
 	path := filepath.Join(t.TempDir(), "card.mp4")
-	card := Card{look.CardHolo, look.CardStory, testSong, look.NewCardArt(noise), testDesign}
+	card := Card{look.CardHolo, look.CardStory, testSong, look.NewCardArt(noise), testDesign, nil}
 	if _, err := exec.LookPath("ffmpeg"); err != nil {
 		t.Skip("no ffmpeg")
 	}

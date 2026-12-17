@@ -19,6 +19,7 @@
 - `list_equalizer_presets`, `save_equalizer_preset`, `delete_equalizer_preset`: built-in and user preset management. Built-in names cannot be replaced or deleted. Saving names the active curve and emits `equalizer`; deleting emits it when the active preset name is cleared.
 - `import_equalizer`: apply Equalizer APO or AutoEQ text and return any clamp or compatibility warnings; a non-empty name also saves it as a user preset. Every successful import emits `equalizer`.
 - `get_playback`, `get_queue`, `prefetch_stream`: state and stream warm-up.
+- `get_stream`: a track's resolved audio stream (a download first), for a share card video to cut its sound from. Spotify and TIDAL give none.
 - `start_radio`, `radio_stations`, `play_radio_station`, `get_waveform`: provider radio, internet radio, and SoundCloud waveform.
 
 The subscribe snapshot carries the complete `equalizer`. Its `preset` member is

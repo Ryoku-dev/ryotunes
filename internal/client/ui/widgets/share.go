@@ -2,6 +2,7 @@ package widgets
 
 import (
 	"context"
+	"errors"
 	"image"
 	"strings"
 	"sync"
@@ -19,6 +20,7 @@ import (
 	"gioui.org/widget"
 
 	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/kit"
+	"github.com/ryoku-dev/ryotunes/internal/client/conn"
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/act"
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/env"
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/look"
@@ -258,12 +260,35 @@ func (d *ShareDialog) run(e *env.Env, copyIt bool) {
 	d.mu.Lock()
 	d.working, d.progress = verb, 0
 	d.mu.Unlock()
+	track := d.Track
 	e.Go(func(context.Context) {
+		noStream := false
+		if kind == share.Video && e.Conn != nil {
+			// the sound comes from the stream playback would use; a source
+			// that gives none still saves, silent, and says so below
+			params := protocol.PrefetchStreamParams{VideoID: track.VideoID}
+			if track.IsUpload {
+				upload := true
+				params.IsUpload = &upload
+			}
+			streamCtx, cancelStream := context.WithTimeout(ctx, 20*time.Second)
+			stream, err := conn.Do[protocol.PrefetchStreamParams, model.Stream](streamCtx, e.Conn, protocol.MethodGetStream, params)
+			cancelStream()
+			if err == nil && stream.URL != "" && !stream.IsLive {
+				card.Audio = &share.Audio{URL: stream.URL, Headers: stream.Headers, UserAgent: stream.UserAgent, Start: card.Song.Position}
+			} else {
+				noStream = true
+			}
+		}
 		err := share.Save(ctx, path, kind, card, func(p float32) {
 			d.mu.Lock()
 			d.progress = p
 			d.mu.Unlock()
 		})
+		silent := noStream || errors.Is(err, share.ErrSilent)
+		if silent {
+			err = nil
+		}
 		message, toastKind := "", env.ToastSuccess
 		switch {
 		case ctx.Err() != nil:
@@ -279,6 +304,12 @@ func (d *ShareDialog) run(e *env.Env, copyIt bool) {
 			}
 		default:
 			message = "Saved to " + shortPath(path)
+		}
+		if silent && message != "" {
+			if !strings.HasSuffix(message, ".") {
+				message += "."
+			}
+			message += " It has no sound: this song's audio could not be read."
 		}
 		d.mu.Lock()
 		d.working = ""

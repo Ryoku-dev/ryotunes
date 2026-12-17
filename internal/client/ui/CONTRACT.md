@@ -1358,6 +1358,14 @@ share dialog: a playing preview on the left, Look (Holo card, Lyrics), Shape
 - Cards keep the house type and dark ground on every desktop; their corners
   follow the desktop style (`share.Card.Design`): cut in Lithic, rounded in
   the others, nested evenly from rim to face to art.
+- A video runs 12 s, two turns of the card drawn straight through, with
+  12 s of the song from where it was shared: the dialog asks the daemon for
+  the stream (`get_stream`), ffmpeg cuts the clip, and its spectrum (24 log
+  bands, 50 Hz to 14 kHz, each against its own loudest moment) drives the
+  bars frame by frame while the clock runs on. With no stream (Spotify,
+  TIDAL, offline) the video saves silent and the notice says so. Pictures,
+  GIFs and the preview have no sound: their bars follow a steady 120 a
+  minute beat that joins the loop.
 - `share.Frames` draws frames in batches on one headless window (an atlas up
   to 4096 px a side), because each separate draw costs a full GPU context
   switch. Video is H.264 at 30 fps, two loops, its bitrate capped at 5 Mbit/s

@@ -30,6 +30,7 @@ func init() {
 	register(protocol.MethodRemoveFromQueue, typed(removeFromQueue))
 	register(protocol.MethodClearQueued, typed(clearQueued))
 	register(protocol.MethodPrefetchStream, typed(prefetchStream))
+	register(protocol.MethodGetStream, typed(getStream))
 	register(protocol.MethodGetPlayback, typed(getPlayback))
 	register(protocol.MethodGetQueue, typed(getQueue))
 	register(protocol.MethodSetPlaybackParams, typed(setPlaybackParams))
@@ -114,6 +115,20 @@ func prefetchStream(_ context.Context, a *App, p protocol.PrefetchStreamParams) 
 		a.Queue.PrefetchStream(a.ctx, track)
 	}()
 	return protocol.Null{}, nil
+}
+
+// getStream hands a share card the track's stream. Spotify and TIDAL play
+// through their own players and give no stream to cut.
+func getStream(ctx context.Context, a *App, p protocol.PrefetchStreamParams) (model.Stream, error) {
+	switch model.ProviderOf(p.VideoID) {
+	case model.ProviderSpotify, model.ProviderTidal:
+		return model.Stream{}, fmt.Errorf("%w: this source gives no stream to share", provider.ErrUnsupported)
+	}
+	track := model.Track{VideoID: p.VideoID}
+	if p.IsUpload != nil {
+		track.IsUpload = *p.IsUpload
+	}
+	return a.Queue.Stream(ctx, track)
 }
 func getPlayback(_ context.Context, a *App, _ protocol.Null) (model.PlaybackSnapshot, error) {
 	return a.Queue.Playback(), nil

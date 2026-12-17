@@ -74,7 +74,7 @@ func measureHolo(gtx layout.Context, th *Theme, f cardFrame, song CardSong, a *C
 	}
 	if song.Duration > 0 {
 		times := holoStyle(mono, font.Normal, px*.028)
-		c.times[0] = record(cell, cardLabel(th, times, cardInk(.62), 1, text.Start, clock(song.Position)))
+		c.times[0] = record(cell, cardLabel(th, times, cardInk(.62), 1, text.Start, clock(song.Position+f.at.Seconds())))
 		c.times[1] = record(cell, cardLabel(th, times, cardInk(.62), 1, text.Start, clock(song.Duration)))
 	}
 	c.sign = image.Rect(c.art.Min.X, y, c.art.Max.X, y+w*7/100)
@@ -225,8 +225,9 @@ func drawHoloFace(gtx layout.Context, th *Theme, f cardFrame, song CardSong, a *
 	paint.FillShape(gtx.Ops, cardInk(.4), clip.Stroke{Path: holoPath(gtx, th, bounds, holoCorner(th, c.w, 0)), Width: max(1.5, float32(c.w)/360)}.Op())
 }
 
-// drawHoloSignature draws the song's sound signature, bars of a height
-// only this song has, lit up to where it was playing, with its times.
+// drawHoloSignature draws the song's signature: bars of a shape only this
+// song has, moving with its music, lows in the middle and highs at the
+// ends, lit up to where it is playing, with its times.
 func drawHoloSignature(gtx layout.Context, f cardFrame, song CardSong, a *CardArt, c holoCard) {
 	r := c.sign
 	lead := 0
@@ -239,7 +240,7 @@ func drawHoloSignature(gtx layout.Context, f cardFrame, song CardSong, a *CardAr
 	r.Min.X += lead
 	played := .38
 	if song.Duration > 0 {
-		played = min(max(song.Position/song.Duration, 0), 1)
+		played = min(max((song.Position+f.at.Seconds())/song.Duration, 0), 1)
 	}
 	n := 46
 	pitch := float64(r.Dx()) / float64(n)
@@ -247,13 +248,13 @@ func drawHoloSignature(gtx layout.Context, f cardFrame, song CardSong, a *CardAr
 	lit := cardTint(a, .9)
 	for i := range n {
 		fi := float64(i)
-		level := .22 + .78*math.Abs(math.Sin(fi*1.7+f.seed*50)*math.Sin(fi*.43+f.seed*13))
+		shape := math.Abs(math.Sin(fi*1.7+f.seed*50) * math.Sin(fi*.43+f.seed*13))
 		at := fi / float64(n)
-		ink := palette.WithAlpha(lit, .25)
+		music := cardLevel(f, math.Abs(2*at-1))
+		level := .1 + .9*music*(.55+.45*shape)
+		ink := palette.WithAlpha(lit, .3)
 		if at <= played {
 			ink = lit
-			// the bars already played breathe a little, in turn
-			level *= .9 + .1*math.Sin(2*math.Pi*(f.t-at*2))
 		}
 		h := int(level * float64(r.Dy()))
 		x := r.Min.X + int(pitch*fi)

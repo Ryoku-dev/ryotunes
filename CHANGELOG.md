@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Share card: the share button in Now Playing, or Share card in a song's menu, makes a card of the song to post. Holo card sets it on a foil card that turns in the light; Lyrics sets the line playing huge, its letters lit from the cover. Each comes as a story for Reels, TikTok and Stories, a post for X and Instagram, a square for chats, or a wide card, and saves as a picture, a 12 second video or a GIF to Pictures/Ryotunes, each small enough for Discord's free 10 MB upload. Copy puts it on the clipboard, ready to paste (needs wl-clipboard). The card's corners follow your desktop style.
+- Share card: the share button in Now Playing, or Share card in a song's menu, makes a card of the song to post. Holo card sets it on a foil card that turns in the light; Lyrics sets the line playing huge, its letters lit from the cover. Each comes as a story for Reels, TikTok and Stories, a post for X and Instagram, a square for chats, or a wide card, and saves as a picture, a 12 second video or a GIF to Pictures/Ryotunes, each small enough for Discord's free 10 MB upload. The video plays the song from where you shared it, its bars moving with the music and its clock running; Spotify and TIDAL songs save without sound, as they give no stream to cut. Copy puts it on the clipboard, ready to paste (needs wl-clipboard). The card's corners follow your desktop style.
 
 - Lyrics show up faster: lrc.red joins the sources, the quick catalogues are asked all at once with a short time limit before the slower ones run, and a search that runs out of time is tried again next time instead of being remembered as having no lyrics. Settings, Lyrics can look the lyrics up as soon as the song changes, so the panel opens on the words; it is off by default.
 

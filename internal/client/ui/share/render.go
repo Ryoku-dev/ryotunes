@@ -59,9 +59,10 @@ func (k Kind) ext() string {
 // down until it fits under uploadLimit.
 const (
 	videoFPS = 30
-	// videoLoops is how many turns a video holds: a story shows 15 s or
-	// so, and a card that ends after six looks cut short.
-	videoLoops = 2
+	// videoSeconds is how long a video runs: two turns of the card, the
+	// song playing on under them. A story shows 15 s or so, and a card that
+	// ends after six looks cut short.
+	videoSeconds = 2 * look.CardLoop
 	// uploadLimit keeps a video or GIF under Discord's free upload, 10 MB
 	uploadLimit = 9 << 20
 	// videoRate caps a video's bitrate so its loops fit uploadLimit: crf 18
@@ -91,7 +92,12 @@ type Card struct {
 	Art    *look.CardArt
 	// Design is the desktop's style, whose corners the card wears.
 	Design design.Style
+	// Audio is the song's sound for a video; nil makes a silent one.
+	Audio *Audio
 }
+
+// ErrSilent says a video was saved but without its sound, and why.
+var ErrSilent = errors.New("saved without sound")
 
 // renderer draws frames on a headless window, a batch at a time, each
 // frame in its own cell of the window.
@@ -158,16 +164,26 @@ func (r *renderer) draw(moments []time.Duration) ([]*image.RGBA, error) {
 // order. A still is one frame at look.CardStill; a moving card is
 // look.CardLoop at fps, which every look draws to end where it began.
 func Frames(ctx context.Context, card Card, scale float32, fps int, still bool, sink func(*image.RGBA) error) error {
+	if still {
+		return drawAt(ctx, card, scale, []time.Duration{look.CardStill}, sink)
+	}
+	return drawAt(ctx, card, scale, moments(look.CardLoop, fps), sink)
+}
+
+// moments are the frames' moments over span at fps.
+func moments(span time.Duration, fps int) []time.Duration {
+	step := time.Second / time.Duration(max(fps, 1))
+	out := make([]time.Duration, 0, int(span/step))
+	for i := range int(span / step) {
+		out = append(out, time.Duration(i)*step)
+	}
+	return out
+}
+
+// drawAt draws the card at each moment, in order, handing the frames to sink.
+func drawAt(ctx context.Context, card Card, scale float32, moments []time.Duration, sink func(*image.RGBA) error) error {
 	mu.Lock()
 	defer mu.Unlock()
-	moments := []time.Duration{look.CardStill}
-	if !still {
-		step := time.Second / time.Duration(max(fps, 1))
-		moments = moments[:0]
-		for i := range int(look.CardLoop / step) {
-			moments = append(moments, time.Duration(i)*step)
-		}
-	}
 	r, err := newRenderer(card, scale, len(moments))
 	if err != nil {
 		return err
@@ -202,9 +218,27 @@ func Save(ctx context.Context, path string, kind Kind, card Card, progress func(
 			return writeFile(path, func(w io.Writer) error { return png.Encode(w, img) })
 		})
 	case Video:
-		size := card.Format.Size()
 		args := []string{"-c:v", "libx264", "-preset", "veryfast", "-crf", "18", "-maxrate", videoRate, "-bufsize", videoRate, "-pix_fmt", "yuv420p", "-movflags", "+faststart", "-tag:v", "avc1"}
-		return encode(ctx, path, size, videoFPS, 1, args, videoLoops, card, progress)
+		var inputs []string
+		var silent error
+		if card.Audio != nil {
+			pcm := path + ".pcm"
+			defer os.Remove(pcm)
+			frames := len(moments(videoSeconds, videoFPS))
+			if err := cutAudio(ctx, *card.Audio, videoSeconds.Seconds(), pcm); err != nil {
+				silent = fmt.Errorf("%w: %v", ErrSilent, err)
+			} else {
+				if levels, err := spectrum(pcm, videoFPS, frames); err == nil {
+					card.Song.Spectrum = spectrumAt(levels, videoFPS)
+				}
+				inputs = []string{"-f", "s16le", "-ar", strconv.Itoa(audioRate), "-ac", "2", "-i", pcm}
+				args = append(args, "-c:a", "aac", "-b:a", "160k", "-shortest")
+			}
+		}
+		if err := encode(ctx, path, card.Format.Size(), 1, inputs, args, moments(videoSeconds, videoFPS), videoFPS, card, progress); err != nil {
+			return err
+		}
+		return silent
 	default:
 		// palettegen once over the whole loop, Bayer dither: a gradient
 		// field dithered by error diffusion turns to noise that will not
@@ -212,7 +246,7 @@ func Save(ctx context.Context, path string, kind Kind, card Card, progress func(
 		for _, step := range gifSteps {
 			filter := "split[a][b];[a]palettegen=max_colors=" + strconv.Itoa(step.colours) + ":stats_mode=full[p];[b][p]paletteuse=dither=bayer:bayer_scale=4"
 			args := []string{"-filter_complex", filter, "-loop", "0"}
-			if err := encode(ctx, path, card.Format.Size(), step.fps, step.scale, args, 1, card, progress); err != nil {
+			if err := encode(ctx, path, card.Format.Size(), step.scale, nil, args, moments(look.CardLoop, step.fps), step.fps, card, progress); err != nil {
 				return err
 			}
 			if info, err := os.Stat(path); err == nil && info.Size() <= uploadLimit {
@@ -223,23 +257,22 @@ func Save(ctx context.Context, path string, kind Kind, card Card, progress func(
 	}
 }
 
-// encode streams the loop's frames into ffmpeg as they are drawn, so no
-// more than one frame is held, then repeats the finished loop loops times
-// by stream copy.
-func encode(ctx context.Context, path string, size image.Point, fps int, scale float32, args []string, loops int, card Card, progress func(float32)) error {
+// encode streams the card's frames at moments into ffmpeg as they are
+// drawn, so no more than one frame is held; inputs are any further ffmpeg
+// inputs, such as the sound.
+func encode(ctx context.Context, path string, size image.Point, scale float32, inputs, args []string, at []time.Duration, fps int, card Card, progress func(float32)) error {
 	out := image.Pt(int(float32(size.X)*scale+.5)&^1, int(float32(size.Y)*scale+.5)&^1)
 	temp := path + ".part" + filepath.Ext(path)
 	defer os.Remove(temp)
 	command := []string{"-hide_banner", "-loglevel", "error", "-y",
 		"-f", "rawvideo", "-pix_fmt", "rgba", "-s", strconv.Itoa(out.X) + "x" + strconv.Itoa(out.Y), "-r", strconv.Itoa(fps), "-i", "-"}
-	command = append(append(command, args...), temp)
+	command = append(append(append(command, inputs...), args...), temp)
 	if err := ffmpeg(ctx, command, func(stdin io.Writer) error {
-		total := float32(look.CardLoop / (time.Second / time.Duration(fps)))
 		drawn := 0
-		return Frames(ctx, card, scale, fps, false, func(img *image.RGBA) error {
+		return drawAt(ctx, card, scale, at, func(img *image.RGBA) error {
 			drawn++
 			if progress != nil {
-				progress(float32(drawn) / total)
+				progress(float32(drawn) / float32(len(at)))
 			}
 			_, err := stdin.Write(img.Pix)
 			return err
@@ -247,15 +280,7 @@ func encode(ctx context.Context, path string, size image.Point, fps int, scale f
 	}); err != nil {
 		return err
 	}
-	if loops <= 1 {
-		return os.Rename(temp, path)
-	}
-	final := path + ".part2" + filepath.Ext(path)
-	defer os.Remove(final)
-	if err := ffmpeg(ctx, []string{"-hide_banner", "-loglevel", "error", "-y", "-stream_loop", strconv.Itoa(loops - 1), "-i", temp, "-c", "copy", "-movflags", "+faststart", final}, nil); err != nil {
-		return err
-	}
-	return os.Rename(final, path)
+	return os.Rename(temp, path)
 }
 
 // ffmpeg runs ffmpeg with args, feeding its stdin from feed when given.

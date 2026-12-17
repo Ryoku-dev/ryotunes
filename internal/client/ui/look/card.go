@@ -101,6 +101,10 @@ type CardSong struct {
 	// Position and Duration are where the song was when it was shared, in
 	// seconds; a zero Duration leaves the times out.
 	Position, Duration float64
+	// Spectrum gives the song's band levels, low to high, 0 to 1, at a
+	// moment of the card; nil draws a steady beat instead, for a card
+	// with no sound.
+	Spectrum func(at time.Duration) []float32
 }
 
 // seed picks the song's own spectrum and drift, so two songs never move
@@ -344,6 +348,8 @@ type cardFrame struct {
 	t    float64
 	at   time.Duration
 	seed float64
+	// bands are the music's levels at this moment, low to high
+	bands []float32
 }
 
 // cardType is the card's type, scaled to its format.
@@ -383,6 +389,12 @@ func DrawCard(gtx layout.Context, th *Theme, style CardStyle, format CardFormat,
 		ty:   newCardType(th, spec.scale),
 		t:    float64(at%CardLoop) / float64(CardLoop),
 		at:   at, seed: song.seed(),
+	}
+	if song.Spectrum != nil {
+		f.bands = song.Spectrum(at)
+	}
+	if len(f.bands) == 0 {
+		f.bands = cardBeat(f)
 	}
 	drawCardGround(gtx, f, a)
 	if style == CardLyrics {
@@ -521,7 +533,7 @@ func cardBars(gtx layout.Context, f cardFrame, ink color.NRGBA, at image.Point, 
 	bar := max(height/5, 3)
 	for i := range 4 {
 		fi := float64(i)
-		level := .3 + .7*math.Abs(math.Sin(2*math.Pi*f.t*float64(3+i%3)+fi*1.7+f.seed*9))
+		level := .2 + .8*cardLevel(f, (fi+.5)/4)
 		h := int(float64(height) * level)
 		x := at.X + i*bar*2
 		rect := image.Rect(x, at.Y+height-h, x+bar, at.Y+height)
@@ -609,4 +621,33 @@ func softDot(c color.NRGBA, size int) *image.RGBA {
 		}
 	}
 	return out
+}
+
+// cardLevel is the music's level at x along the bands, 0 low to 1 high.
+func cardLevel(f cardFrame, x float64) float64 {
+	at := min(max(x, 0), 1) * float64(len(f.bands)-1)
+	i := min(int(at), len(f.bands)-2)
+	if i < 0 {
+		return float64(f.bands[0])
+	}
+	frac := at - float64(i)
+	return float64(f.bands[i])*(1-frac) + float64(f.bands[i+1])*frac
+}
+
+// cardBeat stands in for the music on a card with no sound: a kick on
+// every beat at 120 a minute, a hat between, and a slow swell, all whole
+// turns of the loop so it still joins.
+func cardBeat(f cardFrame) []float32 {
+	beat := f.at.Seconds() * 2
+	kick := math.Pow(1-(beat-math.Floor(beat)), 4)
+	half := beat + .5
+	hat := math.Pow(1-(half-math.Floor(half)), 8)
+	bands := make([]float32, 24)
+	for i := range bands {
+		x := float64(i) / float64(len(bands)-1)
+		swell := .5 + .5*math.Sin(2*math.Pi*(f.t*2+x*1.3+f.seed*5))
+		level := .55*kick*(1-x)*(1-x) + .4*hat*x + .25*swell*(1-.5*x) + .08
+		bands[i] = float32(min(level, 1))
+	}
+	return bands
 }
