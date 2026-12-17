@@ -26,6 +26,9 @@ var pending struct {
 	clipboard []string
 }
 
+// Dispatch runs fn on the window's goroutine at its next frame.
+func Dispatch(fn func()) { dispatch(fn) }
+
 func dispatch(fn func()) {
 	if fn == nil {
 		return

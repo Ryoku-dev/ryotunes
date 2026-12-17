@@ -79,6 +79,8 @@ internal/client/
                  masthead adapter, colophon, tategaki, spec strip, reveal
     env/         Env: theme, overlays, navigation, notices, the desktop
     act/         daemon actions
+    share/       share cards drawn off screen, saved as PNG, MP4 or GIF
+                 and copied to the clipboard
     widgets/     track table, card, shelf, grid, quick tile, hero, page head,
                  ruled head, page states, item menu, playlist dialogs,
                  transport, seek, play art
@@ -920,7 +922,7 @@ change.
   under it, 21, title `T.Sentence` (two lines, centred), 4, artists `T.Proof`
   fg2 (links), album `T.Caption` fg3 (a link), then an act row of normal quiet
   icon plaques **8 apart**: like, add to playlist, download, start radio,
-  more. Nothing in this row is gold. Right column: `kit.Tabs` Lyrics, Queue,
+  share card, more. Nothing in this row is gold. Right column: `kit.Tabs` Lyrics, Queue,
   then the stage (inset 13 left, 28 right); lyrics here sing at `T.Sentence`
   with the others resting at `T.Section`. An art under 120 falls back to the
   narrow layout.
@@ -1341,6 +1343,30 @@ sits top-start at the content inset, and `LoadingHero` is the full-bleed hero
 at its natural height, flush. Inside a list, the page lays `widgets.Skeleton`
 out in place of the rows it stands for, with their insets and gaps, so
 nothing moves when they arrive.
+
+## Share cards (widgets/share.go, look/card*.go, share/)
+
+The share plaque in Now Playing and Share card in a track's menu open the
+share dialog: a playing preview on the left, Look (Holo card, Lyrics), Shape
+(Story 1080x1920, Post 1080x1350, Square 1080x1080, Wide 1600x900) and Save as
+(Picture, Video, GIF) on the right, then Cancel, Save and Copy.
+
+- `look.DrawCard` draws one moment of a 6 s loop that joins without a seam:
+  every motion is periodic in the loop. A picture is the moment at 4.5 s.
+- Each shape keeps its text inside the apps' own safe areas (a story's top
+  row and reply bar, TikTok's rail). Only the Holo card may reach the sides.
+- Cards keep the house type and dark ground on every desktop; their corners
+  follow the desktop style (`share.Card.Design`): cut in Lithic, rounded in
+  the others, nested evenly from rim to face to art.
+- `share.Frames` draws frames in batches on one headless window (an atlas up
+  to 4096 px a side), because each separate draw costs a full GPU context
+  switch. Video is H.264 at 30 fps, two loops; a GIF steps down in size and
+  colours until it is under 9 MiB.
+- Files go to `~/Pictures/Ryotunes/<artists> - <title> (<shape>).<ext>`. Copy
+  puts a picture on the clipboard as `image/png` and a video or GIF as a file
+  URL (`text/uri-list`), through `wl-copy`.
+- While a card is made the preview dims, shows the percent and what is being
+  made, with a bar along its foot; Save and Copy spin. Cancel stops it.
 
 ## Widgets (widgets/)
 

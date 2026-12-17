@@ -156,6 +156,10 @@ func (s *uiShell) environment(now time.Time, theme *look.Theme) *env.Env {
 				s.itemMenu.OpenAdd(*target.Track)
 				return
 			}
+			if target.Context == "share-card" && target.Track != nil {
+				s.itemMenu.OpenShare(*target.Track)
+				return
+			}
 			s.itemMenu.OpenAt(e, target, e.Overlays.Press())
 		})
 	}

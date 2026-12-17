@@ -69,6 +69,7 @@ type NowPlaying struct {
 	playlist   nowAct
 	download   nowAct
 	radio      nowAct
+	share      nowAct
 	more       nowAct
 	artist     textLink
 	album      textLink
@@ -535,6 +536,14 @@ func (playing *NowPlaying) layoutActs(gtx layout.Context, e *env.Env, track mode
 			return dims
 		})
 	}
+	appendAction(func(gtx layout.Context) layout.Dimensions {
+		dims := playing.share.Layout(gtx, e, look.Icon.Share, "Share card")
+		if playing.share.plaque.Clicked(gtx) && e.Menu != nil {
+			copy := track
+			e.Menu(env.MenuTarget{Track: &copy, Context: "share-card"})
+		}
+		return dims
+	})
 	appendAction(func(gtx layout.Context) layout.Dimensions {
 		dims := playing.more.Layout(gtx, e, look.Icon.More, "More actions")
 		if playing.more.plaque.Clicked(gtx) && e.Menu != nil {

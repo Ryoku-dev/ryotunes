@@ -37,7 +37,8 @@ depends=(
   'vulkan-icd-loader'
   'mesa'
 )
-optdepends=('cava: playback visualizer')
+optdepends=('cava: playback visualizer'
+            'wl-clipboard: copy share cards to the clipboard')
 provides=("ryotunes=$pkgver")
 conflicts=('ryotunes')
 install=ryotunes-bin.install

@@ -40,6 +40,7 @@ type ItemMenu struct {
 	measure    op.Ops
 	add        AddToPlaylistDialog
 	edit       EditPlaylistDialog
+	share      ShareDialog
 	target     env.MenuTarget
 	done       bool
 	subdialog  bool
@@ -69,6 +70,14 @@ func (m *ItemMenu) OpenAdd(tracks ...model.Track) {
 	m.done = false
 }
 
+// OpenShare starts the share card dialog for track without opening a menu.
+func (m *ItemMenu) OpenShare(track model.Track) {
+	m.share.OpenFor(track)
+	m.add.Open, m.edit.Open = false, false
+	m.subdialog = true
+	m.done = false
+}
+
 // OpenAt opens this menu at a window press point through the overlay host.
 func (m *ItemMenu) OpenAt(e *env.Env, target env.MenuTarget, at image.Point) {
 	if e == nil || e.Overlays == nil {
@@ -91,6 +100,7 @@ func (m *ItemMenu) OpenAt(e *env.Env, target env.MenuTarget, at image.Point) {
 	m.subdialog = false
 	m.add.Open = false
 	m.edit.Open = false
+	m.share.Open = false
 	e.Overlays.OpenAt(&m.overlayTag, at, func(gtx layout.Context) layout.Dimensions {
 		return m.Layout(gtx, e, m.target)
 	})
@@ -268,6 +278,12 @@ func trackEntries(m *ItemMenu, e *env.Env, target env.MenuTarget) []menuEntry {
 	if provider != model.ProviderLocal && provider != model.ProviderRadio {
 		entries = append(entries, menuItem(look.Icon.Download, "Download", func() { act.Download(e, track) }))
 	}
+	shareCard := menuItem(look.Icon.Share, "Share card", func() {
+		m.share.OpenFor(track)
+		m.subdialog = true
+	})
+	shareCard.keep = true
+	entries = append(entries, shareCard)
 	if provider == model.ProviderYouTube || provider == model.ProviderSpotify || provider == model.ProviderSoundCloud || provider == model.ProviderTidal {
 		entries = append(entries, menuItem(look.Icon.Share, "Copy link", func() { act.CopyLink(e, track) }))
 	}
@@ -754,8 +770,10 @@ func (m *ItemMenu) LayoutDialogs(gtx layout.Context, e *env.Env) layout.Dimensio
 		dimensions = m.add.Layout(gtx, e)
 	case m.edit.Open:
 		dimensions = m.edit.Layout(gtx, e)
+	case m.share.Open:
+		dimensions = m.share.Layout(gtx, e)
 	}
-	if !m.add.Open && !m.edit.Open {
+	if !m.add.Open && !m.edit.Open && !m.share.Open {
 		m.subdialog = false
 		m.done = true
 	}

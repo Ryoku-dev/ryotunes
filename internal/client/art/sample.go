@@ -112,3 +112,10 @@ func bucketColour(bucket sampleBucket) color.NRGBA {
 		A: 0xff,
 	}
 }
+
+// Study samples a cover the caller already holds, for drawing it off the
+// cache (a share card): its palette and its blurred backdrop.
+func Study(source image.Image) (Palette, *image.RGBA) {
+	sample := sampleArtwork(source)
+	return sample.palette, sample.backdrop
+}

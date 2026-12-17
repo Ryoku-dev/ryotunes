@@ -876,3 +876,15 @@ func mathMax(left, right float64) float64 {
 	}
 	return right
 }
+
+// Fetch loads a cover at size, as large as its provider serves, without
+// keeping it in the cache: for a one-off like a share card.
+func (c *Cache) Fetch(ctx context.Context, rawURL string, size int) (image.Image, error) {
+	img, _, err := c.loadSized(ctx, rawURL, size, false)
+	return img, err
+}
+
+// Square crops a cover to its centred square at side pixels.
+func Square(source image.Image, side int) image.Image {
+	return cover(source, side, side)
+}
