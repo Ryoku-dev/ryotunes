@@ -175,7 +175,9 @@ func (s *Service) resolve(ctx context.Context, req Request) (*model.Lyrics, erro
 	defer cancel()
 	out, err := s.fetch(fetchCtx, req, forced)
 	clearRomanization(out.lyrics)
-	if forced == "" && s.cache != nil && req.Duration != nil && *req.Duration > 0 && out.definitive {
+	// A lookup that ran out of time never heard from the slower sources,
+	// so its answer is not stored: the next one asks them again.
+	if forced == "" && s.cache != nil && req.Duration != nil && *req.Duration > 0 && out.definitive && fetchCtx.Err() == nil {
 		if putErr := s.cache.PutLyrics(req.VideoID, out.lyrics, now); putErr != nil {
 			s.log.Warn("lyrics cache write failed", "error", putErr)
 		}

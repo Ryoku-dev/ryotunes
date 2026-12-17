@@ -236,3 +236,32 @@ func TestRetryAfterDuration(t *testing.T) {
 		}
 	}
 }
+
+func TestSlowSourcesDoNotCacheAMiss(t *testing.T) {
+	t.Setenv("RYOTUNES_LYRICS_ONLY", "")
+	client := &http.Client{Transport: roundTripFunc(func(request *http.Request) (*http.Response, error) {
+		if request.URL.Host == "lrclib.net" && request.URL.Path == "/api/get" {
+			return &http.Response{StatusCode: http.StatusNotFound, Header: make(http.Header), Body: http.NoBody}, nil
+		}
+		if request.URL.Host == "lrc.red" {
+			return jsonResponse(`{"hits":[]}`), nil
+		}
+		<-request.Context().Done()
+		return nil, request.Context().Err()
+	})}
+	cache := &fakeCache{records: make(map[string]cacheRecord)}
+	service := New(Options{Cache: cache, HTTPClient: client, Settings: provider.MapKV{string(model.SettingLyricsBoidu): "false"}})
+	ctx, cancel := context.WithTimeout(context.Background(), 300*time.Millisecond)
+	defer cancel()
+	lyrics, _ := service.Get(ctx, Request{
+		VideoID: "YjCBpTCgmjM", Title: "LEGACY", Artists: "PIXY", Duration: new(140.0),
+	})
+	if lyrics != nil {
+		t.Fatalf("lyrics = %#v, want none", lyrics)
+	}
+	cache.mu.Lock()
+	defer cache.mu.Unlock()
+	if cache.putCalls != 0 {
+		t.Fatalf("a lookup that ran out of time cached %d results; the slow sources never answered", cache.putCalls)
+	}
+}
