@@ -1360,8 +1360,9 @@ share dialog: a playing preview on the left, Look (Holo card, Lyrics), Shape
   the others, nested evenly from rim to face to art.
 - `share.Frames` draws frames in batches on one headless window (an atlas up
   to 4096 px a side), because each separate draw costs a full GPU context
-  switch. Video is H.264 at 30 fps, two loops; a GIF steps down in size and
-  colours until it is under 9 MiB.
+  switch. Video is H.264 at 30 fps, two loops, its bitrate capped at 5 Mbit/s
+  so it stays under 9 MiB; a GIF steps down in size and colours until it is
+  under 9 MiB. Both then fit Discord's free 10 MB upload.
 - Files go to `~/Pictures/Ryotunes/<artists> - <title> (<shape>).<ext>`. Copy
   puts a picture on the clipboard as `image/png` and a video or GIF as a file
   URL (`text/uri-list`), through `wl-copy`.

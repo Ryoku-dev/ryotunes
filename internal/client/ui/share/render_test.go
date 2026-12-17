@@ -205,3 +205,34 @@ func TestSaveMovingCards(t *testing.T) {
 		}
 	}
 }
+
+// A saved video must fit Discord's free upload, as a GIF does, even from a
+// cover of pure noise, which is the hardest picture to compress.
+func TestVideoFitsDiscord(t *testing.T) {
+	if testing.Short() {
+		t.Skip("encodes a full story video")
+	}
+	noise := image.NewNRGBA(image.Rect(0, 0, 600, 600))
+	state := uint32(1)
+	for i := range noise.Pix {
+		state ^= state << 13
+		state ^= state >> 17
+		state ^= state << 5
+		noise.Pix[i] = uint8(state)
+	}
+	for i := 3; i < len(noise.Pix); i += 4 {
+		noise.Pix[i] = 255
+	}
+	path := filepath.Join(t.TempDir(), "card.mp4")
+	card := Card{look.CardHolo, look.CardStory, testSong, look.NewCardArt(noise), testDesign}
+	if err := Save(context.Background(), path, Video, card, nil); err != nil {
+		t.Fatal(err)
+	}
+	info, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info.Size() > uploadLimit {
+		t.Fatalf("video is %.1f MB, over the %.0f MB limit", float64(info.Size())/(1<<20), float64(uploadLimit)/(1<<20))
+	}
+}

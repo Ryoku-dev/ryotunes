@@ -56,13 +56,17 @@ func (k Kind) ext() string {
 
 // The loop is drawn at videoFPS. A GIF has no motion compression and
 // every pixel of a card moves, so it is drawn smaller and slower, stepping
-// down until it fits under gifLimit.
+// down until it fits under uploadLimit.
 const (
 	videoFPS = 30
 	// videoLoops is how many turns a video holds: a story shows 15 s or
 	// so, and a card that ends after six looks cut short.
 	videoLoops = 2
-	gifLimit   = 9 << 20 // Discord's free upload limit is 10 MB
+	// uploadLimit keeps a video or GIF under Discord's free upload, 10 MB
+	uploadLimit = 9 << 20
+	// videoRate caps a video's bitrate so its loops fit uploadLimit: crf 18
+	// alone made a busy cover's story 10 MB, and noise 20
+	videoRate = "5M"
 )
 
 var gifSteps = []struct {
@@ -199,7 +203,7 @@ func Save(ctx context.Context, path string, kind Kind, card Card, progress func(
 		})
 	case Video:
 		size := card.Format.Size()
-		args := []string{"-c:v", "libx264", "-preset", "veryfast", "-crf", "18", "-pix_fmt", "yuv420p", "-movflags", "+faststart", "-tag:v", "avc1"}
+		args := []string{"-c:v", "libx264", "-preset", "veryfast", "-crf", "18", "-maxrate", videoRate, "-bufsize", videoRate, "-pix_fmt", "yuv420p", "-movflags", "+faststart", "-tag:v", "avc1"}
 		return encode(ctx, path, size, videoFPS, 1, args, videoLoops, card, progress)
 	default:
 		// palettegen once over the whole loop, Bayer dither: a gradient
@@ -211,7 +215,7 @@ func Save(ctx context.Context, path string, kind Kind, card Card, progress func(
 			if err := encode(ctx, path, card.Format.Size(), step.fps, step.scale, args, 1, card, progress); err != nil {
 				return err
 			}
-			if info, err := os.Stat(path); err == nil && info.Size() <= gifLimit {
+			if info, err := os.Stat(path); err == nil && info.Size() <= uploadLimit {
 				return nil
 			}
 		}
