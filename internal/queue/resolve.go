@@ -19,8 +19,12 @@ var networkRetryDelay = 400 * time.Millisecond
 
 const networkRetries = 3
 
+// botBlockQuiet is how long YouTube must go without blocking a song before a new block counts
+// as a new episode and shows the notice again.
+const botBlockQuiet = 10 * time.Minute
+
 const (
-	botBlockedMessage = "YouTube is refusing playback from this connection for now. Press play to try again later."
+	botBlockedMessage = "YouTube is refusing playback from this connection for now. Songs it blocks are skipped."
 	offlineMessage    = "Network interrupted playback. Press play to try again once you're back online."
 )
 
@@ -48,12 +52,10 @@ func (q *Queue) playIndexAt(ctx context.Context, index int, paused bool, positio
 				_ = q.player.Pause()
 				return err
 			}
-			// A bot block fails every row the same way, so skipping would only burn the queue.
-			if errors.Is(err, provider.ErrBotGated) {
-				q.holdOn(index, gen, botBlockedMessage)
-				return err
-			}
-			if transientNetwork(err) {
+			botBlocked := errors.Is(err, provider.ErrBotGated)
+			if botBlocked {
+				q.noteBotBlock()
+			} else if transientNetwork(err) {
 				if retries < networkRetries {
 					select {
 					case <-ctx.Done():
@@ -103,7 +105,9 @@ func (q *Queue) playIndexAt(ctx context.Context, index int, paused bool, positio
 				}
 				continue
 			}
-			q.bus.Emit(protocol.EventPlaybackNotice, protocol.MessageEvent{Message: "Skipped (unavailable): " + item.Title})
+			if !botBlocked {
+				q.bus.Emit(protocol.EventPlaybackNotice, protocol.MessageEvent{Message: "Skipped (unavailable): " + item.Title})
+			}
 			q.mu.Lock()
 			if q.generation != gen || index+1 >= len(q.state.items) {
 				q.mu.Unlock()
@@ -266,6 +270,19 @@ func (q *Queue) holdOn(index int, gen uint64, message string) {
 	q.bus.Emit(protocol.EventQueueIndex, queueIndex)
 	q.bus.Emit(protocol.EventPlaybackState, protocol.PlaybackStatePaused)
 	q.persistState()
+}
+
+// noteBotBlock shows the bot block notice once per episode: blocks that keep coming within
+// botBlockQuiet of each other stay one episode, however many songs they skip.
+func (q *Queue) noteBotBlock() {
+	q.mu.Lock()
+	now := q.now()
+	fresh := q.lastBotBlock.IsZero() || now.Sub(q.lastBotBlock) > botBlockQuiet
+	q.lastBotBlock = now
+	q.mu.Unlock()
+	if fresh {
+		q.bus.Emit(protocol.EventPlaybackNotice, protocol.MessageEvent{Message: botBlockedMessage})
+	}
 }
 
 func cacheAlive(stream model.Stream, now time.Time) bool {

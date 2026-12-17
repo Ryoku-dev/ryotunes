@@ -43,6 +43,7 @@ type Queue struct {
 	pendingSeekID    string
 	playedRecorded   bool
 	retriedTrackID   string
+	lastBotBlock     time.Time
 	lastPositionSave time.Time
 	lastBlobFP       string
 	generation       uint64

@@ -10,6 +10,8 @@
 - YouTube Music playlists show only their own songs, with each song's own cover, and stop at the last one instead of filling up with suggestions. The first song of a playlist plays what its row says, and playing a playlist no longer adds suggested songs to the queue.
 - The player bar uses the whole width of the window, a long song name scrolls past under the pointer, and Home and Library work from Now Playing.
 - Shuffle on a playlist, album or artist starts on a random song instead of always the first one.
+- A YouTube song no longer fails with "YouTube rejected the stream link" when the first playback client is turned away. Ryotunes checks each link before playing it and moves on to the next client when YouTube refuses it.
+- When YouTube refuses playback from your connection, Ryotunes skips the songs it blocks and plays the ones it still allows, with one notice saying why instead of stopping the queue. The block was missed before because YouTube words it with a curly apostrophe.
 
 ## v2.13.4 - 2026-12-15
 

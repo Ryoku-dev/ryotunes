@@ -11,6 +11,7 @@ import (
 	"net/url"
 	"reflect"
 	"slices"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -110,6 +111,7 @@ type fakeProvider struct {
 	nextCalls    atomic.Int32
 	resolveCalls atomic.Int32
 	resolveErr   error
+	failIDs      map[string]error
 	nextStarted  chan struct{}
 	blockNext    bool
 }
@@ -161,6 +163,9 @@ func (f *fakeProvider) Resolve(_ context.Context, track model.Track, _ model.Qua
 	f.resolveCalls.Add(1)
 	if f.resolveErr != nil {
 		return model.Stream{}, f.resolveErr
+	}
+	if err := f.failIDs[track.VideoID]; err != nil {
+		return model.Stream{}, err
 	}
 	return model.Stream{URL: "https://stream/" + track.VideoID}, nil
 }
@@ -758,42 +763,106 @@ func TestRestoreDropsTracksWithoutAnID(t *testing.T) {
 	}
 }
 
-// A bot block or a dropped connection fails every row alike: the queue keeps every row, holds
-// on the track it was starting, and says why instead of skipping through the rest.
-func TestBotBlockAndNetworkDropHoldTheQueue(t *testing.T) {
+// A dropped connection fails whatever comes next: the queue keeps every row, holds on the
+// track it was starting, and says why instead of skipping through the rest.
+func TestNetworkDropHoldsTheQueue(t *testing.T) {
 	delay := networkRetryDelay
 	networkRetryDelay = 0
 	t.Cleanup(func() { networkRetryDelay = delay })
 	dial := &net.OpError{Op: "dial", Net: "tcp", Err: errors.New("network is unreachable")}
-	for name, resolveErr := range map[string]error{
-		"bot block":    fmt.Errorf("%w: every client refused", provider.ErrBotGated),
-		"network drop": errors.Join(errors.New("WEB_REMIX: no formats"), &url.Error{Op: "Post", URL: "https://music.youtube.com", Err: dial}),
-	} {
-		t.Run(name, func(t *testing.T) {
-			p := &fakeProvider{resolveErr: resolveErr}
-			q, transport := testQueue(t, p, &fakeHooks{})
-			q.state.items = tracks("a", "b", "c")
-			var message string
-			q.bus = bus.SinkFunc(func(event string, data any) {
-				if event == protocol.EventPlaybackError {
-					message = data.(protocol.MessageEvent).Message
-				}
-			})
-			if err := q.PlayIndex(context.Background(), 1); err == nil {
-				t.Fatal("PlayIndex succeeded")
+	p := &fakeProvider{resolveErr: errors.Join(errors.New("WEB_REMIX: no formats"), &url.Error{Op: "Post", URL: "https://music.youtube.com", Err: dial})}
+	q, transport := testQueue(t, p, &fakeHooks{})
+	q.state.items = tracks("a", "b", "c")
+	var message string
+	q.bus = bus.SinkFunc(func(event string, data any) {
+		if event == protocol.EventPlaybackError {
+			message = data.(protocol.MessageEvent).Message
+		}
+	})
+	if err := q.PlayIndex(context.Background(), 1); err == nil {
+		t.Fatal("PlayIndex succeeded")
+	}
+	snapshot := q.Snapshot()
+	if got := ids(snapshot.Items); !reflect.DeepEqual(got, []string{"a", "b", "c"}) || snapshot.CurrentIndex != 1 {
+		t.Fatalf("queue = %v at %d, want every row kept and b held", got, snapshot.CurrentIndex)
+	}
+	if message == "" || !transport.idle {
+		t.Fatalf("message = %q, idle = %v", message, transport.idle)
+	}
+	q.prime(context.Background(), q.generation)
+	if got := ids(q.Snapshot().Items); len(got) != 3 {
+		t.Fatalf("lookahead dropped rows: %v", got)
+	}
+}
+
+// YouTube's bot block spares some songs, so the queue skips the blocked ones and plays the rest,
+// keeps every row, and shows the notice once per block rather than once per song.
+func TestBotBlockSkipsBlockedSongsWithOneNotice(t *testing.T) {
+	blocked := fmt.Errorf("%w: every client refused", provider.ErrBotGated)
+	p := &fakeProvider{failIDs: map[string]error{"a": blocked, "b": blocked, "d": blocked, "e": blocked}}
+	q, transport := testQueue(t, p, &fakeHooks{})
+	clock := time.Unix(1700000000, 0)
+	q.now = func() time.Time { return clock }
+	q.state.items = tracks("a", "b", "c", "d", "e", "f")
+	notices, errs := 0, 0
+	q.bus = bus.SinkFunc(func(event string, data any) {
+		switch event {
+		case protocol.EventPlaybackNotice:
+			if strings.HasPrefix(data.(protocol.MessageEvent).Message, "YouTube is refusing playback") {
+				notices++
 			}
-			snapshot := q.Snapshot()
-			if got := ids(snapshot.Items); !reflect.DeepEqual(got, []string{"a", "b", "c"}) || snapshot.CurrentIndex != 1 {
-				t.Fatalf("queue = %v at %d, want every row kept and b held", got, snapshot.CurrentIndex)
-			}
-			if message == "" || !transport.idle {
-				t.Fatalf("message = %q, idle = %v", message, transport.idle)
-			}
-			q.prime(context.Background(), q.generation)
-			if got := ids(q.Snapshot().Items); len(got) != 3 {
-				t.Fatalf("lookahead dropped rows: %v", got)
-			}
-		})
+		case protocol.EventPlaybackError:
+			errs++
+		}
+	})
+	if err := q.PlayIndex(context.Background(), 0); err != nil {
+		t.Fatal(err)
+	}
+	if snapshot := q.Snapshot(); snapshot.CurrentIndex != 2 || transport.idle || len(snapshot.Items) != 6 {
+		t.Fatalf("current = %d, idle = %v, rows = %d, want c playing and every row kept", snapshot.CurrentIndex, transport.idle, len(snapshot.Items))
+	}
+	q.prime(context.Background(), q.generation)
+	if len(q.Snapshot().Items) != 6 {
+		t.Fatal("lookahead dropped a blocked row")
+	}
+	clock = clock.Add(4 * time.Minute)
+	if err := q.Next(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if snapshot := q.Snapshot(); snapshot.CurrentIndex != 5 || notices != 1 || errs != 0 {
+		t.Fatalf("current = %d, notices = %d, errors = %d, want f playing after one notice", snapshot.CurrentIndex, notices, errs)
+	}
+	clock = clock.Add(botBlockQuiet + time.Minute)
+	if err := q.PlayIndex(context.Background(), 0); err != nil {
+		t.Fatal(err)
+	}
+	if notices != 2 {
+		t.Fatalf("a block after a quiet spell showed %d notices, want a fresh one", notices)
+	}
+}
+
+// A playing song whose link YouTube then blocks moves on to the next song with the one notice,
+// not mpv's error.
+func TestBotBlockAfterPlayerFailureMovesOn(t *testing.T) {
+	p := &fakeProvider{}
+	q, transport := testQueue(t, p, &fakeHooks{})
+	q.state.items = tracks("a", "b")
+	if err := q.PlayIndex(context.Background(), 0); err != nil {
+		t.Fatal(err)
+	}
+	p.failIDs = map[string]error{"a": fmt.Errorf("%w: every client refused", provider.ErrBotGated)}
+	var messages []string
+	q.bus = bus.SinkFunc(func(event string, data any) {
+		if event == protocol.EventPlaybackNotice || event == protocol.EventPlaybackError {
+			messages = append(messages, data.(protocol.MessageEvent).Message)
+		}
+	})
+	q.recoverPlayerFailure(context.Background(), "YouTube rejected the stream link")
+	if snapshot := q.Snapshot(); snapshot.CurrentIndex != 1 || transport.idle {
+		t.Fatalf("current = %d, idle = %v, want b playing", snapshot.CurrentIndex, transport.idle)
+	}
+	if len(messages) != 1 || !strings.HasPrefix(messages[0], "YouTube is refusing playback") {
+		t.Fatalf("messages = %q, want only the bot block notice", messages)
 	}
 }
 

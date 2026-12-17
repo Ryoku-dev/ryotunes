@@ -184,6 +184,7 @@ func (q *Queue) recoverPlayerFailure(ctx context.Context, message string) {
 	}
 	q.mu.Unlock()
 	q.log.Info("player reported playback failure", "track_id", track.VideoID, "title", track.Title, "error", message)
+	botBlocked := false
 	if retry {
 		stream, _, err := q.resolveFresh(ctx, track)
 		if errors.Is(err, provider.ErrSignInRequired) {
@@ -191,11 +192,10 @@ func (q *Queue) recoverPlayerFailure(ctx context.Context, message string) {
 			q.bus.Emit(protocol.EventPlaybackError, protocol.MessageEvent{Message: signInMessage(model.ProviderOf(track.VideoID))})
 			return
 		}
-		if errors.Is(err, provider.ErrBotGated) {
-			q.holdOn(index, generation, botBlockedMessage)
-			return
-		}
-		if transientNetwork(err) {
+		botBlocked = errors.Is(err, provider.ErrBotGated)
+		if botBlocked {
+			q.noteBotBlock()
+		} else if transientNetwork(err) {
 			q.holdOn(index, generation, offlineMessage)
 			return
 		}
@@ -211,7 +211,9 @@ func (q *Queue) recoverPlayerFailure(ctx context.Context, message string) {
 			}
 		}
 	}
-	q.bus.Emit(protocol.EventPlaybackError, protocol.MessageEvent{Message: message})
+	if !botBlocked {
+		q.bus.Emit(protocol.EventPlaybackError, protocol.MessageEvent{Message: message})
+	}
 	q.mu.Lock()
 	hasNext := generation == q.generation && index+1 < len(q.state.items)
 	q.mu.Unlock()
