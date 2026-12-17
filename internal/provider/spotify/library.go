@@ -1,9 +1,11 @@
 package spotify
 
 import (
+	"cmp"
 	"context"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -22,12 +24,15 @@ import (
 // Playlist implements provider.Provider.
 func (p *Spotify) Playlist(ctx context.Context, id string, ordering model.PlaylistSort, desc bool) (model.PlaylistPage, error) {
 	if id == "spotify:playlist:liked" || id == "liked" {
-		library, err := p.Library(ctx)
+		entry, err := p.library(ctx)
 		if err != nil {
 			return model.PlaylistPage{}, err
 		}
+		if !entry.Liked {
+			return model.PlaylistPage{}, mapProviderError(cmp.Or(entry.likedErr, errors.New("Liked Songs did not load")))
+		}
 		title := "Liked Songs"
-		return model.PlaylistPage{Title: &title, Items: library.Liked, Owned: true}, nil
+		return model.PlaylistPage{Title: &title, Items: entry.Library.Liked, Owned: true}, nil
 	}
 	bare, err := bareID(id, "playlist")
 	if err != nil {
@@ -52,7 +57,7 @@ func (p *Spotify) Playlist(ctx context.Context, id string, ordering model.Playli
 			uris = append(uris, item.GetUri())
 		}
 	}
-	known, err := p.trackMetadata(ctx, sess, uris)
+	known, err := p.trackMetadata(ctx, sess.Spclient(), uris)
 	if err != nil {
 		return page, mapProviderError(err)
 	}
@@ -155,37 +160,20 @@ func reverseTracks(items []model.Track) {
 	}
 }
 
-// Library implements provider.Provider.
+// Library implements provider.Provider. Sections that failed come back
+// empty, or as the last read had them, so the rest of the library shows.
 func (p *Spotify) Library(ctx context.Context) (model.Library, error) {
+	entry, err := p.library(ctx)
+	return entry.Library, err
+}
+
+func (p *Spotify) library(ctx context.Context) (libraryEntry, error) {
 	sess, err := p.session(ctx)
 	if err != nil {
-		return model.Library{}, err
+		return libraryEntry{}, err
 	}
-	library := model.Library{}
-	tracks, err := p.webSavedTracks(ctx, sess)
-	if err != nil {
-		return library, mapProviderError(err)
-	}
-	library.Liked = tracks
-	root, err := sess.Spclient().Rootlist(ctx, sess.Username(), 0, 10000)
-	if err == nil {
-		library.Playlists = mapRootlist(root)
-	} else {
-		p.log.Warn("Spotify rootlist failed", "error", err)
-	}
-	albums, err := p.webSavedAlbums(ctx, sess)
-	if err == nil {
-		library.Albums = albums
-	} else {
-		p.log.Warn("Spotify saved albums failed", "error", err)
-	}
-	artists, err := p.webSavedArtists(ctx, sess)
-	if err == nil {
-		library.Artists = artists
-	} else {
-		p.log.Warn("Spotify saved artists failed", "error", err)
-	}
-	return library, nil
+	entry, err := p.cachedLibrary(ctx, sess.Spclient(), sess.Username())
+	return entry, mapProviderError(err)
 }
 
 func mapRootlist(root *playlist4pb.SelectedListContent) []model.BrowseItem {
@@ -246,8 +234,8 @@ type webTrack struct {
 	Explicit bool        `json:"explicit"`
 }
 
-func (p *Spotify) webSavedTracks(ctx context.Context, sess spotifySession) ([]model.Track, error) {
-	endpoint := "https://api.spotify.com/v1/me/tracks?limit=50"
+func (p *Spotify) webSavedTracks(ctx context.Context, sp *spclient.Spclient) ([]model.Track, error) {
+	endpoint := p.webAPI + "/v1/me/tracks?limit=50"
 	var out []model.Track
 	for endpoint != "" {
 		var page struct {
@@ -256,7 +244,7 @@ func (p *Spotify) webSavedTracks(ctx context.Context, sess spotifySession) ([]mo
 			} `json:"items"`
 			Next string `json:"next"`
 		}
-		if err := p.webJSON(ctx, sess, endpoint, &page); err != nil {
+		if err := p.webJSON(ctx, sp, endpoint, &page); err != nil {
 			return nil, err
 		}
 		for _, item := range page.Items {
@@ -266,8 +254,8 @@ func (p *Spotify) webSavedTracks(ctx context.Context, sess spotifySession) ([]mo
 	}
 	return out, nil
 }
-func (p *Spotify) webSavedAlbums(ctx context.Context, sess spotifySession) ([]model.BrowseItem, error) {
-	endpoint := "https://api.spotify.com/v1/me/albums?limit=50"
+func (p *Spotify) webSavedAlbums(ctx context.Context, sp *spclient.Spclient) ([]model.BrowseItem, error) {
+	endpoint := p.webAPI + "/v1/me/albums?limit=50"
 	var out []model.BrowseItem
 	for endpoint != "" {
 		var page struct {
@@ -276,7 +264,7 @@ func (p *Spotify) webSavedAlbums(ctx context.Context, sess spotifySession) ([]mo
 			} `json:"items"`
 			Next string `json:"next"`
 		}
-		if err := p.webJSON(ctx, sess, endpoint, &page); err != nil {
+		if err := p.webJSON(ctx, sp, endpoint, &page); err != nil {
 			return nil, err
 		}
 		for _, item := range page.Items {
@@ -293,8 +281,8 @@ func (p *Spotify) webSavedAlbums(ctx context.Context, sess spotifySession) ([]mo
 	}
 	return out, nil
 }
-func (p *Spotify) webSavedArtists(ctx context.Context, sess spotifySession) ([]model.BrowseItem, error) {
-	endpoint := "https://api.spotify.com/v1/me/following?type=artist&limit=50"
+func (p *Spotify) webSavedArtists(ctx context.Context, sp *spclient.Spclient) ([]model.BrowseItem, error) {
+	endpoint := p.webAPI + "/v1/me/following?type=artist&limit=50"
 	var out []model.BrowseItem
 	for endpoint != "" {
 		var page struct {
@@ -303,7 +291,7 @@ func (p *Spotify) webSavedArtists(ctx context.Context, sess spotifySession) ([]m
 				Next  string      `json:"next"`
 			} `json:"artists"`
 		}
-		if err := p.webJSON(ctx, sess, endpoint, &page); err != nil {
+		if err := p.webJSON(ctx, sp, endpoint, &page); err != nil {
 			return nil, err
 		}
 		for _, artist := range page.Artists.Items {
@@ -318,16 +306,19 @@ func (p *Spotify) webSavedArtists(ctx context.Context, sess spotifySession) ([]m
 	return out, nil
 }
 
-type spotifySession interface{ Spclient() *spclient.Spclient }
-
-func (p *Spotify) webJSON(ctx context.Context, sess spotifySession, endpoint string, target any) error {
-	token, err := sess.Spclient().GetAccessToken(ctx, false)
+func (p *Spotify) webJSON(ctx context.Context, sp *spclient.Spclient, endpoint string, target any) error {
+	token, err := sp.GetAccessToken(ctx, false)
 	if err != nil {
 		return err
 	}
-	req, _ := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
-	req.Header.Set("Authorization", "Bearer "+token)
-	resp, err := p.http.Do(req)
+	resp, err := sendBusy(ctx, func() (*http.Response, error) {
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
+		if err != nil {
+			return nil, err
+		}
+		req.Header.Set("Authorization", "Bearer "+token)
+		return p.http.Do(req)
+	})
 	if err != nil {
 		return err
 	}
