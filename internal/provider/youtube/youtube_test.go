@@ -3,6 +3,7 @@ package youtube
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"log/slog"
 	"net/http"
@@ -158,7 +159,7 @@ func TestResolveSkipsLinkThatRefusesOpenEndedRange(t *testing.T) {
 			t.Fatal(err)
 		}
 		if body.Context.Client.ClientName == "VISIONOS" {
-			return answer(http.StatusOK, `{"playabilityStatus":{"status":"LOGIN_REQUIRED","reason":"Sign in to confirm you're not a bot"}}`), nil
+			return answer(http.StatusOK, `{"playabilityStatus":{"status":"LOGIN_REQUIRED","reason":"Sign in to confirm you’re not a bot"}}`), nil
 		}
 		return answer(http.StatusOK, `{"playabilityStatus":{"status":"OK"},"streamingData":{"adaptiveFormats":[{"itag":251,"url":"`+media+body.Context.Client.ClientVersion+`","mimeType":"audio/webm; codecs=\"opus\"","bitrate":130000,"audioQuality":"AUDIO_QUALITY_MEDIUM","audioChannels":2}]}}`), nil
 	})}
@@ -173,5 +174,24 @@ func TestResolveSkipsLinkThatRefusesOpenEndedRange(t *testing.T) {
 	}
 	if stream.URL != media+"1.43.32" {
 		t.Fatalf("resolved %q, want the Android VR 1.43 link", stream.URL)
+	}
+}
+
+// YouTube writes the bot gate reason with a curly apostrophe; a straight one must match too.
+func TestPlayerFlagsBotGateWhateverTheApostrophe(t *testing.T) {
+	for _, reason := range []string{"Sign in to confirm you\u2019re not a bot", "Sign in to confirm you're not a bot"} {
+		httpClient := &http.Client{Transport: authRoundTripper(func(request *http.Request) (*http.Response, error) {
+			body := `{"playabilityStatus":{"status":"LOGIN_REQUIRED","reason":"` + reason + `"}}`
+			return &http.Response{StatusCode: http.StatusOK, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(body)), Request: request}, nil
+		})}
+		client, err := New(Options{KV: provider.MapKV{"visitor_data": "visitor"}, HTTPClient: httpClient, Log: slog.New(slog.DiscardHandler), DataDir: t.TempDir(), Cookies: &fakeCookieSource{}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, err = client.player(context.Background(), clients["VISIONOS"], "dQw4w9WgXcQ")
+		client.Close()
+		if !errors.Is(err, provider.ErrBotGated) {
+			t.Errorf("reason %q gave %v, want a bot gate", reason, err)
+		}
 	}
 }

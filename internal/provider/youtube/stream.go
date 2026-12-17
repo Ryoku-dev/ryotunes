@@ -157,7 +157,9 @@ func (c *Client) player(ctx context.Context, cfg clientConfig, videoID string) (
 	if err := json.Unmarshal(data, &response); err != nil {
 		return playerResponse{}, err
 	}
-	if response.PlayabilityStatus.Status == "LOGIN_REQUIRED" && response.PlayabilityStatus.Reason == "Sign in to confirm you're not a bot" {
+	// YouTube writes the reason with a curly apostrophe, so compare with quotes made straight.
+	reason := strings.NewReplacer("\u2018", "'", "\u2019", "'").Replace(response.PlayabilityStatus.Reason)
+	if response.PlayabilityStatus.Status == "LOGIN_REQUIRED" && strings.HasPrefix(reason, "Sign in to confirm you're not a bot") {
 		return response, provider.ErrBotGated
 	}
 	return response, nil
