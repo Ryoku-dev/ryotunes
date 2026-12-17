@@ -8,6 +8,7 @@ import (
 	_ "image/jpeg"
 	"image/png"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -225,7 +226,13 @@ func TestVideoFitsDiscord(t *testing.T) {
 	}
 	path := filepath.Join(t.TempDir(), "card.mp4")
 	card := Card{look.CardHolo, look.CardStory, testSong, look.NewCardArt(noise), testDesign}
+	if _, err := exec.LookPath("ffmpeg"); err != nil {
+		t.Skip("no ffmpeg")
+	}
 	if err := Save(context.Background(), path, Video, card, nil); err != nil {
+		if strings.Contains(err.Error(), "renderer") {
+			t.Skipf("no GPU for headless rendering: %v", err)
+		}
 		t.Fatal(err)
 	}
 	info, err := os.Stat(path)
