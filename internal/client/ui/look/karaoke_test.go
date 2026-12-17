@@ -2,10 +2,19 @@ package look
 
 import (
 	"image"
+	"io"
+	"log"
 	"math"
+	"os"
 	"testing"
 
+	"gioui.org/layout"
 	"gioui.org/text"
+	"github.com/go-text/typesetting/fontscan"
+	"github.com/go-text/typesetting/language"
+
+	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/palette"
+	libtheme "github.com/ryoku-dev/ryoku/docs/lithic/library/go/theme"
 )
 
 func TestKaraokeFlowWrapsAndCentresEachRow(t *testing.T) {
@@ -100,5 +109,41 @@ func TestKaraokeFillProgressSettlesZeroLengthWord(t *testing.T) {
 	}
 	if got := KaraokeFillProgress(word, 1_000); got != 1 {
 		t.Fatalf("progress at zero-length word = %v, want 1", got)
+	}
+}
+
+// Hindi lyrics drew as boxes (issue 53): Gio's system font lookup ignores the script, so a
+// Devanagari font was never reached. The lyric, title and row styles must all find one.
+func TestKaraokeShapesHindiWithASystemFont(t *testing.T) {
+	cache, _ := os.UserCacheDir()
+	installed := fontscan.NewFontMap(log.New(io.Discard, "", 0))
+	if err := installed.UseSystemFonts(cache); err != nil {
+		t.Skipf("no system fonts: %v", err)
+	}
+	installed.SetScript(language.Devanagari)
+	if face := installed.ResolveFace('प'); face == nil {
+		t.Skip("no Devanagari font installed")
+	} else if _, ok := face.NominalGlyph('प'); !ok {
+		t.Skip("no Devanagari font installed")
+	}
+	th := NewTheme(palette.Signature(true), libtheme.Comfortable)
+	gtx := layout.Context{Ops: nil}
+	styles := map[string]libtheme.TextStyle{
+		"Sentence": th.T.Sentence, "Section": th.T.Section, "Proof": th.T.Proof, "Label": th.T.Label,
+		"Caption": th.T.Caption, "Title": th.T.Title, "Row": th.T.Row, "Body": th.T.Body,
+	}
+	for name, style := range styles {
+		for _, word := range []string{"प्यार", "मौत", "देने-लेने"} {
+			shaped := shapeKaraokeWord(gtx, th, style, word, nil)
+			if len(shaped.glyphs) == 0 {
+				t.Fatalf("%s: %q shaped to nothing", name, word)
+			}
+			for _, glyph := range shaped.glyphs {
+				if uint64(glyph.ID)&(1<<32-1) == 0 {
+					t.Errorf("%s: %q draws a box", name, word)
+					break
+				}
+			}
+		}
 	}
 }
