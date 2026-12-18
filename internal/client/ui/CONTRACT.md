@@ -1387,7 +1387,11 @@ redraws once; the section never runs past the song's end.
   case leans. The label's grade and paper follow the card's finish: ivory,
   silver, rose silver, pale gold, black. Micro rows of whole copies run
   along the label foot and the case foot. In a story the case starts 10%
-  down, below the band Instagram and TikTok lay the poster's name over. Rarity is earned by plays in the last 30 days (`play_counts`):
+  down, below the band Instagram and TikTok lay the poster's name over.
+  In the square and wide cards the case stands on the left with the
+  song's title, artists (up to two lines) and lyric large beside it, so the
+  song reads in a small chat or feed tile. Rarity is earned by plays in
+  the last 30 days (`play_counts`):
   Common 0, Rare 3, Epic 6, Legendary 12, Mythic 25; score is 100 to 999,
   `100 + 899(1 - e^(-plays/12))`. Finishes: stone, blue silver, violet with
   glitter, Ryoku gold, and a full-art obsidian card with a gold line. Finish

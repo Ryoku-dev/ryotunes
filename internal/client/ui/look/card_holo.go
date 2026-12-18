@@ -160,7 +160,9 @@ func (fin holoFinish) accent() color.NRGBA {
 }
 
 func drawCardHolo(gtx layout.Context, th *Theme, f cardFrame, song CardSong, a *CardArt) {
-	wide := f.size.X > f.size.Y
+	// a square sits in chats and feeds as a small tile, so it sets the song
+	// large beside the case as the wide card does, readable at that size
+	wide := f.size.X >= f.size.Y
 	// the case fills the card past the apps' side margins, which keep small
 	// text from their buttons; in a story it starts below the top band,
 	// where Instagram and TikTok lay the poster's name over it
@@ -478,7 +480,7 @@ func drawHoloAside(gtx layout.Context, th *Theme, f cardFrame, song CardSong, a 
 	cell := gtx
 	cell.Constraints = layout.Constraints{Max: image.Pt(r.Dx(), r.Dy())}
 	title := record(cell, cardLabel(th, f.ty.title, cardInk(1), 3, text.Start, song.Title))
-	artist := record(cell, cardLabel(th, f.ty.artist, cardTint(a, .86), 1, text.Start, song.Artists))
+	artist := record(cell, cardLabel(th, f.ty.artist, cardTint(a, .86), 2, text.Start, song.Artists))
 	gap := int(28 * f.ty.scale)
 	verse := 0
 	px := int(float32(f.ty.artist.Size) * .9)
