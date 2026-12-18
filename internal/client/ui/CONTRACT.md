@@ -1349,9 +1349,12 @@ nothing moves when they arrive.
 The share plaque in Now Playing and Share card in a track's menu open the
 share dialog: a playing preview on the left; on the right Look (Holo card,
 Lyrics), Shape (Story 1080x1920, Post 1080x1350, Square 1080x1080, Wide
-1600x900), Lyric (earlier and later plaques round the line the card starts
-on), Finish (Holo only), Background (Cover colours, Cover, Dark) and Save as
-(Picture, Video, GIF); then Cancel, Save and Copy.
+1600x900), Section (a `kit.Slider` over the song for where the card's 12 s
+start, `1:45 to 1:57 of 3:18` in `T.Mono`, and earlier and later plaques
+round the lyric line sung there), Finish (Holo only), Background (Cover
+colours, Cover, Dark) and Save as (Picture, Video, GIF); then Cancel, Save
+and Copy. A drag is applied once the slider rests 300 ms, so the preview
+redraws once; the section never runs past the song's end.
 
 - `look.DrawCard` draws one moment of a 12 s loop. Motion is periodic in the
   loop and slow (one lean of the case, the ground's lights drifting once);

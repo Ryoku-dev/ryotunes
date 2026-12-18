@@ -49,9 +49,14 @@ type ShareDialog struct {
 	kind    look.FlowChoice
 	earlier kit.IconPlaque
 	later   kit.IconPlaque
-	cancel  kit.Plaque
-	save    kit.Plaque
-	copy    kit.Plaque
+	// section picks where in the song the card starts; a drag is applied
+	// once it rests, so the preview is not redrawn for every step
+	section   kit.Slider
+	pending   float64
+	pendingAt time.Time
+	cancel    kit.Plaque
+	save      kit.Plaque
+	copy      kit.Plaque
 
 	wasOpen bool
 	cancelJ context.CancelFunc // the preview's render
@@ -79,7 +84,7 @@ type ShareDialog struct {
 type previewKey struct {
 	look   look.CardLook
 	format look.CardFormat
-	line   int
+	start  int
 	plays  int
 	height int
 	ready  bool
@@ -225,7 +230,11 @@ func (d *ShareDialog) startAt() {
 	case d.line == d.nowLine || len(d.song.Lines) == 0:
 		d.song.Position = d.now
 	default:
-		d.song.Position = max(d.song.Lines[d.line].Start-shareLeadIn, 0)
+		position := d.song.Lines[d.line].Start - shareLeadIn
+		if d.song.Duration > 0 {
+			position = min(position, d.song.Duration-look.CardLoop.Seconds())
+		}
+		d.song.Position = max(position, 0)
 	}
 }
 
@@ -252,6 +261,22 @@ func btoi(b bool) int {
 		return 1
 	}
 	return 0
+}
+
+// setStart starts the card at position, kept so a whole loop fits in the
+// song, and quotes the line sung from there.
+func (d *ShareDialog) setStart(position float64) {
+	if d.song.Duration > 0 {
+		position = min(position, d.song.Duration-look.CardLoop.Seconds())
+	}
+	d.song.Position = max(position, 0)
+	d.line = max(nowLine(d.song.Lines, d.song.Position+shareLeadIn), 0)
+}
+
+// clockText is seconds as m:ss.
+func clockText(seconds float64) string {
+	s := max(int(seconds), 0)
+	return strconv.Itoa(s/60) + ":" + strconv.Itoa(s%60/10) + strconv.Itoa(s%10)
 }
 
 // parseClock reads a track's length as m:ss or h:mm:ss, in seconds.
@@ -302,7 +327,7 @@ func (d *ShareDialog) preview(gtx layout.Context, e *env.Env, height int) {
 	if ready {
 		key.look, key.format = card.Look, card.Format
 		d.mu.Lock()
-		key.line, key.plays = d.line, d.song.Plays
+		key.start, key.plays = int(d.song.Position*1000), d.song.Plays
 		d.mu.Unlock()
 	}
 	d.mu.Lock()
@@ -469,6 +494,20 @@ func (d *ShareDialog) Layout(gtx layout.Context, e *env.Env) layout.Dimensions {
 			d.startAt()
 		}
 		d.mu.Unlock()
+		d.pendingAt = time.Time{}
+	}
+	if d.section.Changed() {
+		d.pending, d.pendingAt = float64(d.section.Value), gtx.Now
+	}
+	if !d.pendingAt.IsZero() {
+		if rest := d.pendingAt.Add(300 * time.Millisecond); gtx.Now.Before(rest) {
+			gtx.Execute(op.InvalidateCmd{At: rest})
+		} else {
+			d.mu.Lock()
+			d.setStart(d.pending)
+			d.mu.Unlock()
+			d.pendingAt = time.Time{}
+		}
 	}
 	d.mu.Lock()
 	working := d.working
@@ -551,7 +590,7 @@ func (d *ShareDialog) body(gtx layout.Context, e *env.Env) layout.Dimensions {
 				layout.Rigid(gap),
 				layout.Rigid(group("Shape", &d.format, look.CardFormats[d.format.Selected].Hint())),
 				layout.Rigid(gap),
-				layout.Rigid(func(gtx layout.Context) layout.Dimensions { return d.lyricChoice(gtx, e) }),
+				layout.Rigid(func(gtx layout.Context) layout.Dimensions { return d.sectionChoice(gtx, e) }),
 			}
 			if look.CardStyles[d.style.Selected] == look.CardHolo {
 				children = append(children, layout.Rigid(gap), layout.Rigid(group("Finish", &d.finish, d.finishHint())))
@@ -583,20 +622,33 @@ func (d *ShareDialog) finishHint() string {
 	return hint
 }
 
-// lyricChoice steps through the song's lines for the one the card starts
-// on; the video's sound starts there too.
-func (d *ShareDialog) lyricChoice(gtx layout.Context, e *env.Env) layout.Dimensions {
+// sectionChoice picks the part of the song the card holds: a slider over
+// the whole song for where its 12 seconds start, and the lyric line sung
+// there with steps to the line before and after. The video's sound, the
+// GIF's words and the picture's moment all come from here.
+func (d *ShareDialog) sectionChoice(gtx layout.Context, e *env.Env) layout.Dimensions {
 	th := e.Th
 	d.mu.Lock()
-	line, now, lines := d.line, d.nowLine, d.song.Lines
+	line, lines := d.line, d.song.Lines
+	start, duration, now := d.song.Position, d.song.Duration, d.now
 	d.mu.Unlock()
-	if len(lines) == 0 {
+	if !d.pendingAt.IsZero() {
+		start = d.pending
+	} else {
+		d.section.Value = float32(start)
+	}
+	loop := look.CardLoop.Seconds()
+	slide := duration > loop+1
+	if !slide && len(lines) == 0 {
 		return layout.Dimensions{}
 	}
-	text := lines[line].Text
-	hint := "The card and its sound start on this line."
-	if line == now {
-		hint = "Playing now. The card and its sound start here."
+	span := clockText(start) + " to " + clockText(start+loop)
+	if duration > 0 {
+		span = clockText(start) + " to " + clockText(min(start+loop, duration)) + " of " + clockText(duration)
+	}
+	hint := "Drag to choose the 12 seconds the card plays."
+	if start == now && now > 0 {
+		hint = "Starts where the song is playing now. Drag to choose another part."
 	}
 	button := gtx.Dp(36)
 	d.earlier.Kind, d.earlier.Small, d.earlier.Icon, d.earlier.Description = kit.PlaqueQuiet, true, look.Icon.Back, "Earlier line"
@@ -610,28 +662,48 @@ func (d *ShareDialog) lyricChoice(gtx layout.Context, e *env.Env) layout.Dimensi
 			return plaque.Layout(gtx, th.Theme)
 		}
 	}
-	return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
+	children := []layout.FlexChild{
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-			return kit.Label{Style: th.T.Label, Color: th.R.Fg2, MaxLines: 1}.Layout(gtx, th.Theme, "Lyric")
-		}),
-		layout.Rigid(layout.Spacer{Height: unit.Dp(8)}.Layout),
-		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-			return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
-				layout.Rigid(step(&d.earlier, line > 0)),
-				layout.Rigid(layout.Spacer{Width: unit.Dp(10)}.Layout),
-				layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
-					return kit.Label{Style: th.T.Body, Color: th.R.Fg, MaxLines: 2}.Layout(gtx, th.Theme, text)
+			return layout.Flex{Spacing: layout.SpaceBetween}.Layout(gtx,
+				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+					return kit.Label{Style: th.T.Label, Color: th.R.Fg2, MaxLines: 1}.Layout(gtx, th.Theme, "Section")
 				}),
-				layout.Rigid(layout.Spacer{Width: unit.Dp(10)}.Layout),
-				layout.Rigid(step(&d.later, line < len(lines)-1)),
+				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+					return kit.Label{Style: th.T.Mono, Color: th.R.Fg2, MaxLines: 1}.Layout(gtx, th.Theme, span)
+				}),
 			)
 		}),
-		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-			return layout.Inset{Top: unit.Dp(6)}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-				return kit.Label{Style: th.T.Detail, Color: th.R.Fg3, MaxLines: 2}.Layout(gtx, th.Theme, hint)
-			})
-		}),
-	)
+	}
+	if slide {
+		d.section.Min, d.section.Max, d.section.Step, d.section.Label = 0, float32(duration-loop), 1, "Where the card starts"
+		children = append(children,
+			layout.Rigid(layout.Spacer{Height: unit.Dp(6)}.Layout),
+			layout.Rigid(func(gtx layout.Context) layout.Dimensions { return d.section.Layout(gtx, th.Theme) }),
+		)
+	}
+	if len(lines) > 0 {
+		text := lines[min(line, len(lines)-1)].Text
+		children = append(children,
+			layout.Rigid(layout.Spacer{Height: unit.Dp(6)}.Layout),
+			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+				return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+					layout.Rigid(step(&d.earlier, line > 0)),
+					layout.Rigid(layout.Spacer{Width: unit.Dp(10)}.Layout),
+					layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
+						return kit.Label{Style: th.T.Body, Color: th.R.Fg, MaxLines: 2}.Layout(gtx, th.Theme, text)
+					}),
+					layout.Rigid(layout.Spacer{Width: unit.Dp(10)}.Layout),
+					layout.Rigid(step(&d.later, line < len(lines)-1)),
+				)
+			}),
+		)
+	}
+	children = append(children, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+		return layout.Inset{Top: unit.Dp(6)}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+			return kit.Label{Style: th.T.Detail, Color: th.R.Fg3, MaxLines: 2}.Layout(gtx, th.Theme, hint)
+		})
+	}))
+	return layout.Flex{Axis: layout.Vertical}.Layout(gtx, children...)
 }
 
 // previewBox fits the card's shape into the preview square and plays it.

@@ -69,3 +69,26 @@ func TestSplitFeature(t *testing.T) {
 		}
 	}
 }
+
+// Dragging the section starts the card there, keeps a whole 12 s inside
+// the song, and quotes the line sung from there.
+func TestSectionStartsTheCardWhereDragged(t *testing.T) {
+	d := &ShareDialog{}
+	d.song.Duration = 180
+	d.song.Lines = []look.CardLine{{Text: "a", Start: 10}, {Text: "b", Start: 40}, {Text: "c", Start: 175}}
+	d.setStart(39.6)
+	if d.song.Position != 39.6 || d.line != 1 {
+		t.Fatalf("at %.1f, line %d", d.song.Position, d.line)
+	}
+	d.setStart(176)
+	if d.song.Position != 168 {
+		t.Fatalf("near the end the card starts at %.1f, want 168", d.song.Position)
+	}
+	d.setStart(-3)
+	if d.song.Position != 0 || d.line != 0 {
+		t.Fatalf("before the start: %.1f, line %d", d.song.Position, d.line)
+	}
+	if got := clockText(63); got != "1:03" {
+		t.Fatalf("clock %q", got)
+	}
+}
