@@ -170,6 +170,14 @@ func drawCardHolo(gtx layout.Context, th *Theme, f cardFrame, song CardSong, a *
 	if f.size.Y > f.size.X*3/2 {
 		room.Min.Y = f.size.Y * 10 / 100
 	}
+	// a post is seen small in a feed, so the song is set large under the
+	// case, where the label's own words are too small to read
+	var foot holoFoot
+	post := !wide && f.size.Y <= f.size.X*3/2
+	if post {
+		foot = measureHoloFoot(gtx, th, f, song, a)
+		room.Max.Y -= foot.h
+	}
 	if wide {
 		room = image.Rect(f.safe.Min.X, f.size.Y*6/100, f.size.X/2, f.size.Y*94/100)
 	}
@@ -201,6 +209,11 @@ func drawCardHolo(gtx layout.Context, th *Theme, f cardFrame, song CardSong, a *
 	drawHoloCase(gtx, th, f, song, a, fin, c, yaw, pitch)
 	stack.Pop()
 
+	if post {
+		y := int(centre.Y) + c.h/2 + int(28*f.ty.scale)
+		place(gtx, foot.title, image.Pt((f.size.X-foot.title.size.X)/2, y))
+		place(gtx, foot.artist, image.Pt((f.size.X-foot.artist.size.X)/2, y+foot.title.size.Y))
+	}
 	if wide {
 		drawHoloAside(gtx, th, f, song, a, image.Rect(f.size.X/2+int(40*f.ty.scale), f.safe.Min.Y, f.safe.Max.X, f.safe.Max.Y))
 	}
@@ -495,6 +508,22 @@ func drawHoloAside(gtx layout.Context, th *Theme, f cardFrame, song CardSong, a 
 		c := holoCard{verse: image.Rect(r.Min.X, y+title.size.Y+artist.size.Y+gap, r.Max.X, y+total), px: px, pad: gap}
 		drawHoloVerse(gtx, th, f, song, a, c)
 	}
+}
+
+// holoFoot is the song's title and artists set under the case in a post.
+type holoFoot struct {
+	title, artist cardBlock
+	h             int
+}
+
+func measureHoloFoot(gtx layout.Context, th *Theme, f cardFrame, song CardSong, a *CardArt) holoFoot {
+	cell := gtx
+	cell.Constraints = layout.Constraints{Max: image.Pt(f.safe.Dx(), f.size.Y)}
+	var foot holoFoot
+	foot.title = record(cell, cardLabel(th, f.ty.title, cardInk(1), 1, text.Middle, song.Title))
+	foot.artist = record(cell, cardLabel(th, f.ty.artist, cardTint(a, .86), 1, text.Middle, song.Artists))
+	foot.h = foot.title.size.Y + foot.artist.size.Y + int(24*f.ty.scale)
+	return foot
 }
 
 // clock is seconds as m:ss.

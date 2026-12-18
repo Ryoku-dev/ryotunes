@@ -1390,7 +1390,8 @@ redraws once; the section never runs past the song's end.
   down, below the band Instagram and TikTok lay the poster's name over.
   In the square and wide cards the case stands on the left with the
   song's title, artists (up to two lines) and lyric large beside it, so the
-  song reads in a small chat or feed tile. Rarity is earned by plays in
+  song reads in a small chat or feed tile. In a post the case stands over
+  the song's title and artists, set large and centred under it. Rarity is earned by plays in
   the last 30 days (`play_counts`):
   Common 0, Rare 3, Epic 6, Legendary 12, Mythic 25; score is 100 to 999,
   `100 + 899(1 - e^(-plays/12))`. Finishes: stone, blue silver, violet with
