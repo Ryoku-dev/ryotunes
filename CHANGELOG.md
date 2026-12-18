@@ -21,6 +21,7 @@
 - Lyrics, song titles, search results and the queue show Hindi, Bengali, Tamil, Arabic, Hebrew, Thai and other scripts in the fonts installed on your system instead of empty boxes.
 - Picking a suggestion in the search box now does what YouTube Music does: a song starts playing and, with Autoplay on, its radio follows it, and an artist, album or playlist opens its page. Recent searches still search.
 - Playing a song from the search results starts that song and, with Autoplay on, its radio, instead of queueing the rest of the results after it.
+- Signing in to YouTube Music from Brave, Chrome, Chromium and other Chromium browsers works again. Ryotunes reads Brave's own keyring entry, and it no longer drops every youtube.com cookie on browsers that mark each cookie with its site.
 
 ## v2.13.4 - 2026-12-15
 

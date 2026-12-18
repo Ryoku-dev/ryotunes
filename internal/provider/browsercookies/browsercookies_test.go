@@ -1,9 +1,14 @@
 package browsercookies
 
 import (
+	"bytes"
+	"crypto/aes"
+	"crypto/cipher"
+	"crypto/sha256"
 	"database/sql"
 	"os"
 	"path/filepath"
+	"reflect"
 	"testing"
 	"time"
 )
@@ -167,4 +172,49 @@ func cookiesByName(cookies []Cookie) map[string]Cookie {
 		result[cookie.Name] = cookie
 	}
 	return result
+}
+
+func TestKeyringAppsTriesTheBrowsersOwnEntryFirst(t *testing.T) {
+	tests := []struct {
+		path string
+		want []string
+	}{
+		{"/home/u/.config/BraveSoftware/Brave-Browser/Default/Cookies", []string{"brave", "chrome", "chromium"}},
+		{"/home/u/.config/BraveSoftware/Brave-Origin/Default/Cookies", []string{"brave", "chrome", "chromium"}},
+		{"/home/u/.config/chromium/Default/Cookies", []string{"chromium", "chrome"}},
+		{"/home/u/.config/google-chrome/Default/Cookies", []string{"chrome", "chromium"}},
+	}
+	for _, tt := range tests {
+		if got := keyringApps(tt.path); !reflect.DeepEqual(got, tt.want) {
+			t.Errorf("keyringApps(%q) = %v, want %v", tt.path, got, tt.want)
+		}
+	}
+}
+
+func TestDecryptChromiumStripsTheHostDigest(t *testing.T) {
+	key := chromiumKey("peanuts")
+	for _, hashed := range []string{".youtube.com", "youtube.com"} {
+		digest := sha256.Sum256([]byte(hashed))
+		ciphertext := encryptChromium(t, key, append(digest[:], "value"...))
+		got, err := decryptChromium(ciphertext, key, ".youtube.com")
+		if err != nil {
+			t.Fatalf("digest of %q: %v", hashed, err)
+		}
+		if got != "value" {
+			t.Errorf("digest of %q: got %q, want %q", hashed, got, "value")
+		}
+	}
+}
+
+func encryptChromium(t *testing.T, key, plain []byte) []byte {
+	t.Helper()
+	block, err := aes.NewCipher(key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pad := aes.BlockSize - len(plain)%aes.BlockSize
+	plain = append(plain, bytes.Repeat([]byte{byte(pad)}, pad)...)
+	out := make([]byte, len(plain))
+	cipher.NewCBCEncrypter(block, []byte("                ")).CryptBlocks(out, plain)
+	return out
 }

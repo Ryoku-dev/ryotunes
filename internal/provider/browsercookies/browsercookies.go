@@ -555,11 +555,7 @@ func pbkdf2SHA1(password, salt []byte, iterations, length int) []byte {
 }
 
 func keyringKey(path string) ([]byte, error) {
-	apps := []string{"chrome", "chromium"}
-	if strings.Contains(strings.ToLower(path), "chromium") {
-		apps[0], apps[1] = apps[1], apps[0]
-	}
-	for _, app := range apps {
+	for _, app := range keyringApps(path) {
 		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 		out, err := exec.CommandContext(ctx, "secret-tool", "lookup", "application", app).Output()
 		cancel()
@@ -568,6 +564,21 @@ func keyringKey(path string) ([]byte, error) {
 		}
 	}
 	return nil, errors.New("browser keyring password unavailable")
+}
+
+// keyringApps lists the Secret Service application names to try for a
+// Chromium-family store, the browser's own entry first. Brave keeps its
+// key under "brave", and a leftover chromium entry would decrypt nothing.
+func keyringApps(path string) []string {
+	lower := strings.ToLower(path)
+	switch {
+	case strings.Contains(lower, "bravesoftware"):
+		return []string{"brave", "chrome", "chromium"}
+	case strings.Contains(lower, "chromium"):
+		return []string{"chromium", "chrome"}
+	default:
+		return []string{"chrome", "chromium"}
+	}
 }
 
 func decryptChromium(ciphertext, key []byte, host string) (string, error) {
@@ -590,9 +601,14 @@ func decryptChromium(ciphertext, key []byte, host string) (string, error) {
 		}
 	}
 	plain = plain[:len(plain)-pad]
-	digest := sha256.Sum256([]byte(strings.TrimPrefix(host, ".")))
-	if len(plain) >= len(digest) && string(plain[:len(digest)]) == string(digest[:]) {
-		plain = plain[len(digest):]
+	// Chromium hashes host_key as stored, leading dot included; the undotted
+	// form is kept for stores written that way.
+	for _, name := range []string{host, strings.TrimPrefix(host, ".")} {
+		digest := sha256.Sum256([]byte(name))
+		if len(plain) >= len(digest) && string(plain[:len(digest)]) == string(digest[:]) {
+			plain = plain[len(digest):]
+			break
+		}
 	}
 	return string(plain), nil
 }
