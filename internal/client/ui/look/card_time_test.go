@@ -63,13 +63,17 @@ func TestLineAt(t *testing.T) {
 }
 
 // A picture is drawn when the line it quotes is sung through, before the
-// next takes its place.
+// next moves in. Lines sung back to back still show the first.
 func TestStillShowsTheLineSungThrough(t *testing.T) {
-	song := CardSong{Position: 61.5, Lines: []CardLine{{Text: "Be humble", Start: 61, End: 64}, {Text: "Sit down", Start: 64, End: 67}}}
+	tight := CardSong{Position: 61.5, Lines: []CardLine{{Text: "Be humble", Start: 61, End: 64}, {Text: "Sit down", Start: 64, End: 67}}}
+	if s := tight.Position + CardStillAt(tight).Seconds(); shownAt(cardTimes(tight.Lines), s) != 0 {
+		t.Fatalf("still at %.2f s shows the next line", s)
+	}
+	song := CardSong{Position: 61.5, Lines: []CardLine{{Text: "Be humble", Start: 61, End: 63.3}, {Text: "Sit down", Start: 64, End: 67}}}
 	at := CardStillAt(song)
 	s := song.Position + at.Seconds()
 	lines := cardTimes(song.Lines)
-	if lineAt(lines, s) != 0 || sungRunes(lines[0], s) < float64(len("Be humble"))-.5 {
+	if shownAt(lines, s) != 0 || sungRunes(lines[0], s) < float64(len("Be humble"))-.5 {
 		t.Fatalf("still at %v (%.2f s) does not show the first line sung through", at, s)
 	}
 	if at <= 0 || at >= CardLoop {
@@ -102,7 +106,7 @@ func TestStillOfAChosenLineShowsThatLine(t *testing.T) {
 	song := CardSong{Position: 82 - .6, Lines: []CardLine{{Text: "first line", Start: 77.5, End: 79}, {Text: "chosen", Start: 82, End: 84}}}
 	s := song.Position + CardStillAt(song).Seconds()
 	lines := cardTimes(song.Lines)
-	if lineAt(lines, s) != 1 || sungRunes(lines[1], s) < 5.5 {
+	if shownAt(lines, s) != 1 || sungRunes(lines[1], s) < 5.5 {
 		t.Fatalf("still at %.2f s does not show the chosen line sung through", s)
 	}
 }
@@ -115,5 +119,17 @@ func TestWrappedRowLightsFromItsOwnStart(t *testing.T) {
 	row.glyphs[0].Runes = 1
 	if got := row.edge(15.1); got > 4 {
 		t.Fatalf("a tenth into the row's first letter lights to %.1f px of 20", got)
+	}
+}
+
+// A line stands in place by the time its first word is sung: a line still
+// gliding in as the voice reaches it reads as late.
+func TestLineInPlaceWhenSung(t *testing.T) {
+	lines := cardTimes([]CardLine{{Text: "one", Start: 10, End: 12}, {Text: "two", Start: 12, End: 14}})
+	if shownAt(lines, 12) != 1 || shownAt(lines, 11.4) != 0 {
+		t.Fatal("the next line is not the one held as it starts")
+	}
+	if shownAt(lines, 12-lineLead) != 1 {
+		t.Fatal("the next line has not started moving in before it is sung")
 	}
 }

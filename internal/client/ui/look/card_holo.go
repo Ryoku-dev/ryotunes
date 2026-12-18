@@ -424,7 +424,7 @@ func drawHoloFace(gtx layout.Context, th *Theme, f cardFrame, song CardSong, a *
 }
 
 // drawHoloVerse sings the lyric on the card: the line of this moment,
-// lit word by word, rising in over the one before as it starts.
+// lit word by word, rising in over the one before just ahead of it.
 func drawHoloVerse(gtx layout.Context, th *Theme, f cardFrame, song CardSong, a *CardArt, c holoCard) {
 	if c.verse.Empty() || len(song.Lines) == 0 {
 		return
@@ -432,13 +432,13 @@ func drawHoloVerse(gtx layout.Context, th *Theme, f cardFrame, song CardSong, a 
 	face := th.T.Name.Face
 	face.Weight = font.Medium
 	sh := th.Theme.Shaper
-	cur := lineAt(song.Lines, f.song)
+	cur := shownAt(song.Lines, f.song)
 	shown := max(cur, 0)
 	area := clip.Rect(c.verse.Inset(-c.pad / 3)).Push(gtx.Ops)
 	defer area.Pop()
 	in := float32(1)
 	if cur >= 0 {
-		in = clamp01(float32((f.song - song.Lines[cur].Start) / .5))
+		in = clamp01(float32((f.song + lineLead - song.Lines[cur].Start) / lineLead))
 	}
 	rise := float32(c.px) * .5
 	line := func(i int, alpha float32, dy float32) {
@@ -451,7 +451,7 @@ func drawHoloVerse(gtx layout.Context, th *Theme, f cardFrame, song CardSong, a 
 		if len(s.rows) > 2 {
 			s.rows = s.rows[:2]
 		}
-		sung := sungRunes(song.Lines[i], f.song)
+		sung := sungRunes(song.Lines[i], f.song+wordLead)
 		lit := func(gtx layout.Context) { paintAll(gtx, palette.WithAlpha(cardTint(a, .94), alpha)) }
 		origin := f32.Pt(float32(c.verse.Min.X), float32(c.verse.Min.Y)+dy)
 		s.draw(gtx, sh, origin, cardInk(.34*alpha), sung, lit, 0, px)

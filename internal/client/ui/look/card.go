@@ -48,7 +48,7 @@ func CardStillAt(song CardSong) time.Duration {
 	if i < len(lines) {
 		end := lines[i].End
 		if i+1 < len(lines) {
-			end = min(end, lines[i+1].Start)
+			end = min(end, lines[i+1].Start-lineLead)
 		}
 		at = end - song.Position - .02
 	}

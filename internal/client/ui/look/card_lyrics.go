@@ -89,7 +89,7 @@ func drawLyricColumn(gtx layout.Context, th *Theme, f cardFrame, song CardSong, 
 	px := lyricSize(th, face, f, lines[first:min(last+2, len(lines))], box)
 	gap := px * 42 / 100
 
-	cur := lineAt(lines, f.song)
+	cur := shownAt(lines, f.song)
 	shown := max(cur, 0)
 	shaped := map[int]sungText{}
 	shape := func(i int) sungText {
@@ -100,10 +100,10 @@ func drawLyricColumn(gtx layout.Context, th *Theme, f cardFrame, song CardSong, 
 		shaped[i] = s
 		return s
 	}
-	// the column glides up a line over the first moments of each new one
+	// the column glides up a line just before each new one is sung
 	glide := 1.0
 	if cur > 0 {
-		glide = easeOut(clamp01(float32((f.song - lines[cur].Start) / .6)))
+		glide = easeOut(clamp01(float32((f.song + lineLead - lines[cur].Start) / lineLead)))
 	}
 	y := float64(box.Min.Y) + float64(box.Dy())*.34
 	if cur > 0 {
@@ -131,7 +131,7 @@ func drawLyricColumn(gtx layout.Context, th *Theme, f cardFrame, song CardSong, 
 			}
 			s.draw(gtx, sh, origin, cardInk(.1*alpha), float64(len([]rune(lines[i].Text))), lyricLit(f, a, dim*alpha), 0, px)
 		case i == shown:
-			sung := sungRunes(lines[i], f.song)
+			sung := sungRunes(lines[i], f.song+wordLead)
 			drawLyricHalo(gtx, s, origin, sung, a, px, alpha)
 			s.draw(gtx, sh, origin, cardInk(.3*alpha), sung, lyricLit(f, a, alpha), .25*alpha, px)
 		default:

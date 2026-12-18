@@ -69,6 +69,14 @@ func lineAt(lines []CardLine, s float64) int {
 	return at
 }
 
+// A line moves into place lineLead before it is sung, so it stands still
+// when the voice reaches it; a word lights wordLead ahead of its sound.
+// A line still arriving or a word lit late reads as out of sync.
+const lineLead, wordLead = .5, .08
+
+// shownAt is the line a card holds at second s: the one about to be sung.
+func shownAt(lines []CardLine, s float64) int { return lineAt(lines, s+lineLead) }
+
 // sungRunes is how far into the line's text, in runes, the singing is at
 // second s: through each word over its own time, the spaces between
 // counted with the word before.

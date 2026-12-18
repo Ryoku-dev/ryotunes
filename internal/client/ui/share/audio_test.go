@@ -100,3 +100,49 @@ func TestVideoCarriesSound(t *testing.T) {
 		t.Fatalf("video runs %.2f s, want %.0f", duration, videoSeconds.Seconds())
 	}
 }
+
+// A video's sound lines up with its frames: a beat 5 s into the song, cut
+// from 3 s, is heard 2 s into the video, which is when the frame for 5 s
+// is shown. Downloads are Opus, whose seek and pre-skip can shift it.
+func TestVideoSoundLinesUpWithFrames(t *testing.T) {
+	if testing.Short() {
+		t.Skip("encodes a full video")
+	}
+	if _, err := exec.LookPath("ffmpeg"); err != nil {
+		t.Skip("no ffmpeg")
+	}
+	for _, ext := range []string{".wav", ".opus"} {
+		source := filepath.Join(t.TempDir(), "beat"+ext)
+		args := []string{"-hide_banner", "-loglevel", "error", "-y", "-f", "lavfi", "-i",
+			"sine=frequency=1000:duration=0.15,adelay=5000|5000,apad=whole_dur=20", "-ac", "2", source}
+		if err := ffmpeg(context.Background(), args, nil); err != nil {
+			t.Fatal(err)
+		}
+		path := filepath.Join(t.TempDir(), "card.mp4")
+		card := Card{look.CardLook{Style: look.CardLyrics}, look.CardSquare, loopSong, look.NewCardArt(nil), testDesign, &Audio{URL: source, Start: 3}}
+		if err := Save(context.Background(), path, Video, card, nil); err != nil {
+			if strings.Contains(err.Error(), "renderer") {
+				t.Skipf("no GPU for headless rendering: %v", err)
+			}
+			t.Fatal(err)
+		}
+		pcm := filepath.Join(t.TempDir(), "out.pcm")
+		if err := ffmpeg(context.Background(), []string{"-hide_banner", "-loglevel", "error", "-y", "-i", path, "-vn", "-ac", "1", "-ar", "48000", "-f", "s16le", pcm}, nil); err != nil {
+			t.Fatal(err)
+		}
+		raw, err := os.ReadFile(pcm)
+		if err != nil {
+			t.Fatal(err)
+		}
+		onset := -1.0
+		for i := 0; i+1 < len(raw); i += 2 {
+			if v := int16(raw[i]) | int16(raw[i+1])<<8; v > 1000 || v < -1000 {
+				onset = float64(i/2) / 48000
+				break
+			}
+		}
+		if math.Abs(onset-2) > .03 {
+			t.Fatalf("%s: the beat is heard %.3f s into the video, want 2.000", ext, onset)
+		}
+	}
+}
