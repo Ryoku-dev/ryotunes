@@ -43,10 +43,11 @@ var (
 	Equalizer   = Place{ID: "equalizer", Number: "08", Name: "Equalizer", Gloss: "調音", order: 9}
 	Diagnostics = Place{ID: "diagnostics", Number: "09", Name: "Diagnostics", order: 10}
 	Recap       = Place{ID: "recap", Number: "10", Name: "Recap", Gloss: "総括", order: 11}
+	Collection  = Place{ID: "collection", Number: "11", Name: "Collection", Gloss: "収集", order: 12}
 )
 
 // Places lists every place in the sheet's order.
-var Places = []Place{Home, Library, Radio, Downloads, Playlists, Settings, Search, NowPlaying, Equalizer, Diagnostics, Recap}
+var Places = []Place{Home, Library, Radio, Downloads, Playlists, Settings, Search, NowPlaying, Equalizer, Diagnostics, Recap, Collection}
 
 // pagePlaces holds "P 01/10" .. so a masthead at rest builds no string.
 var pagePlaces = func() []string {
@@ -96,6 +97,8 @@ func ForRoute(kind env.RouteKind) (place Place, part string) {
 		return Downloads, ""
 	case env.RouteRecap:
 		return Recap, ""
+	case env.RouteCollection:
+		return Collection, ""
 	case env.RoutePlaylist:
 		return Playlists, "Playlist"
 	case env.RouteSettings:

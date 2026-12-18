@@ -327,15 +327,29 @@ func writeFile(path string, encode func(io.Writer) error) error {
 	return os.Rename(temp, path)
 }
 
-// Path is where a card is saved: the pictures folder's Ryotunes, named
-// for the song and the shape.
-func Path(kind Kind, card Card) string {
-	song, format := card.Song, card.Format
+// Dir is the folder cards are saved in: the pictures folder's Ryotunes.
+func Dir() string {
 	dir := os.Getenv("XDG_PICTURES_DIR")
 	if dir == "" {
 		home, _ := os.UserHomeDir()
 		dir = filepath.Join(home, "Pictures")
 	}
+	return filepath.Join(dir, "Ryotunes")
+}
+
+// KindOf is the kind of a saved card by its file name.
+func KindOf(path string) (Kind, bool) {
+	for _, kind := range Kinds {
+		if strings.HasSuffix(path, kind.ext()) {
+			return kind, true
+		}
+	}
+	return 0, false
+}
+
+// Path is where a card is saved: in Dir, named for the song and the shape.
+func Path(kind Kind, card Card) string {
+	song, format := card.Song, card.Format
 	name := strings.TrimSpace(song.Artists + " - " + song.Title)
 	name = strings.Map(func(r rune) rune {
 		if r == '/' || r == 0 || r == '\\' {
@@ -346,7 +360,7 @@ func Path(kind Kind, card Card) string {
 	if len(name) > 120 {
 		name = name[:120]
 	}
-	return filepath.Join(dir, "Ryotunes", name+" ("+strings.ToLower(format.Name())+")"+kind.ext())
+	return filepath.Join(Dir(), name+" ("+strings.ToLower(format.Name())+")"+kind.ext())
 }
 
 // Copy puts a saved card on the clipboard: a picture as its image, a video

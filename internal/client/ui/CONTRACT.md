@@ -327,7 +327,7 @@ section), the place in spaced caps with its part after "  /  "
 ("SETTINGS  /  APPEARANCE"), then the gloss at 11 sp in fg3 joined with "・"
 ("設定・外観"), only while the desktop's gloss is on. Right, 12 apart with a
 3 × 3 fg3 square between, the last in fg2 and the rest fg3: the page place
-("P 06/10"), the provider in caps (Home, Library, Search, Album, Artist,
+("P 06/12"), the provider in caps (Home, Library, Search, Album, Artist,
 Playlist and List only, and only while the pane is at least 720 dp wide), and
 the clock. The clock is `kit.Clock`: "HH:MM", with seconds only while
 `kit.Ambient` (the window is focused, motion is not reduced); it asks for a
@@ -383,16 +383,18 @@ album" and so on.
 
 | Place | Number | Gloss | Page place |
 |---|---|---|---|
-| Home | 00 | 表紙 | P 01/10 |
-| Library | 01 | 書庫 | P 02/10 |
-| Radio | 02 | 放送 | P 03/10 |
-| Downloads | 03 | 保存 | P 04/10 |
-| Playlists | 04 | 曲集 | P 05/10 |
-| Settings | 05 | 設定 | P 06/10 |
-| Search | 06 | 検索 | P 07/10 |
-| Now playing | 07 | 再生 | P 08/10 |
-| Equalizer | 08 | 調音 | P 09/10 |
-| Diagnostics | 09 | none | P 10/10 |
+| Home | 00 | 表紙 | P 01/12 |
+| Library | 01 | 書庫 | P 02/12 |
+| Radio | 02 | 放送 | P 03/12 |
+| Downloads | 03 | 保存 | P 04/12 |
+| Playlists | 04 | 曲集 | P 05/12 |
+| Settings | 05 | 設定 | P 06/12 |
+| Search | 06 | 検索 | P 07/12 |
+| Now playing | 07 | 再生 | P 08/12 |
+| Equalizer | 08 | 調音 | P 09/12 |
+| Diagnostics | 09 | none | P 10/12 |
+| Recap | 10 | 総括 | P 11/12 |
+| Collection | 11 | 収集 | P 12/12 |
 
 Routes map to places in `sheet.ForRoute`: an album, artist or browse list sits
 in the Library with the part "Album", "Artist" or "Browse", a playlist among
@@ -1402,6 +1404,15 @@ redraws once; the section never runs past the song's end.
   URL (`text/uri-list`), through `wl-copy`.
 - While a card is made the preview dims, shows the percent and what is being
   made, with a bar along its foot; Save and Copy spin. Cancel stops it.
+- Lyric lines move into place `lineLead` (0.5 s) before they are sung and a
+  word lights `wordLead` (80 ms) ahead of its sound: a line still arriving as
+  the voice reaches it reads as late. The still is taken before the next
+  line moves in.
+- Collection (`pages/collection`, place 11) lists the files in `share.Dir()`,
+  newest first, read back from their names. It checks the folder's change
+  time once a second. Thumbnails: a picture itself, a GIF's first frame, a
+  video's frame at 3 s through ffmpeg, 360 px wide, two made at a time.
+  A card opens with `xdg-open`; Copy is `share.Copy`; Delete asks first.
 
 ## Widgets (widgets/)
 

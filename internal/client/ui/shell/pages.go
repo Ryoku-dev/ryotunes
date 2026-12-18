@@ -4,6 +4,7 @@ import (
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/env"
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/pages/album"
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/pages/artist"
+	"github.com/ryoku-dev/ryotunes/internal/client/ui/pages/collection"
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/pages/diagnostics"
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/pages/downloads"
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/pages/equalizer"
@@ -36,6 +37,8 @@ func (s *uiShell) page(route env.Route) env.Page {
 		page = downloads.New(route)
 	case env.RouteRecap:
 		page = recap.New(route)
+	case env.RouteCollection:
+		page = collection.New(route)
 	case env.RouteSettings:
 		page = settings.New(route)
 	case env.RouteDiagnostics:

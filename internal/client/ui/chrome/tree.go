@@ -54,7 +54,7 @@ type SettingsOutline interface {
 // (Liked songs and three playlists), so opening
 // Settings never takes the playlists away.
 const (
-	treeReserveLines  = 5
+	treeReserveLines  = 6
 	treeReserveCovers = 4
 	// treeOutlineLeast is the fewest sections the outline shows; a sidebar too short for
 	// them leaves the outline off and the Settings page keeps its own section chips
@@ -110,7 +110,7 @@ type outlineLine struct {
 
 // tree is the sidebar's navigation tree and its motion.
 type tree struct {
-	places   [5]treePlace
+	places   [6]treePlace
 	settings treePlace
 	folder   treeRow
 	add      treeRow
@@ -143,12 +143,13 @@ func (t *tree) initialize() {
 	if t.places[0].icon != nil {
 		return
 	}
-	t.places = [5]treePlace{
+	t.places = [6]treePlace{
 		{place: sheet.Home, kind: env.RouteHome, icon: look.Icon.Home},
 		{place: sheet.Library, kind: env.RouteLibrary, icon: look.Icon.Library},
 		{place: sheet.Radio, kind: env.RouteRadio, icon: look.Icon.Radio},
 		{place: sheet.Downloads, kind: env.RouteDownloads, icon: look.Icon.Downloads},
 		{place: sheet.Recap, kind: env.RouteRecap, icon: look.Icon.Sparkle},
+		{place: sheet.Collection, kind: env.RouteCollection, icon: look.Icon.Share},
 	}
 	t.settings = treePlace{place: sheet.Settings, kind: env.RouteSettings, icon: look.Icon.Settings}
 	if !t.openSet {
@@ -239,6 +240,8 @@ func treeSelected(current env.Route, collections []sidebarCollection) treeSelect
 		selection.place = 3
 	case env.RouteRecap:
 		selection.place = 4
+	case env.RouteCollection:
+		selection.place = 5
 	case env.RouteSettings:
 		selection.footer = true
 	}
@@ -507,7 +510,7 @@ func treeEntry(gtx layout.Context, e *env.Env, entered time.Time, index int) (in
 	return -int(float32(gtx.Dp(treeSlide))*(1-progress) + .5), progress
 }
 
-// layoutPlace draws one of the four places: its numeral, name, leader and gloss in the
+// layoutPlace draws one of the places: its numeral, name, leader and gloss in the
 // tree; its glyph over its numeral in the rail.
 func (sidebar *Sidebar) layoutPlace(gtx layout.Context, e *env.Env, place *treePlace, m treeMetrics, selected bool, snapshot state.State) {
 	if place.row.click.Clicked(gtx) {

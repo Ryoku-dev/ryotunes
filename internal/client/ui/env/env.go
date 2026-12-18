@@ -31,6 +31,7 @@ const (
 	RouteRadio       RouteKind = "radio"
 	RouteDownloads   RouteKind = "downloads"
 	RouteRecap       RouteKind = "recap"
+	RouteCollection  RouteKind = "collection"
 	RouteSettings    RouteKind = "settings"
 	RouteDiagnostics RouteKind = "diagnostics"
 	RouteArtist      RouteKind = "artist"
