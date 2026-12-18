@@ -78,31 +78,10 @@ func measureHolo(gtx layout.Context, th *Theme, f cardFrame, song CardSong, a *C
 	return c
 }
 
-// holoLabel is the case's label, measured.
-type holoLabel struct {
-	h, pad      int
-	brand       cardBlock
-	serial      cardBlock
-	rarity      cardBlock
-	score, caps cardBlock
-	pip         int
-}
-
-func measureLabel(gtx layout.Context, th *Theme, f cardFrame, song CardSong, fin holoFinish, w int) holoLabel {
-	px := float32(w)
-	sans, mono := th.T.Name.Face, th.T.Mono.Face
-	l := holoLabel{pad: w * 4 / 100, pip: w * 15 / 1000}
-	brand := f
-	brand.ty = newCardType(th, px/1000*1.1)
-	l.brand = record(gtx, cardSignature(th, brand, cardInk(.94)))
-	l.serial = record(gtx, cardLabel(th, holoStyle(mono, font.Normal, px*.03), cardInk(.62), 1, text.Start, "No. "+serial(song.Serial)))
-	l.rarity = record(gtx, cardLabel(th, holoStyle(sans, font.Bold, px*.034), fin.accent(), 1, text.Start, f.look.Rarity.Name()))
-	l.score = record(gtx, cardLabel(th, holoStyle(sans, font.Bold, px*.072), cardInk(.96), 1, text.Start, strconv.Itoa(ScoreOf(song.Plays))))
-	l.caps = record(gtx, cardLabel(th, holoStyle(sans, font.Medium, px*.026), cardInk(.62), 1, text.Start, "score"))
-	left := l.brand.size.Y + l.serial.size.Y
-	right := l.rarity.size.Y + l.score.size.Y
-	l.h = 2*l.pad + max(left+l.pad/2, right)
-	return l
+// caseLean is the case's yaw and pitch at t in the loop.
+func caseLean(t float64) (yaw, pitch float64) {
+	turn := 2 * math.Pi * t
+	return .55 * math.Sin(turn), .4 * math.Sin(turn+1.3)
 }
 
 func serial(n int) string {
@@ -180,47 +159,31 @@ func (fin holoFinish) accent() color.NRGBA {
 	return fin.metal[1]
 }
 
-// holoCase is the case's measure round a card w wide.
-type holoCase struct {
-	w, h, border int
-	label        holoLabel
-	card         holoCard
-}
-
-func measureCase(gtx layout.Context, th *Theme, f cardFrame, song CardSong, a *CardArt, fin holoFinish, w int) holoCase {
-	c := holoCase{border: w * 45 / 1000}
-	c.card = measureHolo(gtx, th, f, song, a, w)
-	c.label = measureLabel(gtx, th, f, song, fin, w)
-	c.w = w + 2*c.border
-	c.h = c.border + c.label.h + c.border*8/10 + c.card.h + c.border
-	return c
-}
-
 func drawCardHolo(gtx layout.Context, th *Theme, f cardFrame, song CardSong, a *CardArt) {
 	wide := f.size.X > f.size.Y
-	// the case fills the card, past the apps' safe margins: those keep
-	// small text from their buttons, and the case's edges are no text
+	// the case fills the card past the apps' side margins, which keep small
+	// text from their buttons; in a story it starts below the top band,
+	// where Instagram and TikTok lay the poster's name over it
 	room := image.Rect(f.size.X*5/100, f.size.Y*5/100, f.size.X*95/100, f.size.Y*95/100)
+	if f.size.Y > f.size.X*3/2 {
+		room.Min.Y = f.size.Y * 10 / 100
+	}
 	if wide {
 		room = image.Rect(f.safe.Min.X, f.size.Y*6/100, f.size.X/2, f.size.Y*94/100)
 	}
 	fin := finishOf(f.look.Rarity, a)
-	w := room.Dx() * 1000 / 1090
+	w := room.Dx() * 1000 / 1150
 	c := measureCase(gtx, th, f, song, a, fin, w)
-	for range 2 {
-		if c.h <= room.Dy() {
-			break
-		}
-		c = measureCase(gtx, th, f, song, a, fin, w*room.Dy()/c.h)
-		w = c.card.w
+	// shrink until it fits: text wraps differently as the card narrows
+	for i := 0; c.h > room.Dy() && i < 4; i++ {
+		w = w*room.Dy()/c.h - 2
+		c = measureCase(gtx, th, f, song, a, fin, w)
 	}
 	centre := f32.Pt(float32(room.Min.X+room.Max.X)/2, float32(room.Min.Y+room.Max.Y)/2)
 
 	// the tilt: one slow lean left and back and a small nod once a loop,
 	// as a case held still in the hand
-	turn := 2 * math.Pi * f.t
-	yaw := .55 * math.Sin(turn)
-	pitch := .4 * math.Sin(turn+1.3)
+	yaw, pitch := caseLean(f.t)
 
 	aura := image.Rect(int(centre.X)-c.w, int(centre.Y)-c.h*7/10, int(centre.X)+c.w, int(centre.Y)+c.h*7/10)
 	blit(gtx, a.glow, aura, .7)
@@ -239,78 +202,6 @@ func drawCardHolo(gtx layout.Context, th *Theme, f cardFrame, song CardSong, a *
 	if wide {
 		drawHoloAside(gtx, th, f, song, a, image.Rect(f.size.X/2+int(40*f.ty.scale), f.safe.Min.Y, f.safe.Max.X, f.safe.Max.Y))
 	}
-}
-
-// drawHoloCase draws the case in its own space, 0,0 at its top left: the
-// acrylic, the label, the card sealed under it, and the light on top.
-func drawHoloCase(gtx layout.Context, th *Theme, f cardFrame, song CardSong, a *CardArt, fin holoFinish, c holoCase, yaw, pitch float64) {
-	bounds := image.Rect(0, 0, c.w, c.h)
-	corner := holoCorner(th, c.w, 0)
-	body := clip.Outline{Path: holoPath(gtx, th, bounds, corner)}.Op().Push(gtx.Ops)
-	paintAll(gtx, palette.WithAlpha(mixColor(a.Deep, cardInk(1), .2), .55))
-	// the label sits in its own recess at the top
-	plate := image.Rect(c.border, c.border, c.w-c.border, c.border+c.label.h)
-	plateCorner := holoCorner(th, c.w, c.border)
-	recess := clip.Outline{Path: holoPath(gtx, th, plate, plateCorner)}.Op().Push(gtx.Ops)
-	paintAll(gtx, mixColor(a.Deep, cardInk(1), .06))
-	recess.Pop()
-	paint.FillShape(gtx.Ops, palette.WithAlpha(fin.accent(), .35), clip.Stroke{Path: holoPath(gtx, th, plate, plateCorner), Width: max(1, float32(c.w)/500)}.Op())
-	drawHoloLabel(gtx, c.label, plate, f, fin)
-
-	at := image.Pt(c.border, c.border+c.label.h+c.border*8/10)
-	cardStack := op.Offset(at).Push(gtx.Ops)
-	drawHoloFace(gtx, th, f, song, a, fin, c.card, yaw, pitch)
-	cardStack.Pop()
-
-	// acrylic: a broad soft light leaning with the tilt, and one bright
-	// sweep crossing the case once a loop
-	gx := float32(c.w) * float32(.35-yaw*.25)
-	gy := float32(c.h) * float32(.25-pitch*.1)
-	blit(gtx, cardSpeck, image.Rect(int(gx)-c.w*7/10, int(gy)-c.w*7/10, int(gx)+c.w*7/10, int(gy)+c.w*7/10), .1)
-	sweep := smoothstep(.12, .5, f.t)
-	if sweep > 0 && sweep < 1 {
-		x := float32(c.w) * float32(-.6+1.9*sweep)
-		streak := op.Affine(f32.AffineId().Rotate(f32.Pt(0, 0), -.45).Offset(f32.Pt(x, -float32(c.h)*.15))).Push(gtx.Ops)
-		blit(gtx, cardStreak, image.Rect(0, 0, c.w/4, c.h*2), float32(.35*math.Sin(math.Pi*sweep)))
-		streak.Pop()
-	}
-	body.Pop()
-	// the acrylic's edges: a bright outer rim and a fainter bevel inside
-	edge := max(1.5, float32(c.w)/320)
-	paint.FillShape(gtx.Ops, cardInk(.38), clip.Stroke{Path: holoPath(gtx, th, bounds, corner), Width: edge}.Op())
-	paint.FillShape(gtx.Ops, cardInk(.12), clip.Stroke{Path: holoPath(gtx, th, bounds.Inset(c.border/3), holoCorner(th, c.w, c.border/3)), Width: edge * .7}.Op())
-}
-
-// drawHoloLabel sets the label: the brand and the card's number on the
-// left; the rarity, its pips and the score on the right.
-func drawHoloLabel(gtx layout.Context, l holoLabel, plate image.Rectangle, f cardFrame, fin holoFinish) {
-	in := plate.Inset(l.pad)
-	place(gtx, l.brand, in.Min)
-	place(gtx, l.serial, image.Pt(in.Min.X, in.Max.Y-l.serial.size.Y))
-	x := in.Max.X - l.rarity.size.X
-	place(gtx, l.rarity, image.Pt(x, in.Min.Y))
-	// five pips, lit as far as the rarity reaches
-	y := in.Min.Y + l.rarity.size.Y/2
-	for i := range 5 {
-		cx := x - l.pip*2 - (4-i)*l.pip*2
-		ink := cardInk(.18)
-		if i <= int(f.look.Rarity) {
-			ink = fin.accent()
-		}
-		var p clip.Path
-		p.Begin(gtx.Ops)
-		r := float32(l.pip) * .62
-		c := f32.Pt(float32(cx), float32(y))
-		p.MoveTo(c.Add(f32.Pt(0, -r)))
-		p.LineTo(c.Add(f32.Pt(r, 0)))
-		p.LineTo(c.Add(f32.Pt(0, r)))
-		p.LineTo(c.Add(f32.Pt(-r, 0)))
-		p.Close()
-		paint.FillShape(gtx.Ops, ink, clip.Outline{Path: p.End()}.Op())
-	}
-	sx := in.Max.X - l.score.size.X
-	place(gtx, l.score, image.Pt(sx, in.Max.Y-l.score.size.Y+l.score.size.Y/8))
-	place(gtx, l.caps, image.Pt(sx-l.caps.size.X-l.pad/3, in.Max.Y-l.caps.size.Y-l.score.size.Y/12))
 }
 
 // holoCorner is the corner of a shape inset into a card w wide, in the
@@ -356,11 +247,11 @@ func drawHoloFace(gtx layout.Context, th *Theme, f cardFrame, song CardSong, a *
 	inner := clip.Outline{Path: holoPath(gtx, th, face, c.face)}.Op().Push(gtx.Ops)
 	if c.fullArt {
 		if a.hasCover {
-			// cropped to its middle, so stickers and writing at the cover's
-			// edges fall outside
-			side := max(face.Dx(), face.Dy()) * 6 / 5
-			mid := face.Min.Add(face.Size().Div(2))
-			blit(gtx, a.cover, image.Rect(mid.X-side/2, mid.Y-side/2, mid.X+side/2, mid.Y+side/2), 1)
+			// the whole cover across the face, never cropped through its own
+			// stickers and writing; its blur fills above and below
+			blit(gtx, a.blur, face, 1)
+			mid := (face.Min.Y + face.Max.Y) / 2
+			blit(gtx, a.cover, image.Rect(face.Min.X, mid-face.Dx()/2, face.Max.X, mid+face.Dx()/2), 1)
 		} else {
 			paintAll(gtx, mixColor(a.Deep, a.Accent, .35))
 		}
@@ -370,15 +261,17 @@ func drawHoloFace(gtx layout.Context, th *Theme, f cardFrame, song CardSong, a *
 			foot = c.verse.Min.Y
 		}
 		head := c.rim + c.pad + c.title.size.Y + c.artist.size.Y
+		// solid under the words so the scrubber reads on any cover; the
+		// fade overlaps the solid by a pixel so no seam shows where they meet
 		shade := func(solid, fade image.Rectangle, toward int) {
-			paint.FillShape(gtx.Ops, palette.WithAlpha(a.Deep, .93), clip.Rect(solid).Op())
+			paint.FillShape(gtx.Ops, a.Deep, clip.Rect(solid).Op())
 			area := clip.Rect(fade).Push(gtx.Ops)
-			paint.LinearGradientOp{Stop1: f32.Pt(0, float32(toward)), Color1: palette.WithAlpha(a.Deep, .93), Stop2: f32.Pt(0, float32(fade.Min.Y+fade.Max.Y-toward)), Color2: palette.WithAlpha(a.Deep, 0)}.Add(gtx.Ops)
+			paint.LinearGradientOp{Stop1: f32.Pt(0, float32(toward)), Color1: a.Deep, Stop2: f32.Pt(0, float32(fade.Min.Y+fade.Max.Y-toward)), Color2: palette.WithAlpha(a.Deep, 0)}.Add(gtx.Ops)
 			paint.PaintOp{}.Add(gtx.Ops)
 			area.Pop()
 		}
-		shade(image.Rect(face.Min.X, face.Min.Y, face.Max.X, head), image.Rect(face.Min.X, head, face.Max.X, head+c.pad*3), head)
-		shade(image.Rect(face.Min.X, foot-c.pad, face.Max.X, face.Max.Y), image.Rect(face.Min.X, foot-c.pad*4, face.Max.X, foot-c.pad), foot-c.pad)
+		shade(image.Rect(face.Min.X, face.Min.Y, face.Max.X, head), image.Rect(face.Min.X, head-1, face.Max.X, head+c.pad*3), head)
+		shade(image.Rect(face.Min.X, foot-c.pad, face.Max.X, face.Max.Y), image.Rect(face.Min.X, foot-c.pad*4, face.Max.X, foot-c.pad+1), foot-c.pad)
 	} else {
 		top := colorToOKLCH(a.swatches[min(1, len(a.swatches)-1)])
 		top.L = .22

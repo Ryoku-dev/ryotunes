@@ -1374,9 +1374,20 @@ redraws once; the section never runs past the song's end.
   below, gliding up a line over 0.6 s as each starts; lit letters show the
   cover lifted bright, a soft glow of its colour follows the sung word), then
   a player row: cover, title and artists, the signature with both times.
-- Holo: the card sealed in a graded case. The label names Ryotunes, the
-  card's number (random per card, `No. 0427`), the rarity with five pips and
-  the score. Rarity is earned by plays in the last 30 days (`play_counts`):
+- Holo: the card sealed in a graded case: a smoked shell with stepped
+  bevels lit from the top left, a near-black insert, a walled label chamber
+  and a sleeve shaped to the card, which drifts a little as the case leans.
+  The label carries a holographic Ryotunes sticker (a diffraction grating
+  with circular grooves: its rainbow moves with the lean), the title,
+  artists, the card's number (random per card, `No. 0427`) and the plays,
+  a barcode (Interleaved 2 of 5) of number, plays and score, and the grade
+  plate: an enamelled plate in a metal frame, a guilloche rosette behind the
+  score, the rarity name over a strip of the sticker's foil, and the score
+  stamped in the rarity's brushed metal, its light running across as the
+  case leans. The label's grade and paper follow the card's finish: ivory,
+  silver, rose silver, pale gold, black. Micro rows of whole copies run
+  along the label foot and the case foot. In a story the case starts 10%
+  down, below the band Instagram and TikTok lay the poster's name over. Rarity is earned by plays in the last 30 days (`play_counts`):
   Common 0, Rare 3, Epic 6, Legendary 12, Mythic 25; score is 100 to 999,
   `100 + 899(1 - e^(-plays/12))`. Finishes: stone, blue silver, violet with
   glitter, Ryoku gold, and a full-art obsidian card with a gold line. Finish
