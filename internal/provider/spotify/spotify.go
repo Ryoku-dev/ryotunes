@@ -100,6 +100,7 @@ type Spotify struct {
 
 	streamMu sync.RWMutex
 	stream   *activeStream
+	prev     *activeStream
 	server   *http.Server
 	baseURL  string
 }

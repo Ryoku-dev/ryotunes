@@ -33,7 +33,6 @@ type activeStream struct {
 
 // Resolve implements provider.Provider by exposing decrypted Ogg Vorbis on loopback.
 func (p *Spotify) Resolve(ctx context.Context, track model.Track, quality model.Quality) (model.Stream, error) {
-	p.closeActiveStream()
 	sess, err := p.session(ctx)
 	if err != nil {
 		return model.Stream{}, err
@@ -82,10 +81,22 @@ func (p *Spotify) Resolve(ctx context.Context, track model.Track, quality model.
 		return model.Stream{}, err
 	}
 	active := &activeStream{token: token, track: bare, reader: decryptor, size: raw.Size() - spotifyOggHeaderOffset, closer: decryptor}
+	p.installStream(active)
+	return model.Stream{URL: p.baseURL + "/stream/" + token + "/" + bare + ".ogg", Codec: "vorbis", Bitrate: bitrate}, nil
+}
+
+// installStream swaps in a ready stream and keeps the previous one readable,
+// so a load racing this resolve still finds its body. Only the stream two
+// swaps back is closed; a failed resolve never touches the playing stream.
+func (p *Spotify) installStream(active *activeStream) {
 	p.streamMu.Lock()
+	stale := p.prev
+	p.prev = p.stream
 	p.stream = active
 	p.streamMu.Unlock()
-	return model.Stream{URL: p.baseURL + "/stream/" + token + "/" + bare + ".ogg", Codec: "vorbis", Bitrate: bitrate}, nil
+	if stale != nil {
+		_ = stale.closer.Close()
+	}
 }
 
 func audiofilespbExtensionKind() extmetadatapb.ExtensionKind {
@@ -158,6 +169,9 @@ func (p *Spotify) serveStream(w http.ResponseWriter, r *http.Request) {
 	p.streamMu.RLock()
 	active := p.stream
 	if active == nil || token != active.token {
+		active = p.prev
+	}
+	if active == nil || token != active.token {
 		p.streamMu.RUnlock()
 		http.NotFound(w, r)
 		return
@@ -192,11 +206,14 @@ func (s sizedReadSeeker) Seek(offset int64, whence int) (int64, error) {
 
 func (p *Spotify) closeActiveStream() {
 	p.streamMu.Lock()
-	old := p.stream
-	p.stream = nil
+	old, prev := p.stream, p.prev
+	p.stream, p.prev = nil, nil
 	p.streamMu.Unlock()
 	if old != nil {
 		_ = old.closer.Close()
+	}
+	if prev != nil {
+		_ = prev.closer.Close()
 	}
 }
 

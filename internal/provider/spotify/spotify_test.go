@@ -16,6 +16,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"testing"
 	"time"
@@ -132,6 +133,99 @@ func TestServeSeekableRange(t *testing.T) {
 	}
 	if got := response.Header().Get("Content-Range"); got != "bytes 3-6/10" {
 		t.Fatalf("Content-Range = %q", got)
+	}
+}
+
+type countedCloser struct{ calls atomic.Int32 }
+
+func (c *countedCloser) Close() error { c.calls.Add(1); return nil }
+
+func testActiveStream(token string, closer io.Closer) *activeStream {
+	payload := []byte("payload-" + token)
+	raw := append(bytes.Repeat([]byte{0}, int(spotifyOggHeaderOffset)), payload...)
+	return &activeStream{token: token, track: "track", reader: bytes.NewReader(raw), size: int64(len(payload)), closer: closer}
+}
+
+func TestConcurrentInstallsCloseEveryReplacedStreamOnce(t *testing.T) {
+	p := &Spotify{}
+	const count = 8
+	closers := make([]*countedCloser, count)
+	streams := make([]*activeStream, count)
+	var wg sync.WaitGroup
+	for i := range count {
+		closers[i] = &countedCloser{}
+		streams[i] = testActiveStream(fmt.Sprintf("t%d", i), closers[i])
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			p.installStream(streams[i])
+		}()
+	}
+	wg.Wait()
+	survivors := map[string]bool{p.stream.token: true, p.prev.token: true}
+	for i, closer := range closers {
+		want := int32(1)
+		if survivors[streams[i].token] {
+			want = 0
+		}
+		if got := closer.calls.Load(); got != want {
+			t.Errorf("stream %d closed %d times, want %d", i, got, want)
+		}
+	}
+	server := httptest.NewServer(http.HandlerFunc(p.serveStream))
+	defer server.Close()
+	for _, active := range []*activeStream{p.stream, p.prev} {
+		response, err := server.Client().Get(server.URL + "/stream/" + active.token + "/track.ogg")
+		if err != nil {
+			t.Fatal(err)
+		}
+		body, _ := io.ReadAll(response.Body)
+		response.Body.Close()
+		if response.StatusCode != http.StatusOK || string(body) != "payload-"+active.token {
+			t.Fatalf("token %s: status %d body %q", active.token, response.StatusCode, body)
+		}
+	}
+	response, err := server.Client().Get(server.URL + "/stream/missing/track.ogg")
+	if err != nil {
+		t.Fatal(err)
+	}
+	response.Body.Close()
+	if response.StatusCode != http.StatusNotFound {
+		t.Fatalf("unknown token status = %d", response.StatusCode)
+	}
+}
+
+func TestFailedResolveKeepsThePlayingStream(t *testing.T) {
+	p := &Spotify{}
+	closer := &countedCloser{}
+	p.installStream(testActiveStream("playing", closer))
+	server := httptest.NewServer(http.HandlerFunc(p.serveStream))
+	defer server.Close()
+	_, err := p.Resolve(context.Background(), model.Track{VideoID: "spotify:track:2FY7b99s15jUprqC0M5NCT"}, model.QualityAuto)
+	if !errors.Is(err, providerapi.ErrSignInRequired) {
+		t.Fatalf("Resolve error = %v, want sign-in required", err)
+	}
+	if closer.calls.Load() != 0 {
+		t.Fatal("failed resolve closed the playing stream")
+	}
+	response, err := server.Client().Get(server.URL + "/stream/playing/track.ogg")
+	if err != nil {
+		t.Fatal(err)
+	}
+	response.Body.Close()
+	if response.StatusCode != http.StatusOK {
+		t.Fatalf("playing token status = %d, want 200", response.StatusCode)
+	}
+}
+
+func TestCloseActiveStreamClosesBothSlots(t *testing.T) {
+	p := &Spotify{}
+	first, second := &countedCloser{}, &countedCloser{}
+	p.installStream(testActiveStream("first", first))
+	p.installStream(testActiveStream("second", second))
+	p.closeActiveStream()
+	if first.calls.Load() != 1 || second.calls.Load() != 1 || p.stream != nil || p.prev != nil {
+		t.Fatalf("first=%d second=%d stream=%v prev=%v", first.calls.Load(), second.calls.Load(), p.stream, p.prev)
 	}
 }
 
