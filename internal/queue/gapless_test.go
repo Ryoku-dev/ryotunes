@@ -165,3 +165,40 @@ func TestConcurrentPrimesSerialize(t *testing.T) {
 		t.Fatalf("clears=%d prefetched=%v, want one clear and one b prefetch per serialized prime", clears, prefetched)
 	}
 }
+
+type loudnessProvider struct {
+	*fakeProvider
+	loudness map[string]float64
+}
+
+func (p *loudnessProvider) Resolve(ctx context.Context, track model.Track, quality model.Quality) (model.Stream, error) {
+	stream, err := p.fakeProvider.Resolve(ctx, track, quality)
+	if db, ok := p.loudness[track.VideoID]; ok {
+		stream.LoudnessDB = &db
+	}
+	return stream, err
+}
+
+// The gapless start inherits the previous track's loudness gain in mpv's af
+// chain; adoption must apply the primed stream's own measurement.
+func TestGaplessAdoptionAppliesPrimedLoudness(t *testing.T) {
+	p := &loudnessProvider{fakeProvider: &fakeProvider{}, loudness: map[string]float64{"a": -9, "b": -1}}
+	q, transport := testQueue(t, p.fakeProvider, &fakeHooks{})
+	q.registry = provider.NewRegistry(p)
+	q.state.items = tracks("a", "b", "c")
+	if err := q.PlayIndex(context.Background(), 0); err != nil {
+		t.Fatal(err)
+	}
+	q.wg.Wait()
+	if transport.loudness == nil || *transport.loudness != -9 {
+		t.Fatalf("loudness=%v, want a's -9 while a plays", transport.loudness)
+	}
+	q.handlePlayerEvent(player.Event{Kind: player.EndOfFile})
+	q.wg.Wait()
+	if q.state.current != 1 || len(transport.loaded) != 1 {
+		t.Fatalf("current=%d loads=%d, want b adopted gaplessly", q.state.current, len(transport.loaded))
+	}
+	if transport.loudness == nil || *transport.loudness != -1 {
+		t.Fatalf("loudness=%v, want b's -1 after the adoption", transport.loudness)
+	}
+}

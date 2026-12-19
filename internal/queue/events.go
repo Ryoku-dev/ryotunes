@@ -193,6 +193,7 @@ func (q *Queue) adoptPrimed(index int, generation uint64) bool {
 		return false
 	}
 	item := q.state.items[index]
+	loudness := q.primed.loudness
 	start := &playbackStart{track: item}
 	if q.state.sourceID != nil && !item.Queued && !item.QueuedEnd && !item.Autoplay {
 		start.playlistID = *q.state.sourceID
@@ -210,6 +211,8 @@ func (q *Queue) adoptPrimed(index int, generation uint64) bool {
 	now := q.nowPlayingLocked()
 	queueIndex := q.indexLocked()
 	q.mu.Unlock()
+	// the gapless start kept the previous track's gain in mpv's af chain
+	q.player.SetLoudness(loudness)
 	q.persistPosition(true)
 	q.bus.Emit(protocol.EventNowPlaying, now)
 	q.bus.Emit(protocol.EventQueueIndex, queueIndex)

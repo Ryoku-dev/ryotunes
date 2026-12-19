@@ -68,6 +68,7 @@ type primedLookahead struct {
 	index      int
 	generation uint64
 	videoID    string
+	loudness   *float64
 }
 
 // Ratings knows the rating of a track whose provider sent none, such as the
