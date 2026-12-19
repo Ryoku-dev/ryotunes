@@ -413,7 +413,13 @@ func (p *Spotify) authorize(ctx context.Context) (string, string, error) {
 		}
 	})}
 	go func() { _ = server.Serve(listener) }()
-	defer server.Close()
+	// Close cuts the connection before the page is flushed; wait for the
+	// active handler so the browser always sees the answer.
+	defer func() {
+		shutdown, stop := context.WithTimeout(context.Background(), time.Second)
+		defer stop()
+		_ = server.Shutdown(shutdown)
+	}()
 
 	wait, cancel := context.WithTimeout(ctx, 300*time.Second)
 	defer cancel()
