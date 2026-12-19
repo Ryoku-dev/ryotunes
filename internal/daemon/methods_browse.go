@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"sort"
 	"strings"
 
 	"github.com/ryoku-dev/ryotunes/internal/model"
@@ -55,23 +56,75 @@ func getHome(ctx context.Context, a *App, p protocol.HomeParams) (model.Feed, er
 	if p.Params != nil {
 		params = *p.Params
 	}
-	feed, err := a.YouTube.Home(ctx, params)
-	if err != nil || p.Params != nil {
-		return feed, err
+	ytFeed, ytErr := a.YouTube.Home(ctx, params)
+	if p.Params != nil {
+		// A chip filter is YouTube Music's own feed.
+		return ytFeed, ytErr
 	}
+	// Each signed-in provider contributes its shelves whether or not YouTube loaded.
+	var extras []homeContribution
 	if a.Spotify.Status().SignedIn {
-		if extra, extraErr := a.Spotify.Home(ctx, ""); extraErr == nil {
-			feed.Sections = append(feed.Sections, extra.Sections...)
-		}
+		feed, err := a.Spotify.Home(ctx, "")
+		extras = append(extras, homeContribution{model.ProviderSpotify, feed, err})
 	}
 	if a.SoundCloud.Status().SignedIn {
-		if extra, extraErr := a.SoundCloud.Home(ctx, ""); extraErr == nil {
-			feed.Sections = append(feed.Sections, extra.Sections...)
-		}
+		feed, err := a.SoundCloud.Home(ctx, "")
+		extras = append(extras, homeContribution{model.ProviderSoundCloud, feed, err})
 	}
 	if a.Tidal.Status().SignedIn {
-		if extra, extraErr := a.Tidal.Home(ctx, ""); extraErr == nil {
-			feed.Sections = append(feed.Sections, extra.Sections...)
+		feed, err := a.Tidal.Home(ctx, "")
+		extras = append(extras, homeContribution{model.ProviderTidal, feed, err})
+	}
+	for _, extra := range extras {
+		if extra.err != nil {
+			a.Log.Warn("provider Home failed", "provider", extra.id, "error", extra.err)
+		}
+	}
+	return mergeHome(selected.ID(), ytFeed, ytErr, extras)
+}
+
+// homeContribution is one signed-in provider's Home result.
+type homeContribution struct {
+	id   model.Provider
+	feed model.Feed
+	err  error
+}
+
+// mergeHome builds the merged Home feed. YouTube is the spine when it loads, but a
+// YouTube failure no longer hides signed-in extras, and the selected provider's
+// shelves lead. Only a total failure is an error.
+func mergeHome(selected model.Provider, ytFeed model.Feed, ytErr error, extras []homeContribution) (model.Feed, error) {
+	// The selected provider's shelves lead the merged feed.
+	sort.SliceStable(extras, func(i, j int) bool {
+		return extras[i].id == selected && extras[j].id != selected
+	})
+	if ytErr != nil {
+		var feed model.Feed
+		for _, extra := range extras {
+			if extra.err == nil {
+				feed.Sections = append(feed.Sections, extra.feed.Sections...)
+			}
+		}
+		if len(feed.Sections) == 0 {
+			// Nothing loaded: report the selected provider's failure when it has one.
+			for _, extra := range extras {
+				if extra.id == selected && extra.err != nil {
+					return model.Feed{}, providerError(extra.id, extra.err)
+				}
+			}
+			return model.Feed{}, ytErr
+		}
+		return feed, nil
+	}
+	feed := ytFeed
+	for _, extra := range extras {
+		if extra.err != nil {
+			continue
+		}
+		if extra.id == selected {
+			feed.Sections = append(extra.feed.Sections, feed.Sections...)
+		} else {
+			feed.Sections = append(feed.Sections, extra.feed.Sections...)
 		}
 	}
 	return feed, nil
@@ -178,7 +231,7 @@ func getPlaylist(ctx context.Context, a *App, p protocol.PlaylistParams) (model.
 	}
 	return page, providerError(pr.ID(), err)
 }
-func smartPlaylist(ctx context.Context, a *App, id string) (model.PlaylistPage, error) {
+func smartPlaylist(_ context.Context, a *App, id string) (model.PlaylistPage, error) {
 	var title, subtitle string
 	var items []model.Track
 	switch id {
