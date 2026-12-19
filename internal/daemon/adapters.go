@@ -168,24 +168,72 @@ func (s youtubeDownloadSearcher) Match(ctx context.Context, spotifyID, title, ar
 func spotifyDownloadMatch(title, artists string, sourceMS int64, candidate model.Track) bool {
 	want, got := matchTokens(title), matchTokens(candidate.Title)
 	// A shared generic word alone is not the same song, so the bar sits
-	// above half of the source title's words.
-	if tokenCoverage(want, got) < 0.6 {
+	// above half of the source title's words. Spotify suffixes like
+	// "- Remastered 2011" or "(feat. X)" may fall away: the base title
+	// without them can reach the bar instead.
+	coverage := max(tokenCoverage(want, got), tokenCoverage(matchTokens(baseTitle(title)), got))
+	if coverage < 0.6 {
 		return false
 	}
-	lead := matchTokens(strings.Split(artists, ",")[0])
-	if tokenCoverage(lead, matchTokens(candidate.Artists)) < 0.5 {
-		return false
+	durationAgrees := false
+	if sourceMS > 0 && candidate.Duration != nil {
+		if seconds, ok := parseClockDuration(*candidate.Duration); ok && seconds > 0 {
+			if math.Abs(seconds-float64(sourceMS)/1000) > 3 {
+				return false
+			}
+			durationAgrees = true
+		}
+	}
+	leadName := strings.Split(artists, ",")[0]
+	if tokenCoverage(matchTokens(leadName), matchTokens(candidate.Artists)) < 0.5 {
+		// The two services may give the artist in different scripts, one
+		// kanji and one romanized. A full title match at the same length
+		// stands in for the artist then.
+		if coverage < 1 || !durationAgrees || hasCJK(leadName) == hasCJK(candidate.Artists) {
+			return false
+		}
 	}
 	if variantCut(got) && !variantCut(want) {
 		return false
 	}
-	if sourceMS > 0 && candidate.Duration != nil {
-		if seconds, ok := parseClockDuration(*candidate.Duration); ok && seconds > 0 &&
-			math.Abs(seconds-float64(sourceMS)/1000) > 3 {
-			return false
+	return true
+}
+
+// baseTitle drops Spotify's usual title suffixes: a " - ..." tail and any
+// (...) or [...] group, so "- Remastered 2011" or "(feat. X)" does not sink
+// the coverage of the real title.
+func baseTitle(title string) string {
+	if i := strings.Index(title, " - "); i >= 0 {
+		title = title[:i]
+	}
+	var clean strings.Builder
+	depth := 0
+	for _, r := range title {
+		switch r {
+		case '(', '[':
+			depth++
+		case ')', ']':
+			if depth > 0 {
+				depth--
+			}
+		default:
+			if depth == 0 {
+				clean.WriteRune(r)
+			}
 		}
 	}
-	return true
+	return clean.String()
+}
+
+// hasCJK reports whether a name carries Han, Hangul or kana letters, the
+// scripts the other service may romanize.
+func hasCJK(value string) bool {
+	for _, r := range value {
+		if unicode.In(r, unicode.Han, unicode.Hangul, unicode.Hiragana, unicode.Katakana) {
+			return true
+		}
+	}
+	return false
 }
 
 // matchTokens lowercases a name and splits it into words, dropping accents

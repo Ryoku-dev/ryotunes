@@ -42,6 +42,21 @@ func TestSpotifyDownloadMatch(t *testing.T) {
 		{"unknown candidate duration", "Song Title", "Artist Name", ms, matchSong("Song Title", "Artist Name", ""), true},
 		{"accents", "Café Song", "Motörhead", ms, matchSong("Cafe Song", "Motorhead", "3:20"), true},
 		{"lead artist among credits", "Song Title", "Artist Name, Other Person", ms, matchSong("Song Title", "Other Person, Artist Name", "3:20"), true},
+		{"spotify remaster suffix", "Bohemian Rhapsody - Remastered 2011", "Queen", ms, matchSong("Bohemian Rhapsody", "Queen", "3:20"), true},
+		{"spotify radio edit suffix", "Song Title - Radio Edit", "Artist Name", ms, matchSong("Song Title", "Artist Name", "3:20"), true},
+		{"spotify feat suffix", "rockstar (feat. 21 Savage)", "Post Malone", ms, matchSong("rockstar", "Post Malone", "3:20"), true},
+		{"spotify with suffix", "Stay (with Justin Bieber)", "The Kid LAROI", ms, matchSong("Stay", "The Kid LAROI", "3:20"), true},
+		{"spotify bracket suffix", "Song Title [Remastered 2011]", "Artist Name", ms, matchSong("Song Title", "Artist Name", "3:20"), true},
+		{"suffix strip keeps wrong song out", "Song Title - Remastered 2011", "Artist Name", ms, matchSong("Other Song", "Artist Name", "3:20"), false},
+		{"live suffix still asks for live", "Song Title - Live", "Artist Name", ms, matchSong("Song Title (Live)", "Artist Name", "3:20"), true},
+		{"kanji artist romanized candidate", "Lemon", "米津玄師", ms, matchSong("Lemon", "Kenshi Yonezu", "3:20"), true},
+		{"kanji title and artist", "残酷な天使のテーゼ", "高橋洋子", ms, matchSong("残酷な天使のテーゼ", "Yoko Takahashi", "3:20"), true},
+		{"hangul artist romanized candidate", "노래", "가수", ms, matchSong("노래", "Singer", "3:20"), true},
+		{"same script different artist", "Lemon", "Kenshi Yonezu", ms, matchSong("Lemon", "Other Singer", "3:20"), false},
+		{"same script kanji different artist", "Lemon", "米津玄師", ms, matchSong("Lemon", "別的歌手", "3:20"), false},
+		{"script mismatch without source duration", "Lemon", "米津玄師", 0, matchSong("Lemon", "Kenshi Yonezu", "3:20"), false},
+		{"script mismatch duration too far", "Lemon", "米津玄師", ms, matchSong("Lemon", "Kenshi Yonezu", "4:00"), false},
+		{"script mismatch needs full title", "Lemon Tree Song", "米津玄師", ms, matchSong("Lemon Tree", "Kenshi Yonezu", "3:20"), false},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
