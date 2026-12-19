@@ -60,6 +60,8 @@ type Spotify struct {
 	sess    *session.Session
 	name    string
 	premium bool
+	// restoreErr is the last startup restore failure, kept for late clients.
+	restoreErr string
 	// profileRecheck is set while the product is unknown (the profile check
 	// was rate limited or failed): the next session use after it asks again.
 	profileRecheck time.Time
@@ -154,6 +156,8 @@ func (p *Spotify) Status() model.SpotifyStatus {
 	if p.sess != nil {
 		status.Name = new(p.name)
 		status.Premium = new(p.premium)
+	} else if p.restoreErr != "" {
+		status.Error = new(p.restoreErr)
 	}
 	return status
 }
@@ -238,20 +242,30 @@ func (p *Spotify) recheckProfile(ctx context.Context, owner *session.Session, ac
 		retry = profileRetryDefault
 	}
 	p.mu.Lock()
-	defer p.mu.Unlock()
 	if p.sess != owner {
-		return p.premium
+		premium := p.premium
+		p.mu.Unlock()
+		return premium
 	}
 	if retry > 0 {
 		p.profileRecheck = time.Now().Add(retry)
-		return p.premium
+		premium := p.premium
+		p.mu.Unlock()
+		return premium
 	}
 	p.profileRecheck = time.Time{}
+	oldName, oldPremium := p.name, p.premium
 	p.premium = profile.Product == "premium"
 	if profile.DisplayName != "" {
 		p.name = profile.DisplayName
 	}
-	return p.premium
+	name, premium := p.name, p.premium
+	changed := name != oldName || premium != oldPremium
+	p.mu.Unlock()
+	if changed {
+		p.emitAuth("profile", nil, &name, &premium, nil)
+	}
+	return premium
 }
 
 func (p *Spotify) recoverSession(ctx context.Context, dead *session.Session) (*session.Session, error) {
@@ -324,6 +338,7 @@ func (p *Spotify) installSession(sess *session.Session, profile accountProfile) 
 	p.name = profile.DisplayName
 	p.premium = profile.Product == "premium" || profile.Product == ""
 	p.profileRecheck = profile.recheckAt
+	p.restoreErr = ""
 	p.mu.Unlock()
 	if old != nil && old != sess {
 		old.Close()
@@ -339,12 +354,13 @@ func (p *Spotify) clearSession() *session.Session {
 	p.name = ""
 	p.premium = false
 	p.profileRecheck = time.Time{}
+	p.restoreErr = ""
 	p.mu.Unlock()
 	return old
 }
 
-func (p *Spotify) emitAuth(state string, url, name, message *string) {
-	p.events.Emit(protocol.EventSpotifyAuth, model.SpotifyAuthEvent{State: state, URL: url, Name: name, Message: message})
+func (p *Spotify) emitAuth(state string, url, name *string, premium *bool, message *string) {
+	p.events.Emit(protocol.EventSpotifyAuth, model.SpotifyAuthEvent{State: state, URL: url, Name: name, Premium: premium, Message: message})
 }
 
 func fileExists(path string) bool {

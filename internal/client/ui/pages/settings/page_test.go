@@ -93,6 +93,26 @@ func (h *harness) click(at f32.Point) {
 	)
 }
 
+func TestSpotifyDetailClaimsThePlanOnlyWhenKnown(t *testing.T) {
+	premium, free, name := true, false, "Nero"
+	for _, test := range []struct {
+		name   string
+		status state.SpotifyState
+		want   string
+	}{
+		{"premium", state.SpotifyState{SpotifyStatus: model.SpotifyStatus{Name: &name, Premium: &premium}}, "Nero · Premium"},
+		{"free", state.SpotifyState{SpotifyStatus: model.SpotifyStatus{Name: &name, Premium: &free}}, "Nero · Spotify Premium is needed to play."},
+		{"unknown", state.SpotifyState{SpotifyStatus: model.SpotifyStatus{Name: &name}}, "Nero"},
+		{"no name", state.SpotifyState{}, "Spotify"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			if got := spotifyDetail(test.status); got != test.want {
+				t.Fatalf("detail = %q, want %q", got, test.want)
+			}
+		})
+	}
+}
+
 func TestStyleClaimsFollowAChangedDesktop(t *testing.T) {
 	h := newHarness(t, image.Pt(900, 2400))
 	h.frame(h.section("appearance"))

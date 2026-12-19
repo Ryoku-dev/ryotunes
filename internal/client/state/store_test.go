@@ -191,7 +191,7 @@ func TestPositionEventUpdatesRawPositionDuringSeekHold(t *testing.T) {
 
 func TestSpotifyRestoreEventWinsOpeningSnapshot(t *testing.T) {
 	store := NewEmpty()
-	if err := store.Apply(protocol.EventSpotifyAuth, json.RawMessage(`{"state":"restored"}`)); err != nil {
+	if err := store.Apply(protocol.EventSpotifyAuth, json.RawMessage(`{"state":"restored","name":"Nero","premium":true}`)); err != nil {
 		t.Fatal(err)
 	}
 	store.ApplySnapshot(protocol.Snapshot{Spotify: model.SpotifyStatus{SignedIn: false, Stored: true}})
@@ -199,11 +199,41 @@ func TestSpotifyRestoreEventWinsOpeningSnapshot(t *testing.T) {
 	if !got.SignedIn || !got.Stored || got.Premium == nil || !*got.Premium {
 		t.Fatalf("restore was overwritten by opening snapshot: %#v", got)
 	}
+	if got.Name == nil || *got.Name != "Nero" {
+		t.Fatalf("restore lost the account name: %#v", got)
+	}
 
 	store.ApplySnapshot(protocol.Snapshot{Spotify: model.SpotifyStatus{SignedIn: false, Stored: false}})
 	got = store.Snapshot().Spotify
 	if got.SignedIn || got.Stored {
 		t.Fatalf("later reconnect snapshot did not become authoritative: %#v", got)
+	}
+}
+
+func TestSpotifyPlanAndNameArriveByEvent(t *testing.T) {
+	premium := true
+	store := New(protocol.Snapshot{Spotify: model.SpotifyStatus{SignedIn: true, Stored: true, Premium: &premium}})
+	if err := store.Apply(protocol.EventSpotifyAuth, json.RawMessage(`{"state":"profile","name":"New name","premium":false}`)); err != nil {
+		t.Fatal(err)
+	}
+	got := store.Snapshot().Spotify
+	if !got.SignedIn || got.Premium == nil || *got.Premium || got.Name == nil || *got.Name != "New name" {
+		t.Fatalf("profile event did not update the plan and name: %#v", got)
+	}
+	if err := store.Apply(protocol.EventSpotifyAuth, json.RawMessage(`{"state":"signed_in","name":"Nero","premium":false}`)); err != nil {
+		t.Fatal(err)
+	}
+	if got := store.Snapshot().Spotify; got.Premium == nil || *got.Premium {
+		t.Fatalf("sign-in did not carry the plan: %#v", got)
+	}
+}
+
+func TestSpotifySnapshotCarriesTheRestoreError(t *testing.T) {
+	message := "Spotify could not be reached; Ryotunes will keep trying"
+	store := NewEmpty()
+	store.ApplySnapshot(protocol.Snapshot{Spotify: model.SpotifyStatus{Stored: true, Error: &message}})
+	if got := store.Snapshot().Spotify; got.Error != message {
+		t.Fatalf("restore error = %q, want it kept for a late client", got.Error)
 	}
 }
 

@@ -543,7 +543,11 @@ func (s *Store) applySnapshotLocked(snapshot protocol.Snapshot, now time.Time) {
 	s.state.Equalizer = snapshot.Equalizer
 	s.state.Provider = snapshot.Provider
 	if !s.spotifyEventSeen {
-		s.state.Spotify = SpotifyState{SpotifyStatus: snapshot.Spotify}
+		spotify := SpotifyState{SpotifyStatus: snapshot.Spotify}
+		if snapshot.Spotify.Error != nil {
+			spotify.Error = *snapshot.Spotify.Error
+		}
+		s.state.Spotify = spotify
 	}
 	if !s.soundCloudEventSeen {
 		s.state.SoundCloud = SoundCloudState{SoundCloudStatus: snapshot.SoundCloud}
@@ -788,6 +792,7 @@ func (s *Store) reduceSpotifyLocked(event model.SpotifyAuthEvent) {
 	case "signed_in":
 		wasSignedIn := state.SignedIn
 		state.SignedIn, state.Stored, state.Name, state.Flow, state.URL, state.Error = true, true, event.Name, "", "", ""
+		state.Premium = event.Premium
 		s.setAuthFlowLocked(model.ProviderSpotify, AuthFlow{})
 		if !wasSignedIn {
 			message := "Signed in to Spotify"
@@ -797,8 +802,16 @@ func (s *Store) reduceSpotifyLocked(event model.SpotifyAuthEvent) {
 			s.setToastLocked(message, ToastSuccess)
 		}
 	case "restored":
-		state.SignedIn, state.Stored, state.Premium, state.Flow, state.URL, state.Error = true, true, new(true), "", "", ""
+		state.SignedIn, state.Stored, state.Flow, state.URL, state.Error = true, true, "", "", ""
+		state.Name, state.Premium = event.Name, event.Premium
 		s.setAuthFlowLocked(model.ProviderSpotify, AuthFlow{})
+	case "profile":
+		if event.Name != nil {
+			state.Name = event.Name
+		}
+		if event.Premium != nil {
+			state.Premium = event.Premium
+		}
 	case "restore_failed":
 		wasSignedIn := state.SignedIn
 		state.SignedIn, state.Stored, state.Flow, state.URL = false, true, "", ""
@@ -1089,6 +1102,7 @@ func cloneAccount(account model.Account) model.Account {
 func cloneSpotifyState(state SpotifyState) SpotifyState {
 	state.Name = clonePtr(state.Name)
 	state.Premium = clonePtr(state.Premium)
+	state.SpotifyStatus.Error = clonePtr(state.SpotifyStatus.Error)
 	return state
 }
 

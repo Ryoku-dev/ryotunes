@@ -6,6 +6,8 @@ type SpotifyStatus struct {
 	Stored   bool    `json:"stored"`
 	Name     *string `json:"name"`
 	Premium  *bool   `json:"premium"`
+	// Error is the last restore failure, kept for clients that connect late.
+	Error *string `json:"error"`
 }
 
 // SoundCloudStatus is the SoundCloud account snapshot.
@@ -27,6 +29,7 @@ type SpotifyAuthEvent struct {
 	State   string  `json:"state"`
 	URL     *string `json:"url,omitempty"`
 	Name    *string `json:"name,omitempty"`
+	Premium *bool   `json:"premium,omitempty"`
 	Message *string `json:"message,omitempty"`
 }
 

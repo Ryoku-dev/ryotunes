@@ -11,6 +11,9 @@ import (
 	"time"
 
 	"github.com/devgianlu/go-librespot/session"
+	"github.com/ryoku-dev/ryotunes/internal/bus"
+	"github.com/ryoku-dev/ryotunes/internal/model"
+	"github.com/ryoku-dev/ryotunes/internal/protocol"
 )
 
 // profileServer answers every request, whatever its host, from handler, so
@@ -91,7 +94,12 @@ func TestProfileRecheckWaitsThenRecordsThePlan(t *testing.T) {
 			fmt.Fprint(response, `{"display_name":"Fixture","product":"free"}`)
 		}
 	})
-	provider := newTestProvider(t, Options{DataDir: t.TempDir(), HTTPClient: client})
+	events := make(chan model.SpotifyAuthEvent, 4)
+	provider := newTestProvider(t, Options{DataDir: t.TempDir(), HTTPClient: client, Events: bus.SinkFunc(func(event string, value any) {
+		if event == protocol.EventSpotifyAuth {
+			events <- value.(model.SpotifyAuthEvent)
+		}
+	})})
 	owner := new(session.Session)
 	provider.installSession(owner, accountProfile{DisplayName: "fixture", recheckAt: time.Now().Add(-time.Second)})
 
@@ -127,6 +135,15 @@ func TestProfileRecheckWaitsThenRecordsThePlan(t *testing.T) {
 	// Browsing keeps working on a Free account; the queue refuses playback.
 	if sess, err := provider.session(context.Background()); err != nil || sess == nil {
 		t.Fatalf("a Free account cannot browse: %v", err)
+	}
+	// The client hears the new plan without waiting for a reconnect.
+	select {
+	case event := <-events:
+		if event.State != "profile" || event.Premium == nil || *event.Premium || event.Name == nil || *event.Name != "Fixture" {
+			t.Fatalf("profile event = %#v, want the Free plan and name", event)
+		}
+	default:
+		t.Fatal("the plan change sent no profile event")
 	}
 }
 

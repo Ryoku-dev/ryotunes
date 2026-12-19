@@ -107,12 +107,7 @@ func (p *page) spotifyRow(e *env.Env, snapshot state.State) layout.Widget {
 	switch {
 	case snapshot.Spotify.SignedIn:
 		tone, claim = palette.Alive, "Connected"
-		detail = valueOr(snapshot.Spotify.Name, "Spotify")
-		if snapshot.Spotify.Premium != nil && !*snapshot.Spotify.Premium {
-			detail += " · Premium is required for playback."
-		} else {
-			detail += " · Premium"
-		}
+		detail = spotifyDetail(snapshot.Spotify)
 	case flow.Error != "":
 		tone, claim, detail = palette.Failed, "Failed", flow.Error
 	case flow.Waiting:
@@ -323,4 +318,18 @@ func valueOr(value *string, fallback string) string {
 		return *value
 	}
 	return fallback
+}
+
+// spotifyDetail is the account line under the Spotify row: the name, then
+// the plan only when it is known, so an unknown plan never reads as Premium.
+func spotifyDetail(spotify state.SpotifyState) string {
+	detail := valueOr(spotify.Name, "Spotify")
+	if spotify.Premium != nil {
+		if *spotify.Premium {
+			detail += " · Premium"
+		} else {
+			detail += " · Spotify Premium is needed to play."
+		}
+	}
+	return detail
 }

@@ -81,7 +81,8 @@ func (p *Spotify) Restore(ctx context.Context) error {
 	if err != nil {
 		p.log.Warn("Spotify restore failed", "error", err, "cause", errorCause(err))
 		message := "Spotify sign-in no longer works: " + err.Error()
-		p.emitAuth("restore_failed", nil, nil, &message)
+		p.setRestoreError(message)
+		p.emitAuth("restore_failed", nil, nil, nil, &message)
 		return err
 	}
 	p.authMu.Lock()
@@ -94,7 +95,8 @@ func (p *Spotify) Restore(ctx context.Context) error {
 		p.authMu.Unlock()
 		sess.Close()
 		message := "Spotify sign-in no longer works: " + err.Error()
-		p.emitAuth("restore_failed", nil, nil, &message)
+		p.setRestoreError(message)
+		p.emitAuth("restore_failed", nil, nil, nil, &message)
 		return err
 	}
 	current := p.installSession(sess, profile)
@@ -102,8 +104,16 @@ func (p *Spotify) Restore(ctx context.Context) error {
 	if !current {
 		return nil
 	}
-	p.emitAuth("restored", nil, nil, nil)
+	name := profile.DisplayName
+	premium := profile.Product == "premium" || profile.Product == ""
+	p.emitAuth("restored", nil, &name, &premium, nil)
 	return nil
+}
+
+func (p *Spotify) setRestoreError(message string) {
+	p.mu.Lock()
+	p.restoreErr = message
+	p.mu.Unlock()
 }
 
 // SignIn starts one PKCE authorization flow and returns immediately.
@@ -119,7 +129,7 @@ func (p *Spotify) SignIn(_ context.Context) (bool, error) {
 		url := p.authURL
 		p.authMu.Unlock()
 		if url != "" {
-			p.emitAuth("url", &url, nil, nil)
+			p.emitAuth("url", &url, nil, nil, nil)
 		}
 		return true, nil
 	}
@@ -142,7 +152,7 @@ func (p *Spotify) SignIn(_ context.Context) (bool, error) {
 		if err != nil && ctx.Err() == nil {
 			p.log.Warn("Spotify sign-in failed", "error", err, "cause", errorCause(err))
 			message := "Spotify sign-in failed: " + err.Error()
-			p.emitAuth("error", nil, nil, &message)
+			p.emitAuth("error", nil, nil, nil, &message)
 		}
 	}()
 	return true, nil
@@ -168,7 +178,7 @@ func (p *Spotify) SignOut() error {
 			joined = errors.Join(joined, err)
 		}
 	}
-	p.emitAuth("signed_out", nil, nil, nil)
+	p.emitAuth("signed_out", nil, nil, nil, nil)
 	return joined
 }
 
@@ -222,7 +232,8 @@ func (p *Spotify) signIn(ctx context.Context, generation uint64) error {
 	}
 	p.authMu.Unlock()
 	name := profile.DisplayName
-	p.emitAuth("signed_in", nil, &name, nil)
+	premium := profile.Product == "premium" || profile.Product == ""
+	p.emitAuth("signed_in", nil, &name, &premium, nil)
 	return nil
 }
 
@@ -302,7 +313,7 @@ func (p *Spotify) authorize(ctx context.Context) (string, string, error) {
 	}
 	p.authURL = authURL
 	p.authMu.Unlock()
-	p.emitAuth("url", &authURL, nil, nil)
+	p.emitAuth("url", &authURL, nil, nil, nil)
 
 	type callback struct {
 		code, state, oauthError string

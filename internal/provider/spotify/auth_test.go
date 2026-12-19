@@ -288,6 +288,10 @@ func TestRestoreFailureKeepsStoredCredentialsAndEmitsReason(t *testing.T) {
 	if event.State != "restore_failed" || event.Message == nil || !strings.Contains(*event.Message, "could not be reached") {
 		t.Fatalf("restore event = %#v", event)
 	}
+	// A client that connects later reads the reason from the snapshot.
+	if status := provider.Status(); status.Error == nil || !strings.Contains(*status.Error, "could not be reached") {
+		t.Fatalf("status kept no restore reason: %#v", status)
+	}
 }
 
 func TestRestoreIsBoundedWithoutCallerDeadline(t *testing.T) {
