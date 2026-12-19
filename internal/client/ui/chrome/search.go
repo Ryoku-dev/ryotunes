@@ -162,6 +162,11 @@ func (search *topSearch) openLink(e *env.Env, query string) bool {
 		return true
 	}
 	if link := state.ParsePlaylistLink(query); link.OK {
+		// Watch-only radios (RD..., not RDCLAK curated lists) have no
+		// browseable playlist page, so let them fall through to search.
+		if strings.HasPrefix(link.RawID, "RD") && !strings.HasPrefix(link.RawID, "RDCLAK") {
+			return false
+		}
 		search.dismiss(e)
 		e.Nav.Push(env.Route{Kind: env.RoutePlaylist, ID: link.ID})
 		return true
