@@ -106,14 +106,15 @@ func (f *fakeHooks) PreventDuplicates() bool             { return f.prevent }
 func (f *fakeHooks) HealIdentity() bool                  { return false }
 
 type fakeProvider struct {
-	id           model.Provider
-	next         []model.Track
-	nextCalls    atomic.Int32
-	resolveCalls atomic.Int32
-	resolveErr   error
-	failIDs      map[string]error
-	nextStarted  chan struct{}
-	blockNext    bool
+	id            model.Provider
+	next          []model.Track
+	nextCalls     atomic.Int32
+	resolveCalls  atomic.Int32
+	resolveErr    error
+	failIDs       map[string]error
+	nextStarted   chan struct{}
+	spotifyStatus *model.SpotifyStatus
+	blockNext     bool
 }
 
 func (f *fakeProvider) ID() model.Provider {
@@ -179,6 +180,12 @@ func (f *fakeProvider) Next(ctx context.Context, _ model.Track, _ []string) ([]m
 	return cloneTracks(f.next), nil
 }
 func (f *fakeProvider) Account(context.Context) (model.Account, error) { return model.Account{}, nil }
+func (f *fakeProvider) Status() model.SpotifyStatus {
+	if f.spotifyStatus != nil {
+		return *f.spotifyStatus
+	}
+	return model.SpotifyStatus{}
+}
 
 func testQueue(t *testing.T, p *fakeProvider, hooks *fakeHooks) (*Queue, *fakeTransport) {
 	t.Helper()
@@ -893,6 +900,33 @@ func TestNotPremiumLookaheadKeepsTheNextRow(t *testing.T) {
 	q.prime(context.Background(), q.generation)
 	if got := ids(q.Snapshot().Items); len(got) != 2 || notices != 0 {
 		t.Fatalf("rows = %v, notices = %d, want the next row kept without a skip notice", got, notices)
+	}
+}
+
+// A known-Free Spotify account is refused before any resolve, so the queue
+// pauses with the Premium message and never asks for an audio key.
+func TestFreeSpotifyPlaybackRefusedBeforeResolve(t *testing.T) {
+	free := false
+	p := &fakeProvider{id: model.ProviderSpotify, spotifyStatus: &model.SpotifyStatus{SignedIn: true, Premium: &free}}
+	q, transport := testQueue(t, p, &fakeHooks{})
+	q.state.items = tracks("spotify:track:a", "spotify:track:b")
+	var message string
+	q.bus = bus.SinkFunc(func(event string, data any) {
+		if event == protocol.EventPlaybackError {
+			message = data.(protocol.MessageEvent).Message
+		}
+	})
+	if err := q.PlayIndex(context.Background(), 0); err == nil {
+		t.Fatal("PlayIndex succeeded")
+	}
+	if p.resolveCalls.Load() != 0 {
+		t.Fatal("a Free account was asked for an audio key")
+	}
+	if snapshot := q.Snapshot(); snapshot.CurrentIndex != 0 || len(snapshot.Items) != 2 {
+		t.Fatalf("current = %d, rows = %d, want the first row held and every row kept", snapshot.CurrentIndex, len(snapshot.Items))
+	}
+	if message != "Spotify Premium is needed to play this" || !transport.paused {
+		t.Fatalf("message = %q, paused = %v", message, transport.paused)
 	}
 }
 

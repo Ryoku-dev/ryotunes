@@ -2,7 +2,6 @@ package spotify
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -12,7 +11,6 @@ import (
 	"time"
 
 	"github.com/devgianlu/go-librespot/session"
-	providerapi "github.com/ryoku-dev/ryotunes/internal/provider"
 )
 
 // profileServer answers every request, whatever its host, from handler, so
@@ -79,7 +77,7 @@ func TestUnansweredProfileCheckKeepsTheRestoredSession(t *testing.T) {
 	}
 }
 
-func TestProfileRecheckWaitsThenEnforcesPremium(t *testing.T) {
+func TestProfileRecheckWaitsThenRecordsThePlan(t *testing.T) {
 	var answer atomic.Value
 	answer.Store("rate")
 	client, calls := profileServer(t, func(response http.ResponseWriter, _ *http.Request) {
@@ -120,14 +118,15 @@ func TestProfileRecheckWaitsThenEnforcesPremium(t *testing.T) {
 	provider.profileRecheck = time.Now().Add(-time.Second)
 	provider.mu.Unlock()
 	if provider.recheckProfile(context.Background(), owner, fixtureToken) {
-		t.Fatal("a free account was allowed to play")
+		t.Fatal("a free account was reported as Premium")
 	}
 	status := provider.Status()
 	if !status.SignedIn || status.Premium == nil || *status.Premium {
 		t.Fatalf("status after a free answer = %#v", status)
 	}
-	if _, err := provider.session(context.Background()); !errors.Is(err, providerapi.ErrNotPremium) {
-		t.Fatalf("session error = %v, want ErrNotPremium", err)
+	// Browsing keeps working on a Free account; the queue refuses playback.
+	if sess, err := provider.session(context.Background()); err != nil || sess == nil {
+		t.Fatalf("a Free account cannot browse: %v", err)
 	}
 }
 

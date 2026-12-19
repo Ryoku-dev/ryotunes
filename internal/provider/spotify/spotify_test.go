@@ -26,6 +26,7 @@ import (
 	audiofilespb "github.com/devgianlu/go-librespot/proto/spotify/extendedmetadata/audiofiles"
 	metadatapb "github.com/devgianlu/go-librespot/proto/spotify/metadata"
 	playlist4pb "github.com/devgianlu/go-librespot/proto/spotify/playlist4"
+	"github.com/devgianlu/go-librespot/session"
 	"github.com/devgianlu/go-librespot/spclient"
 	"github.com/ryoku-dev/ryotunes/internal/bus"
 	"github.com/ryoku-dev/ryotunes/internal/model"
@@ -51,6 +52,23 @@ func TestMapProviderErrorKeepsTheNetworkCause(t *testing.T) {
 	closed := mapProviderError(fmt.Errorf("audio key: %w", ap.ErrAccesspointClosed))
 	if !errors.Is(closed, providerapi.ErrOffline) {
 		t.Fatalf("a closed accesspoint is not offline: %v", closed)
+	}
+}
+
+// A Free account keeps its session for browsing; only playback needs Premium.
+func TestFreeAccountKeepsBrowsingSession(t *testing.T) {
+	provider := newTestProvider(t, Options{DataDir: t.TempDir()})
+	provider.installSession(new(session.Session), accountProfile{DisplayName: "Free listener", Product: "free"})
+	sess, err := provider.session(context.Background())
+	if err != nil || sess == nil {
+		t.Fatalf("a Free account cannot browse: %v", err)
+	}
+	status := provider.Status()
+	if !status.SignedIn || status.Premium == nil || *status.Premium {
+		t.Fatalf("status = %#v, want signed in without Premium", status)
+	}
+	if status.Name == nil || *status.Name != "Free listener" {
+		t.Fatalf("name = %#v, want the account name", status.Name)
 	}
 }
 

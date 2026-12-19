@@ -187,24 +187,23 @@ func (p *Spotify) Close() error {
 func (p *Spotify) session(ctx context.Context) (*session.Session, error) {
 	p.mu.RLock()
 	sess := p.sess
-	premium := p.premium
 	recheck := p.profileRecheck
 	p.mu.RUnlock()
 	if sess == nil {
 		return nil, providerapi.ErrSignInRequired
 	}
 	if !recheck.IsZero() && !time.Now().Before(recheck) {
-		premium = p.recheckProfile(ctx, sess, spclientToken(sess))
+		p.recheckProfile(ctx, sess, spclientToken(sess))
 	}
-	if !premium {
-		return nil, providerapi.ErrNotPremium
+	// Fixture sessions carry no accesspoint; a live one always does.
+	if accesspoint := sess.Accesspoint(); accesspoint != nil {
+		select {
+		case <-accesspoint.Done():
+			return p.recoverSession(ctx, sess)
+		default:
+		}
 	}
-	select {
-	case <-sess.Accesspoint().Done():
-		return p.recoverSession(ctx, sess)
-	default:
-		return sess, nil
-	}
+	return sess, nil
 }
 
 // recheckProfile asks for the product once more while it is unknown. It

@@ -194,7 +194,8 @@ func (p *Spotify) signIn(ctx context.Context, generation uint64) error {
 		return classifySignIn(err)
 	}
 	profile, err := p.premiumProfile(ctx, spclientToken(sess))
-	if err != nil {
+	// A Free account keeps its session: browsing works, only playback needs Premium.
+	if err != nil && !errors.Is(err, providerapi.ErrNotPremium) {
 		sess.Close()
 		return err
 	}
@@ -247,7 +248,8 @@ func (p *Spotify) restoreSession(ctx context.Context) (*session.Session, account
 		return nil, accountProfile{}, classifySignIn(err)
 	}
 	profile, err := p.premiumProfile(ctx, spclientToken(sess))
-	if err != nil {
+	// A Free account keeps its session: browsing works, only playback needs Premium.
+	if err != nil && !errors.Is(err, providerapi.ErrNotPremium) {
 		sess.Close()
 		return nil, accountProfile{}, err
 	}
