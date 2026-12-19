@@ -56,9 +56,12 @@ unit with `systemctl --user edit ryotunesd.service`, adding:
 Environment=RYOTUNES_SPOTIFY_HASH_REGISTRY=off
 ```
 
-then run `systemctl --user restart ryotunesd`. A file in
-`~/.config/environment.d/` with the same `RYOTUNES_SPOTIFY_HASH_REGISTRY=off`
-line works too.
+then run `systemctl --user restart ryotunesd`. A
+`~/.config/environment.d/ryotunes.conf` file with the same
+`RYOTUNES_SPOTIFY_HASH_REGISTRY=off` line works too; the name must end in
+`.conf`, and the user manager reads it only at login or on
+`systemctl --user daemon-reload`, so reload (or log out and back in) before
+restarting the daemon.
 
 ## Reports and logs
 

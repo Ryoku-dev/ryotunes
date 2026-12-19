@@ -273,8 +273,9 @@ then carry Spotify until Spotify rotates them. The daemon runs as the
 systemd user unit `ryotunesd.service` and does not read shell exports, so
 set the variable for the unit: `systemctl --user edit ryotunesd.service`
 with `[Service]` and `Environment=RYOTUNES_SPOTIFY_HASH_REGISTRY=off`, then
-`systemctl --user restart ryotunesd`. A line in `~/.config/environment.d/`
-works too; `SECURITY.md` has the details.
+`systemctl --user restart ryotunesd`. A `.conf` file in
+`~/.config/environment.d/` works too, after a re-login or
+`systemctl --user daemon-reload`; `SECURITY.md` has the details.
 
 ### Ids on the wire
 
