@@ -219,7 +219,11 @@ func (p *Spotify) pathfinderHash(ctx context.Context, operation, stale string) (
 		if p.hashes == nil {
 			p.hashes = &hashRegistry{}
 		}
-		p.hashes.Failed = time.Now().Unix()
+		// A cancelled caller is not the registry's fault; backing off on
+		// it would block stale-hash recovery for an hour.
+		if ctx.Err() == nil {
+			p.hashes.Failed = time.Now().Unix()
+		}
 	}
 	// Never hand back the hash Spotify just rejected; the caller would
 	// only fail on it again.

@@ -306,6 +306,29 @@ func TestPathfinderQueryFreshHashRejectedTriesDefault(t *testing.T) {
 	}
 }
 
+func TestPathfinderHashCancelledFetchDoesNotBackOff(t *testing.T) {
+	release := make(chan struct{})
+	p, calls := pfRegistry(t, func(*http.Request) (int, string) {
+		<-release
+		return 200, `{"operations":{"getAlbum":"` + pfHashB + `"}}`
+	})
+	pfSeedCache(t, p, time.Now().Add(-25*time.Hour), map[string]string{"getAlbum": pfHashA})
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Millisecond)
+	defer cancel()
+	hash, fresh, err := p.pathfinderHash(ctx, "getAlbum", "")
+	if err != nil || hash != pfHashA || fresh {
+		t.Fatalf("cancelled call = %q, %v, %v; want the cached hash %q", hash, fresh, err, pfHashA)
+	}
+	close(release)
+	hash, fresh, err = p.pathfinderHash(context.Background(), "getAlbum", "")
+	if err != nil || hash != pfHashB || !fresh {
+		t.Fatalf("call after cancel = %q, %v, %v; want the fetched hash %q", hash, fresh, err, pfHashB)
+	}
+	if got := atomic.LoadInt64(calls); got != 2 {
+		t.Fatalf("registry calls = %d, want 2: a cancelled caller must not back the registry off", got)
+	}
+}
+
 func TestPathfinderHashFreshCacheSkipsRegistry(t *testing.T) {
 	p, calls := pfRegistry(t, func(*http.Request) (int, string) {
 		return 200, `{"operations":{}}`
