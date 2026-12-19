@@ -499,6 +499,119 @@ func TestPlaybackWhileRestoringHoldsForTheNetwork(t *testing.T) {
 	<-done
 }
 
+// The backoff wait must not hold restoreMu: a dropped session's recovery
+// takes the same lock and would hang until the loop wakes.
+func TestRestoreBackoffReleasesRestoreMu(t *testing.T) {
+	delay := restoreRetryDelay
+	restoreRetryDelay = 250 * time.Millisecond
+	t.Cleanup(func() { restoreRetryDelay = delay })
+	started := make(chan struct{}, 1)
+	client := &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
+		select {
+		case started <- struct{}{}:
+		default:
+		}
+		return nil, &net.OpError{Op: "dial", Net: "tcp", Err: syscall.ENETUNREACH}
+	})}
+	provider := newTestProvider(t, Options{DataDir: t.TempDir(), HTTPClient: client})
+	writeStoredCredentials(t, provider)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	done := make(chan error, 1)
+	go func() { done <- provider.Restore(ctx) }()
+	select {
+	case <-started:
+	case <-time.After(5 * time.Second):
+		t.Fatal("restore never started")
+	}
+	deadline := time.Now().Add(2 * time.Second)
+	for !provider.restoreMu.TryLock() {
+		if time.Now().After(deadline) {
+			t.Fatal("restore holds restoreMu through its backoff wait")
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	provider.restoreMu.Unlock()
+	cancel()
+	<-done
+}
+
+// A sign-out during the backoff wait ends the offline hold at once: the
+// next play asks for sign-in instead of waiting on the sleeping loop.
+func TestSignOutDuringRestoreBackoffAsksForSignIn(t *testing.T) {
+	delay := restoreRetryDelay
+	restoreRetryDelay = 5 * time.Second
+	t.Cleanup(func() { restoreRetryDelay = delay })
+	var calls atomic.Int32
+	client := &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
+		calls.Add(1)
+		return nil, &net.OpError{Op: "dial", Net: "tcp", Err: syscall.ENETUNREACH}
+	})}
+	provider := newTestProvider(t, Options{DataDir: t.TempDir(), HTTPClient: client})
+	writeStoredCredentials(t, provider)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	done := make(chan error, 1)
+	go func() { done <- provider.Restore(ctx) }()
+	deadline := time.Now().Add(5 * time.Second)
+	for calls.Load() == 0 {
+		if time.Now().After(deadline) {
+			t.Fatal("restore never started")
+		}
+		time.Sleep(time.Millisecond)
+	}
+	if err := provider.SignOut(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := provider.session(context.Background()); !errors.Is(err, providerapi.ErrSignInRequired) {
+		t.Fatalf("playback after a sign-out says %v, want sign-in required", err)
+	}
+	cancel()
+	<-done
+	if got := calls.Load(); got != 1 {
+		t.Fatalf("restore attempts = %d, want no attempt after the sign-out", got)
+	}
+}
+
+// A session installed during the backoff wait owns the client: the loop
+// stops quietly instead of opening another session over it.
+func TestRestoreBackoffStopsWhenASessionAppears(t *testing.T) {
+	delay := restoreRetryDelay
+	restoreRetryDelay = 50 * time.Millisecond
+	t.Cleanup(func() { restoreRetryDelay = delay })
+	var calls atomic.Int32
+	client := &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
+		calls.Add(1)
+		return nil, &net.OpError{Op: "dial", Net: "tcp", Err: syscall.ENETUNREACH}
+	})}
+	provider := newTestProvider(t, Options{DataDir: t.TempDir(), HTTPClient: client})
+	writeStoredCredentials(t, provider)
+	done := make(chan error, 1)
+	go func() { done <- provider.Restore(context.Background()) }()
+	deadline := time.Now().Add(5 * time.Second)
+	for calls.Load() == 0 {
+		if time.Now().After(deadline) {
+			t.Fatal("restore never started")
+		}
+		time.Sleep(time.Millisecond)
+	}
+	provider.installSession(new(session.Session), accountProfile{DisplayName: "Fixture", Product: "premium"})
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatalf("restore ended with %v, want a quiet stop", err)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("restore kept retrying after a session was installed")
+	}
+	if got := calls.Load(); got != 1 {
+		t.Fatalf("restore attempts = %d, want no attempt over the installed session", got)
+	}
+	if !provider.Status().SignedIn {
+		t.Fatal("the installed session was thrown away")
+	}
+}
+
 func TestStartupRestoreAndDroppedSessionRecoveryAreSerialized(t *testing.T) {
 	started := make(chan struct{}, 2)
 	release := make(chan struct{})

@@ -147,10 +147,25 @@ func (p *Spotify) Restore(ctx context.Context) error {
 			p.emitAuth("restore_failed", nil, nil, nil, &message)
 		}
 		p.log.Warn("Spotify restore failed, retrying", "error", err, "cause", errorCause(err), "retry", delay)
+		// The wait must not hold restoreMu: a dropped session's recovery
+		// takes the same lock and would hang until the loop wakes.
+		p.restoreMu.Unlock()
 		select {
 		case <-ctx.Done():
+			p.restoreMu.Lock()
 			return ctx.Err()
 		case <-time.After(delay):
+		}
+		p.restoreMu.Lock()
+		// A sign-in or sign-out during the wait owns the session now.
+		p.authMu.Lock()
+		stale = generation != p.authGeneration
+		p.authMu.Unlock()
+		p.mu.RLock()
+		installed := p.sess != nil
+		p.mu.RUnlock()
+		if stale || installed {
+			return nil
 		}
 		delay = min(delay*2, restoreRetryMax)
 	}
@@ -573,6 +588,9 @@ func librespotDeviceID(raw string) (string, bool) {
 			return "", false
 		}
 	}
+	// The 1.x migration format fixes this hash: go-librespot derives the
+	// device id from SHA-1 of the lower-case UUID, so it cannot change.
+	// pi-lens-ignore: go-weak-hash
 	sum := sha1.Sum([]byte(strings.ToLower(id)))
 	return hex.EncodeToString(sum[:]), true
 }

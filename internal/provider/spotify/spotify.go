@@ -382,6 +382,9 @@ func (p *Spotify) clearSession() *session.Session {
 	p.premium = false
 	p.profileRecheck = time.Time{}
 	p.restoreErr = ""
+	// A sign-out ends the offline hold: playback asks for sign-in instead
+	// of waiting on a restore loop that may still be sleeping.
+	p.restoring = false
 	p.mu.Unlock()
 	return old
 }
