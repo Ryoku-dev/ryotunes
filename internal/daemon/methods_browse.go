@@ -171,7 +171,7 @@ func getPlaylist(ctx context.Context, a *App, p protocol.PlaylistParams) (model.
 	if err != nil && strings.HasPrefix(p.ID, model.LocalPlaylistPrefix) && errors.Is(err, provider.ErrNotFound) {
 		return model.PlaylistPage{}, fmt.Errorf("That device playlist no longer exists.")
 	}
-	if err == nil && (pr.ID() == model.ProviderYouTube || pr.ID() == model.ProviderLocal) {
+	if err == nil {
 		if cover, coverErr := a.Store.PlaylistArtwork(p.ID); coverErr == nil && cover != "" {
 			page.Cover = &cover
 		}

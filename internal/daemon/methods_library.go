@@ -60,6 +60,17 @@ func getLibrary(ctx context.Context, a *App, _ protocol.Null) ([]model.BrowseIte
 		return nil, providerError(pr.ID(), err)
 	}
 	if pr.ID() != model.ProviderYouTube {
+		if pr.ID() == model.ProviderSpotify {
+			// A cover set here overrides Spotify's own; copy the cached cards
+			// before stamping so the provider's library is not changed.
+			playlists := append([]model.BrowseItem(nil), library.Playlists...)
+			for i := range playlists {
+				if cover, coverErr := a.Store.PlaylistArtwork(playlists[i].ID); coverErr == nil && cover != "" {
+					playlists[i].Thumbnail = &cover
+				}
+			}
+			return playlists, nil
+		}
 		return library.Playlists, nil
 	}
 	device, err := a.Store.LocalPlaylists()
@@ -335,6 +346,9 @@ func setPlaylistCover(ctx context.Context, a *App, p protocol.SetPlaylistCoverPa
 				}
 			}()
 		}
+	}
+	if model.ProviderOf(p.PlaylistID) == model.ProviderSpotify {
+		a.Bus.Emit(protocol.EventCoverError, protocol.MessageEvent{Message: "Cover saved here only. Spotify keeps its own."})
 	}
 	a.Bus.Emit(protocol.EventLibraryChanged, protocol.LibraryChangedEvent{ID: p.PlaylistID})
 	return protocol.SetPlaylistCoverResult{Cover: &cover}, nil
