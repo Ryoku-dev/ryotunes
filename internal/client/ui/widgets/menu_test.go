@@ -116,3 +116,42 @@ func TestSpotifyCardMenuKnowsTheAccountLibrary(t *testing.T) {
 		t.Fatalf("a saved playlist shows %q, want Remove from library", got)
 	}
 }
+
+// An owned Spotify playlist keeps the confirmed Delete playlist route: the
+// menu must not put it on the account's unconfirmed Remove from library, on
+// the library card or on the playlist page header.
+func TestOwnedSpotifyPlaylistSkipsTheAccountSaveRow(t *testing.T) {
+	e := &env.Env{Store: state.NewEmpty()}
+	var menu ItemMenu
+	card := model.BrowseItem{Kind: "playlist", ID: "spotify:playlist:mine", Title: "Mine", Editable: true}
+	for _, target := range []env.MenuTarget{
+		{Card: &card},
+		{Playlist: &model.PlaylistPage{Title: new("Mine"), Owned: true}, Context: card.ID},
+	} {
+		menu.spotify = spotifySavedState{}
+		entries := targetEntries(&menu, e, target)
+		if menu.spotify.asking || menu.spotify.known {
+			t.Fatal("an owned playlist is on the account save route")
+		}
+		save, deleted := false, false
+		for _, entry := range entries {
+			switch entry.item.Label {
+			case "Save to library":
+				save = true
+				if entry.item.Disabled {
+					t.Fatal("the save row waits on the account library for an owned playlist")
+				}
+			case "Remove from library":
+				t.Fatal("an owned playlist offers the unconfirmed Remove from library")
+			case "Delete playlist":
+				deleted = true
+			}
+		}
+		if !save {
+			t.Fatal("no save row")
+		}
+		if target.Playlist != nil && !deleted {
+			t.Fatal("the confirmed Delete playlist route is missing")
+		}
+	}
+}

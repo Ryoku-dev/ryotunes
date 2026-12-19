@@ -441,8 +441,10 @@ func collectionEntries(m *ItemMenu, e *env.Env, card model.BrowseItem) []menuEnt
 	}
 	saved := personalSaved(e, card)
 	// Spotify albums and playlists are saved on the account; read whether they
-	// are in its library so the menu offers the right action.
-	accountSave := m != nil && provider == model.ProviderSpotify && (kind == "album" || kind == "playlist") && card.ID != "spotify:playlist:liked"
+	// are in its library so the menu offers the right action. An owned or
+	// editable playlist leaves the library only through the confirmed Delete
+	// playlist route, never an unconfirmed unfollow.
+	accountSave := m != nil && provider == model.ProviderSpotify && (kind == "album" || (kind == "playlist" && !card.Editable)) && card.ID != "spotify:playlist:liked"
 	known := true
 	if accountSave {
 		saved, known = m.spotifySaved(e, card)
@@ -533,7 +535,7 @@ func targetEntries(m *ItemMenu, e *env.Env, target env.MenuTarget) []menuEntry {
 		return nil
 	}
 	id, title := target.Context, playlistTitle(target.Playlist)
-	card := model.BrowseItem{Kind: "playlist", ID: id, Title: title, Thumbnail: target.Playlist.Thumbnail}
+	card := model.BrowseItem{Kind: "playlist", ID: id, Title: title, Thumbnail: target.Playlist.Thumbnail, Editable: target.Playlist.Owned}
 	entries := collectionEntries(m, e, card)
 	if !target.Playlist.Owned {
 		return entries
