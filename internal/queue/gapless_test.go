@@ -202,3 +202,17 @@ func TestGaplessAdoptionAppliesPrimedLoudness(t *testing.T) {
 		t.Fatalf("loudness=%v, want b's -1 after the adoption", transport.loudness)
 	}
 }
+
+// A Spotify stream can truncate mid-song; a lookahead behind it would start
+// audibly on its own before the retry reloads. It gets no lookahead.
+func TestNoLookaheadBehindSpotifyCurrent(t *testing.T) {
+	q, transport := testQueue(t, &fakeProvider{}, &fakeHooks{})
+	q.registry = provider.NewRegistry(&fakeProvider{}, &fakeProvider{id: model.ProviderSpotify})
+	q.state.items = tracks("spotify:track:aaa", "b")
+	q.state.current = 0
+	q.prime(context.Background(), q.generation)
+	prefetched, clears := transport.lookahead()
+	if clears != 1 || len(prefetched) != 0 || q.primed != nil {
+		t.Fatalf("clears=%d prefetched=%d primed=%v, want no lookahead behind a Spotify stream", clears, len(prefetched), q.primed)
+	}
+}

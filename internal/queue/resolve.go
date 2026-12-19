@@ -338,9 +338,13 @@ func (q *Queue) prime(ctx context.Context, generation uint64) {
 	stop := q.stopAfterCurrent
 	index, ok := q.nextIndexLocked(false)
 	current := q.state.current
+	// a Spotify stream can truncate mid-song; mpv would start the lookahead
+	// on its own before the retry reloads, so it gets no lookahead behind it
+	spotifyCurrent := current >= 0 && current < len(q.state.items) &&
+		model.ProviderOf(q.state.items[current].VideoID) == model.ProviderSpotify
 	q.mu.Unlock()
 	q.player.ClearLookahead()
-	if stop || !ok || index == current {
+	if stop || !ok || index == current || spotifyCurrent {
 		return
 	}
 	for attempts := 0; attempts < 3; attempts++ {
