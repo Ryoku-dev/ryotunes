@@ -211,8 +211,8 @@ func makeFixtures(directory string, playing, empty bool) (fixtures, error) {
 		Cover: &artwork[0], Items: append([]model.Track(nil), tracks...),
 	}
 	artistName, subscribers, listeners, topID, radioID := "Kite Assembly", "128K subscribers", "482K monthly listeners", "demo-top-songs", "demo-artist-radio"
-	sectionTitles := []string{"Albums", "Singles and EPs", "Videos", "Featured on", "Fans also like"}
-	sectionKinds := []string{"album", "album", "song", "playlist", "artist"}
+	sectionTitles := []string{"Albums", "Singles and EPs", "Compilations", "Videos", "Appears on", "Featured on", "Fans also like"}
+	sectionKinds := []string{"album", "album", "album", "song", "album", "playlist", "artist"}
 	artistSections := make([]model.ArtistSection, len(sectionTitles))
 	for index := range artistSections {
 		items := cardsOfKind(cards, sectionKinds[index])

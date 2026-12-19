@@ -116,7 +116,7 @@ func (p *Page) Refresh(e *env.Env) {
 		})
 		filtered := p.sections[:0]
 		for _, section := range p.sections {
-			if len(section.Items) > 0 && sectionRank(section.Title) < 5 {
+			if len(section.Items) > 0 && sectionRank(section.Title) < 7 {
 				filtered = append(filtered, section)
 			}
 		}
@@ -442,18 +442,22 @@ func artistMeta(page model.ArtistPage) []kit.Span {
 func sectionRank(title string) int {
 	text := strings.ToLower(title)
 	switch {
-	case strings.Contains(text, "single") || strings.Contains(text, "ep"):
-		return 1
-	case strings.Contains(text, "video"):
-		return 2
-	case strings.Contains(text, "featured") || strings.Contains(text, "playlist") || strings.Contains(text, "set"):
-		return 3
-	case strings.Contains(text, "fan") || strings.Contains(text, "related") || strings.Contains(text, "similar") || strings.Contains(text, "like"):
-		return 4
 	case strings.Contains(text, "album"):
 		return 0
-	default:
+	case strings.Contains(text, "single") || strings.Contains(text, "ep"):
+		return 1
+	case strings.Contains(text, "compilation"):
+		return 2
+	case strings.Contains(text, "video"):
+		return 3
+	case strings.Contains(text, "appears"):
+		return 4
+	case strings.Contains(text, "featured") || strings.Contains(text, "playlist") || strings.Contains(text, "set"):
 		return 5
+	case strings.Contains(text, "fan") || strings.Contains(text, "related") || strings.Contains(text, "similar") || strings.Contains(text, "like"):
+		return 6
+	default:
+		return 7
 	}
 }
 
@@ -464,10 +468,14 @@ func sectionTitle(title string) string {
 	case 1:
 		return "Singles and EPs"
 	case 2:
-		return "Videos"
+		return "Compilations"
 	case 3:
-		return "Featured on"
+		return "Videos"
 	case 4:
+		return "Appears on"
+	case 5:
+		return "Featured on"
+	case 6:
 		return "Fans also like"
 	default:
 		return title
