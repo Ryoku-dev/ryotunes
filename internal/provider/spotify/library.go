@@ -176,6 +176,29 @@ func (p *Spotify) library(ctx context.Context) (libraryEntry, error) {
 	return entry, mapProviderError(err)
 }
 
+// LikedIDs lists the account's liked song ids for the daemon's rating book.
+// It reads the shared library walk, which pages the saved collection; a
+// failed Liked Songs section reports an error so the daemon retries rather
+// than stamping every song indifferent from a stale or empty read.
+func (p *Spotify) LikedIDs(ctx context.Context) ([]string, error) {
+	entry, err := p.library(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return likedIDs(entry)
+}
+
+func likedIDs(entry libraryEntry) ([]string, error) {
+	if !entry.Liked {
+		return nil, mapProviderError(cmp.Or(entry.likedErr, errors.New("Liked Songs did not load")))
+	}
+	ids := make([]string, 0, len(entry.Library.Liked))
+	for _, track := range entry.Library.Liked {
+		ids = append(ids, track.VideoID)
+	}
+	return ids, nil
+}
+
 func mapRootlist(root *playlist4pb.SelectedListContent) []model.BrowseItem {
 	if root == nil {
 		return nil

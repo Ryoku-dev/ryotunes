@@ -148,6 +148,14 @@ func (b *ratingBook) account(key string) string {
 	return ""
 }
 
+// isLoaded reports whether the set for key holds a finished read.
+func (b *ratingBook) isLoaded(key string) bool {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	set := b.sets[key]
+	return set != nil && set.loaded
+}
+
 // forget drops what is known of the set for key (its account signed in or out).
 func (b *ratingBook) forget(key string) {
 	b.mu.Lock()
@@ -212,12 +220,13 @@ type currentAccounter interface {
 	CurrentAccount() model.Account
 }
 
-// followLikes keeps the YouTube Music account's likes and the device's Liked
-// songs loaded until ctx ends: at start, after a sign in or account change, and
-// every likesRefresh.
+// followLikes keeps the YouTube Music account's likes, Spotify's liked songs
+// and the device's Liked songs loaded until ctx ends: at start, after a sign
+// in or account change, and every likesRefresh.
 func (a *App) followLikes(ctx context.Context) {
 	a.loadDeviceLikes(ctx)
 	wait, failures, loadedAt := time.Duration(0), 0, time.Time{}
+	spWait, spFailures, spLoadedAt := time.Duration(0), 0, time.Time{}
 	for {
 		if wait > 0 {
 			timer := time.NewTimer(wait)
@@ -228,29 +237,92 @@ func (a *App) followLikes(ctx context.Context) {
 			case <-a.likesWake:
 				timer.Stop()
 			case <-timer.C:
-				loadedAt = time.Time{}
 			}
 		}
 		account := a.followYouTubeAccount()
-		if account == "" {
+		switch {
+		case account == "":
 			wait = likesRefresh
-			continue
-		}
-		if !loadedAt.IsZero() && a.ratings.account(string(model.ProviderYouTube)) == account && time.Since(loadedAt) < likesRefresh {
+		case !loadedAt.IsZero() && a.ratings.account(string(model.ProviderYouTube)) == account && time.Since(loadedAt) < likesRefresh:
 			wait = likesRefresh - time.Since(loadedAt)
-			continue
-		}
-		if err := a.loadYouTubeLikes(ctx, account); err != nil {
-			if ctx.Err() != nil {
-				return
+		default:
+			if err := a.loadYouTubeLikes(ctx, account); err != nil {
+				if ctx.Err() != nil {
+					return
+				}
+				a.Log.Info("YouTube Music liked songs were not read", "error", err)
+				wait = min(likesRetry<<min(failures, 5), likesRefresh)
+				failures++
+			} else {
+				failures, loadedAt, wait = 0, time.Now(), likesRefresh
 			}
-			a.Log.Info("YouTube Music liked songs were not read", "error", err)
-			wait = min(likesRetry<<min(failures, 5), likesRefresh)
-			failures++
-			continue
 		}
-		failures, loadedAt, wait = 0, time.Now(), likesRefresh
+		spWait = likesRefresh
+		if a.spotifySignedIn() {
+			if !a.ratings.isLoaded(string(model.ProviderSpotify)) || time.Since(spLoadedAt) >= likesRefresh {
+				if err := a.loadSpotifyLikes(ctx); err != nil {
+					if ctx.Err() != nil {
+						return
+					}
+					a.Log.Info("Spotify liked songs were not read", "error", err)
+					spWait = min(likesRetry<<min(spFailures, 5), likesRefresh)
+					spFailures++
+				} else {
+					spFailures, spLoadedAt = 0, time.Now()
+				}
+			} else {
+				spWait = likesRefresh - time.Since(spLoadedAt)
+			}
+		} else {
+			a.ratings.forget(string(model.ProviderSpotify))
+			spLoadedAt = time.Time{}
+		}
+		wait = min(wait, spWait)
 	}
+}
+
+// spotifyStatusProvider is the sign-in snapshot a Spotify provider answers
+// without network work.
+type spotifyStatusProvider interface {
+	Status() model.SpotifyStatus
+}
+
+func (a *App) spotifySignedIn() bool {
+	spotify, ok := a.Providers.Get(model.ProviderSpotify)
+	if !ok {
+		return false
+	}
+	status, ok := spotify.(spotifyStatusProvider)
+	return ok && status.Status().SignedIn
+}
+
+// likedIDLister lists the ids of the account's liked songs.
+type likedIDLister interface {
+	LikedIDs(ctx context.Context) ([]string, error)
+}
+
+// loadSpotifyLikes reads Spotify's liked songs into the rating book. The
+// account key is "" to match the one rate() records Spotify ratings under.
+func (a *App) loadSpotifyLikes(ctx context.Context) error {
+	spotify, ok := a.Providers.Get(model.ProviderSpotify)
+	if !ok {
+		return errors.New("no Spotify provider")
+	}
+	lister, ok := spotify.(likedIDLister)
+	if !ok {
+		return errors.New("Spotify cannot list liked songs")
+	}
+	ctx, cancel := context.WithTimeout(ctx, likesFetch)
+	defer cancel()
+	epoch := a.ratings.beginLoad(string(model.ProviderSpotify), "")
+	ids, err := lister.LikedIDs(ctx)
+	if err != nil {
+		return err
+	}
+	if a.ratings.finishLoad(string(model.ProviderSpotify), "", epoch, ids[:min(len(ids), likesLimit)]) {
+		a.ratingsChanged()
+	}
+	return nil
 }
 
 // followYouTubeAccount routes YouTube songs by the account the provider holds now

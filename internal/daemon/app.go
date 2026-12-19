@@ -177,6 +177,7 @@ func New(ctx context.Context, bootstrapLog *slog.Logger) (_ *App, err error) {
 			a.wakeLikes()
 		case protocol.EventSpotifyAuth:
 			a.ratings.forget(string(model.ProviderSpotify))
+			a.wakeLikes()
 		case protocol.EventSoundCloudAuth:
 			a.ratings.forget(string(model.ProviderSoundCloud))
 		}

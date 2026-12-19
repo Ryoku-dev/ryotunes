@@ -516,3 +516,100 @@ func TestRateOnTheDeviceCarriesOntoQueueAndAnnounces(t *testing.T) {
 		t.Fatalf("rating events after clearing = %+v", got)
 	}
 }
+
+// fakeSpotifyLikes is a Spotify account that lists its liked song ids the way
+// the provider's LikedIDs does, and accepts ratings.
+type fakeSpotifyLikes struct {
+	provider.Provider
+	mu       sync.Mutex
+	signedIn bool
+	liked    []string
+	rates    []protocol.RateParams
+}
+
+func (f *fakeSpotifyLikes) ID() model.Provider                  { return model.ProviderSpotify }
+func (f *fakeSpotifyLikes) Capabilities() provider.Capabilities { return provider.Capabilities{Rate: true} }
+func (f *fakeSpotifyLikes) Status() model.SpotifyStatus {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return model.SpotifyStatus{SignedIn: f.signedIn}
+}
+func (f *fakeSpotifyLikes) LikedIDs(context.Context) ([]string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]string(nil), f.liked...), nil
+}
+func (f *fakeSpotifyLikes) Rate(_ context.Context, id string, rating model.Rating) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.rates = append(f.rates, protocol.RateParams{VideoID: id, Rating: rating})
+	return nil
+}
+func (f *fakeSpotifyLikes) Resolve(_ context.Context, track model.Track, _ model.Quality) (model.Stream, error) {
+	return model.Stream{URL: "https://media.test/" + track.VideoID}, nil
+}
+func (f *fakeSpotifyLikes) Next(context.Context, model.Track, []string) ([]model.Track, error) {
+	return nil, nil
+}
+
+// Spotify's liked songs are read in the background like YouTube's: until they
+// are, no heart is claimed; once they are, the queue, now playing and every
+// page show them, and an unlike through rate() lands in the same set.
+func TestSpotifyLikedSongsStampQueueNowPlayingAndPages(t *testing.T) {
+	youtube := &fakeYouTube{}
+	spotify := &fakeSpotifyLikes{signedIn: true, liked: []string{"spotify:track:liked1", "spotify:track:liked2"}}
+	app, events := ratingsApp(t, youtube, spotify)
+	if err := app.Queue.PlayPlaylist(context.Background(), songs("spotify:track:liked1", "spotify:track:other", "spotify:track:liked2"), nil, nil, nil, false, nil); err != nil {
+		t.Fatal(err)
+	}
+	if got := queueRatings(app); got["spotify:track:liked1"] != "unknown" || got["spotify:track:other"] != "unknown" {
+		t.Fatalf("before the likes are read the queue claims %v", got)
+	}
+	events.take()
+
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		app.followLikes(ctx)
+	}()
+	waitFor(t, "the Spotify likes to be read", func() bool { return queueRatings(app)["spotify:track:liked1"] != "unknown" })
+	cancel()
+	<-done
+
+	want := map[string]string{"spotify:track:liked1": "like", "spotify:track:other": "indifferent", "spotify:track:liked2": "like"}
+	if got := queueRatings(app); !equalRatings(got, want) {
+		t.Fatalf("queue ratings = %v, want %v", got, want)
+	}
+	if got := nowRating(app); got != "like" {
+		t.Fatalf("now playing rating = %s, want like", got)
+	}
+
+	page := app.ratings.stampRatings(model.PlaylistPage{Items: songs("spotify:track:liked1", "spotify:track:other")}).(model.PlaylistPage)
+	if ratingOf(page.Items[0].Rating) != "like" || ratingOf(page.Items[1].Rating) != "indifferent" {
+		t.Fatalf("playlist rows = %s, %s", ratingOf(page.Items[0].Rating), ratingOf(page.Items[1].Rating))
+	}
+
+	call[protocol.Null](t, app, protocol.MethodRate, protocol.RateParams{VideoID: "spotify:track:liked1", Rating: model.RatingIndifferent})
+	if len(spotify.rates) != 1 || spotify.rates[0].Rating != model.RatingIndifferent {
+		t.Fatalf("Spotify got %+v", spotify.rates)
+	}
+	if got := queueRatings(app)["spotify:track:liked1"]; got != "indifferent" {
+		t.Fatalf("queue row after the unlike = %s", got)
+	}
+}
+
+// Spotify ratings are recorded under the empty account key, the same one the
+// background read fills; an unlike confirmed while a read runs survives it.
+func TestSpotifyUnlikeDuringALoadSurvivesIt(t *testing.T) {
+	book := newRatingBook()
+	epoch := book.beginLoad("spotify", "")
+	book.rate("spotify", "", "spotify:track:fresh", model.RatingIndifferent)
+	book.finishLoad("spotify", "", epoch, []string{"spotify:track:fresh", "spotify:track:old"})
+	if got := ratingOf(book.Rating("spotify:track:fresh")); got != "indifferent" {
+		t.Fatalf("unlike during the load = %s, want indifferent", got)
+	}
+	if got := ratingOf(book.Rating("spotify:track:old")); got != "like" {
+		t.Fatalf("old like = %s, want like", got)
+	}
+}

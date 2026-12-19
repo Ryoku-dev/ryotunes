@@ -164,8 +164,10 @@ Liked songs playlist, which holds local files' likes and every song's while
 YouTube Music is signed out. The account's Liked music is read in the
 background after the start-up session re-read, again on a sign in or account
 change and every 30 minutes (up to 5000 songs; a failed read retries after a
-minute, doubling); the device's once at start. Spotify's and SoundCloud's are
-never listed, only the ratings made since they signed in.
+minute, doubling); the device's once at start. Spotify's Liked Songs is read
+in the background the same way, on a sign in or restore and every 30 minutes:
+the provider pages the saved collection and the daemon keeps up to 5000 ids.
+SoundCloud's is never listed, only the ratings made since they signed in.
 
 Every song the daemon hands out without a provider rating is stamped like or
 indifferent from its set: queue rows, now playing and `queue-index` (through
