@@ -369,11 +369,76 @@ func makeFixtures(directory string, playing, empty bool) (fixtures, error) {
 		Tidal:      model.TidalStatus{SignedIn: true, Name: &tidalName, Quality: &tidalQuality, HasCredentials: true},
 		LT:         model.LTState{Status: "idle", ServerURL: "wss://sync.ryotunes.invalid", Users: []model.LTUser{}, Queue: []model.LTTrack{}},
 	}
-	return fixtures{
+	f := fixtures{
 		snapshot: snapshot, tracks: tracks, cards: cards, library: library, feed: feed, focusFeed: focusFeed,
 		playlist: playlist, album: album, artist: artist, lyrics: lyrics, radio: radio, logs: logs, stats: stats, days: days, recap: recap,
 		equalizerPresets: equalizerPresets, downloadSettings: downloadSettings,
-	}, nil
+	}
+	if demoProvider() == model.ProviderSpotify {
+		f = spotifyFixtures(f, artwork)
+	}
+	return f, nil
+}
+
+// demoProvider is the source the demo client shows: YouTube Music by default,
+// or RYOTUNES_DEMO_PROVIDER=spotify to review the Spotify surfaces offline.
+func demoProvider() model.Provider {
+	if model.Provider(os.Getenv("RYOTUNES_DEMO_PROVIDER")) == model.ProviderSpotify {
+		return model.ProviderSpotify
+	}
+	return model.ProviderYouTube
+}
+
+// spotifyFixtures turns the demo catalogue into a signed-in Spotify account:
+// liked songs carry hearts, playlists the account owns are editable and the
+// followed ones are not, and Liked Songs is the playlist page.
+func spotifyFixtures(f fixtures, artwork []string) fixtures {
+	f.snapshot.Provider = model.ProviderSpotify
+	for i := range f.tracks {
+		t := &f.tracks[i]
+		t.VideoID = fmt.Sprintf("spotify:track:demo%02d", i+1)
+		artistID := fmt.Sprintf("spotify:artist:demo%d", i%4+1)
+		albumID := fmt.Sprintf("spotify:album:demo%d", i%3+1)
+		t.ArtistID = &artistID
+		t.AlbumID = &albumID
+		t.ArtistRuns = []model.Artist{{Text: t.Artists, ID: &artistID}}
+		rating := model.RatingIndifferent
+		if i < 4 {
+			rating = model.RatingLike
+		}
+		t.Rating = &rating
+	}
+	for i := range f.cards {
+		c := &f.cards[i]
+		c.ID = fmt.Sprintf("spotify:%s:demo%02d", c.Kind, i+1)
+		if c.Kind == "playlist" {
+			// every other playlist is followed, not owned: not editable
+			c.Editable = (i/4)%2 == 0
+		}
+	}
+	likedSubtitle := "128 songs"
+	library := []model.BrowseItem{{Kind: "playlist", ID: "spotify:playlist:liked", Title: "Liked Songs", Subtitle: &likedSubtitle, Thumbnail: &artwork[7]}}
+	library = append(library, cardsOfKind(f.cards, "playlist")[:8]...)
+	f.library = library
+
+	playlistTitle, playlistSubtitle := "Liked Songs", "12 songs · 46 min"
+	selectedSort := model.PlaylistSortNewest
+	f.playlist = model.PlaylistPage{
+		Title: &playlistTitle, Subtitle: &playlistSubtitle, Thumbnail: &artwork[1], Cover: &artwork[1],
+		Items: append([]model.Track(nil), f.tracks...), Owned: true,
+		SortMenu: &model.PlaylistSortMenu{Selected: &selectedSort, Editable: true},
+	}
+	f.album.Items = append([]model.Track(nil), f.tracks...)
+
+	f.snapshot.Queue.Items = append([]model.Track(nil), f.tracks[:11]...)
+	f.snapshot.Queue.CurrentIndex = 0
+	if now := f.snapshot.Playback.Now; now != nil {
+		now.VideoID = f.tracks[0].VideoID
+		now.ArtistID = f.tracks[0].ArtistID
+		now.ArtistRuns = f.tracks[0].ArtistRuns
+		now.Rating = f.tracks[0].Rating
+	}
+	return f
 }
 
 func writeArtwork(directory string) ([]string, error) {

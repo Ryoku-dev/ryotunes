@@ -38,8 +38,12 @@ func TestPagesLayOutInEveryStyle(t *testing.T) {
 	track := model.Track{VideoID: "demo-track-1", Title: "Stone in the water", Artists: "Kite Assembly"}
 	open := map[string]func(*uiShell, *env.Env){
 		"menu": func(s *uiShell, e *env.Env) { s.itemMenu.OpenAt(e, env.MenuTarget{Track: &track}, image.Pt(120, 120)) },
-		"add":  func(s *uiShell, _ *env.Env) { s.itemMenu.OpenAdd(track) },
-		"new":  func(s *uiShell, _ *env.Env) { s.sidebar.OpenNewPlaylistDialog() },
+		"cardmenu": func(s *uiShell, e *env.Env) {
+			card := model.BrowseItem{Kind: "album", ID: "spotify:album:demo01", Title: "Record 1"}
+			s.itemMenu.OpenAt(e, env.MenuTarget{Card: &card}, image.Pt(120, 120))
+		},
+		"add": func(s *uiShell, _ *env.Env) { s.itemMenu.OpenAdd(track) },
+		"new": func(s *uiShell, _ *env.Env) { s.sidebar.OpenNewPlaylistDialog() },
 		"confirm": func(_ *uiShell, e *env.Env) {
 			e.Confirm("Clear the history?", "Saved songs stay on this computer.", "Clear", "", func() {})
 		},
@@ -54,7 +58,7 @@ func TestPagesLayOutInEveryStyle(t *testing.T) {
 		"sheet": func(s *uiShell, _ *env.Env) { s.nav.ToggleSidebar() },
 	}
 	names := []string{"home", "search", "library", "radio", "downloads", "recap", "settings", "diagnostics", "equalizer", "artist", "album", "playlist", "list",
-		"menu", "add", "new", "confirm", "typed", "toast", "sound", "sheet"}
+		"menu", "cardmenu", "add", "new", "confirm", "typed", "toast", "sound", "sheet"}
 	only := os.Getenv("RYOTUNES_ONLY")
 	for _, style := range []string{"lithic", "material", "adwaita", "fluent"} {
 		t.Setenv("LITHIC_DESIGN", style)
