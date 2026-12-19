@@ -569,12 +569,16 @@ func keyringKey(path string) ([]byte, error) {
 // keyringApps lists the Secret Service application names to try for a
 // Chromium-family store, the browser's own entry first. Brave keeps its
 // key under "brave", and a leftover chromium entry would decrypt nothing.
+// Edge and Opera keep their key under "chromium" on Linux, so they try it
+// first too; Vivaldi keeps Chrome's and stays on the default order.
 func keyringApps(path string) []string {
 	lower := strings.ToLower(path)
 	switch {
 	case strings.Contains(lower, "bravesoftware"):
 		return []string{"brave", "chrome", "chromium"}
-	case strings.Contains(lower, "chromium"):
+	case strings.Contains(lower, "chromium"),
+		strings.Contains(lower, "microsoft-edge"),
+		strings.Contains(lower, "opera"):
 		return []string{"chromium", "chrome"}
 	default:
 		return []string{"chrome", "chromium"}

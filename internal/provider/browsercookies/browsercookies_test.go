@@ -182,6 +182,9 @@ func TestKeyringAppsTriesTheBrowsersOwnEntryFirst(t *testing.T) {
 		{"/home/u/.config/BraveSoftware/Brave-Browser/Default/Cookies", []string{"brave", "chrome", "chromium"}},
 		{"/home/u/.config/BraveSoftware/Brave-Origin/Default/Cookies", []string{"brave", "chrome", "chromium"}},
 		{"/home/u/.config/chromium/Default/Cookies", []string{"chromium", "chrome"}},
+		{"/home/u/.config/microsoft-edge/Default/Cookies", []string{"chromium", "chrome"}},
+		{"/home/u/.config/opera/Default/Cookies", []string{"chromium", "chrome"}},
+		{"/home/u/.config/vivaldi/Default/Cookies", []string{"chrome", "chromium"}},
 		{"/home/u/.config/google-chrome/Default/Cookies", []string{"chrome", "chromium"}},
 	}
 	for _, tt := range tests {
