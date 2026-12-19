@@ -263,10 +263,16 @@ func (q *Queue) recoverPlayerFailure(ctx context.Context, message string) {
 		if err == nil {
 			q.mu.Lock()
 			valid := generation == q.generation && index == q.state.current
+			if valid {
+				// Load replaces mpv's whole playlist, lookahead included, so
+				// the recorded primed entry no longer exists after it
+				q.primed = nil
+			}
 			q.mu.Unlock()
 			if valid {
 				q.player.SetLoudness(stream.LoudnessDB)
 				if q.player.Load(ctx, stream, position, false) == nil {
+					q.start(func(ctx context.Context) { q.prime(ctx, generation) })
 					return
 				}
 			}
