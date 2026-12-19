@@ -180,7 +180,6 @@ func (p *Spotify) SignIn(_ context.Context) (bool, error) {
 		return true, nil
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 6*time.Minute)
-	p.authGeneration++
 	generation := p.authGeneration
 	p.signing = true
 	p.authURL = ""
@@ -205,12 +204,13 @@ func (p *Spotify) SignIn(_ context.Context) (bool, error) {
 }
 
 // CancelSignIn stops a running browser sign-in without touching the session.
+// It leaves authGeneration alone: a cancelled flow owns nothing, and a
+// running Restore must keep retrying.
 func (p *Spotify) CancelSignIn() {
 	p.authMu.Lock()
 	if p.authCancel != nil {
 		p.authCancel()
 	}
-	p.authGeneration++
 	p.authMu.Unlock()
 }
 
@@ -274,6 +274,10 @@ func (p *Spotify) signIn(ctx context.Context, generation uint64) error {
 		sess.Close()
 		return context.Canceled
 	}
+	// The generation moves only when a session is installed or removed, so
+	// a Restore retry that succeeds while this flow was pending keeps its
+	// session instead of throwing it away.
+	p.authGeneration++
 	if err := p.saveCredentials(sess); err != nil {
 		p.authMu.Unlock()
 		sess.Close()

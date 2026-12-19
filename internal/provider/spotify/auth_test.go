@@ -362,6 +362,63 @@ func TestRestoreRetriesWhileTheNetworkIsDown(t *testing.T) {
 	}
 }
 
+// A sign-in that is started and then cancelled owns nothing: the offline
+// restore must keep retrying, not end quietly while the credentials are valid.
+func TestRestoreKeepsRetryingAfterACancelledSignIn(t *testing.T) {
+	delay := restoreRetryDelay
+	restoreRetryDelay = 5 * time.Millisecond
+	t.Cleanup(func() { restoreRetryDelay = delay })
+	var calls atomic.Int32
+	client := &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
+		calls.Add(1)
+		return nil, &net.OpError{Op: "dial", Net: "tcp", Err: syscall.ENETUNREACH}
+	})}
+	provider := newTestProvider(t, Options{DataDir: t.TempDir(), HTTPClient: client})
+	writeStoredCredentials(t, provider)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	done := make(chan error, 1)
+	go func() { done <- provider.Restore(ctx) }()
+	deadline := time.Now().Add(5 * time.Second)
+	for calls.Load() == 0 {
+		if time.Now().After(deadline) {
+			t.Fatal("restore never started")
+		}
+		time.Sleep(time.Millisecond)
+	}
+	if _, err := provider.SignIn(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	provider.CancelSignIn()
+	atCancel := calls.Load()
+	deadline = time.Now().Add(5 * time.Second)
+	for calls.Load() <= atCancel {
+		if time.Now().After(deadline) {
+			t.Fatal("a cancelled sign-in ended the offline restore retry")
+		}
+		time.Sleep(time.Millisecond)
+	}
+	if _, err := provider.session(context.Background()); !errors.Is(err, providerapi.ErrOffline) {
+		t.Fatalf("playback after a cancelled sign-in says %v, want a network hold", err)
+	}
+	// Let the cancelled flow finish so its callback port is free for the next test.
+	deadline = time.Now().Add(5 * time.Second)
+	for {
+		provider.authMu.Lock()
+		signing := provider.signing
+		provider.authMu.Unlock()
+		if !signing {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the cancelled sign-in never stopped")
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	cancel()
+	<-done
+}
+
 // A restore that fails after the user signed out stays quiet: the newer
 // sign-out owns the client state, not the late failure.
 func TestLateRestoreFailureAfterSignOutStaysQuiet(t *testing.T) {
