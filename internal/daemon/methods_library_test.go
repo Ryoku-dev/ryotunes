@@ -29,8 +29,10 @@ type fakeSpotifyLibrary struct {
 	savedAlbums map[string]bool
 }
 
-func (f *fakeSpotifyLibrary) ID() model.Provider                  { return model.ProviderSpotify }
-func (f *fakeSpotifyLibrary) Capabilities() provider.Capabilities { return provider.Capabilities{Library: true, Playlists: true} }
+func (f *fakeSpotifyLibrary) ID() model.Provider { return model.ProviderSpotify }
+func (f *fakeSpotifyLibrary) Capabilities() provider.Capabilities {
+	return provider.Capabilities{Library: true, Playlists: true}
+}
 func (f *fakeSpotifyLibrary) Library(context.Context) (model.Library, error) {
 	return model.Library{Playlists: f.playlists}, nil
 }
@@ -110,6 +112,7 @@ func TestSpotifyPlaylistCoverIsKeptOnTheDevice(t *testing.T) {
 		t.Fatalf("the provider's own card was changed: %v", fake.playlists[0].Thumbnail)
 	}
 }
+
 // Saving a Spotify playlist follows it into the account's rootlist, removing
 // it unfollows, an album still goes to the album saver, and Liked Songs cannot
 // be removed. Each successful change announces a library change.

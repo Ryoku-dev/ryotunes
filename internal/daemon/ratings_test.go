@@ -527,8 +527,10 @@ type fakeSpotifyLikes struct {
 	rates    []protocol.RateParams
 }
 
-func (f *fakeSpotifyLikes) ID() model.Provider                  { return model.ProviderSpotify }
-func (f *fakeSpotifyLikes) Capabilities() provider.Capabilities { return provider.Capabilities{Rate: true} }
+func (f *fakeSpotifyLikes) ID() model.Provider { return model.ProviderSpotify }
+func (f *fakeSpotifyLikes) Capabilities() provider.Capabilities {
+	return provider.Capabilities{Rate: true}
+}
 func (f *fakeSpotifyLikes) Status() model.SpotifyStatus {
 	f.mu.Lock()
 	defer f.mu.Unlock()

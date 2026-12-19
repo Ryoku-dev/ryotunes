@@ -366,6 +366,7 @@ func setPlaylistSort(ctx context.Context, a *App, p protocol.SetPlaylistSortPara
 	}
 	return protocol.Null{}, provider.ErrUnsupported
 }
+
 // playlistFollower follows or unfollows a playlist on the account.
 type playlistFollower interface {
 	SetPlaylistFollowed(ctx context.Context, id string, followed bool) error

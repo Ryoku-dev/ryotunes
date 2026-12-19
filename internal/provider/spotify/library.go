@@ -54,7 +54,9 @@ func (p *Spotify) Playlist(ctx context.Context, id string, ordering model.Playli
 	page.Cover = page.Thumbnail
 	items := content.GetContents().GetItems()
 	if ordering == model.PlaylistSortNewest || ordering == model.PlaylistSortOldest {
-		sort.SliceStable(items, func(i, j int) bool { return items[i].GetAttributes().GetTimestamp() > items[j].GetAttributes().GetTimestamp() })
+		sort.SliceStable(items, func(i, j int) bool {
+			return items[i].GetAttributes().GetTimestamp() > items[j].GetAttributes().GetTimestamp()
+		})
 	}
 	uris := make([]string, 0, len(items))
 	for _, item := range items {
