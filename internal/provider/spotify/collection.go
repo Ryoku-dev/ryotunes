@@ -246,9 +246,18 @@ func (p *Spotify) cachedLibrary(ctx context.Context, sp *spclient.Spclient, user
 	// A walk from another account or from before an edit carries stale data;
 	// start a fresh read instead of joining it.
 	if walk == nil || walk.user != username || walk.generation != p.libGeneration {
+		old := walk
 		walk = &libraryWalk{done: make(chan struct{}), user: username, generation: p.libGeneration}
 		p.libWalk = walk
-		go p.walkLibrary(walk, sp, username, p.libEntry, p.libGeneration)
+		prev, generation := p.libEntry, p.libGeneration
+		go func() {
+			// One full read at a time: the superseded walk finishes first,
+			// so edits cannot stack up concurrent collection reads.
+			if old != nil {
+				<-old.done
+			}
+			p.walkLibrary(walk, sp, username, prev, generation)
+		}()
 	}
 	p.libMu.Unlock()
 	select {
