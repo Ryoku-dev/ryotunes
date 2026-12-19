@@ -73,6 +73,9 @@ type Spotify struct {
 	// unrecoverable is the dropped session whose one recovery attempt
 	// failed; any installed session gets its own attempt.
 	unrecoverable *session.Session
+	// closeSession lets tests replace Close: a fixture session has no
+	// internals to close.
+	closeSession func(*session.Session)
 
 	authMu         sync.Mutex
 	signing        bool
@@ -309,6 +312,30 @@ func (p *Spotify) recoverSession(ctx context.Context, dead *session.Session) (*s
 			p.mu.Unlock()
 			// Keep the cause so the queue sees a network drop and holds.
 			return nil, fmt.Errorf("%w: %w", providerapi.ErrOffline, err)
+		}
+		// A refusal means the stored grant is dead: stop reporting Connected
+		// and offer Sign in again, but keep the credential files for support.
+		p.authMu.Lock()
+		var old *session.Session
+		if generation == p.authGeneration {
+			p.mu.Lock()
+			if p.sess == dead {
+				p.mu.Unlock()
+				old = p.clearSession()
+			} else {
+				p.mu.Unlock()
+			}
+		}
+		p.authMu.Unlock()
+		if old != nil {
+			if p.closeSession != nil {
+				p.closeSession(old)
+			} else {
+				old.Close()
+			}
+			message := "Spotify sign-in no longer works: " + err.Error()
+			p.setRestoreError(message)
+			p.emitAuth("restore_failed", nil, nil, nil, &message)
 		}
 		return nil, fmt.Errorf("%w: %v", providerapi.ErrSignInRequired, err)
 	}

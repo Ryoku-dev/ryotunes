@@ -495,7 +495,14 @@ func TestEachDroppedSessionGetsOneRecovery(t *testing.T) {
 		calls.Add(1)
 		return &http.Response{StatusCode: http.StatusBadRequest, Body: io.NopCloser(strings.NewReader("")), Request: request}, nil
 	})}
-	provider := newTestProvider(t, Options{DataDir: t.TempDir(), HTTPClient: counting})
+	events := make(chan model.SpotifyAuthEvent, 4)
+	provider := newTestProvider(t, Options{DataDir: t.TempDir(), HTTPClient: counting, Events: bus.SinkFunc(func(event string, value any) {
+		if event == protocol.EventSpotifyAuth {
+			events <- value.(model.SpotifyAuthEvent)
+		}
+	})})
+	// A fixture session has no internals; Close would panic on it.
+	provider.closeSession = func(*session.Session) {}
 	writeStoredCredentials(t, provider)
 	first := new(session.Session)
 	provider.mu.Lock()
@@ -509,6 +516,17 @@ func TestEachDroppedSessionGetsOneRecovery(t *testing.T) {
 	if got := calls.Load(); got != 1 {
 		t.Fatalf("recovery attempts for one dropped session = %d, want 1", got)
 	}
+	// A refused recovery signs the dead session out instead of reporting Connected.
+	if provider.Status().SignedIn {
+		t.Fatal("a refused recovery still reports Connected")
+	}
+	if _, err := os.Stat(provider.credPath); err != nil {
+		t.Fatalf("a refused recovery deleted the credentials: %v", err)
+	}
+	event := <-events
+	if event.State != "restore_failed" || event.Message == nil || !strings.Contains(*event.Message, "no longer works") {
+		t.Fatalf("refused recovery event = %#v, want restore_failed with the reason", event)
+	}
 
 	// A session installed later (after a recovery, a restore or a sign in)
 	// that drops on the next suspend must be recovered again.
@@ -521,6 +539,12 @@ func TestEachDroppedSessionGetsOneRecovery(t *testing.T) {
 	}
 	if got := calls.Load(); got != 2 {
 		t.Fatalf("recovery attempts after a second drop = %d, want 2", got)
+	}
+	if provider.Status().SignedIn {
+		t.Fatal("the second refused recovery still reports Connected")
+	}
+	if event := <-events; event.State != "restore_failed" {
+		t.Fatalf("second refused recovery event = %#v", event)
 	}
 }
 
