@@ -894,6 +894,7 @@ func TestCallbackPageTellsTheTruth(t *testing.T) {
 		{"success", map[string]string{"code": "fixture", "state": "@state"}, callbackMessage},
 	} {
 		t.Run(test.name, func(t *testing.T) {
+			waitOAuthPortFree(t)
 			events := make(chan model.SpotifyAuthEvent, 4)
 			provider := newTestProvider(t, Options{DataDir: t.TempDir(), Events: bus.SinkFunc(func(event string, value any) {
 				if event == protocol.EventSpotifyAuth {
@@ -919,6 +920,8 @@ func TestCallbackPageTellsTheTruth(t *testing.T) {
 					t.Fatal(err)
 				}
 				state = parsed.Query().Get("state")
+			case err := <-done:
+				t.Fatalf("authorize ended before publishing its URL: %v", err)
 			case <-time.After(5 * time.Second):
 				t.Fatal("authorize never published its URL")
 			}
@@ -987,5 +990,23 @@ func TestAccesspointRefusalSaysWhy(t *testing.T) {
 	}
 	if bad, other := refusal(spotifypb.ErrorCode_BadCredentials), refusal(spotifypb.ErrorCode_InvalidAppKey); bad == other {
 		t.Fatalf("bad credentials read like any other refusal: %q", bad)
+	}
+}
+
+// waitOAuthPortFree waits for an earlier test's cancelled sign-in flow to let
+// go of the callback port, which the registered redirect pins to 8989.
+func waitOAuthPortFree(t *testing.T) {
+	t.Helper()
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		listener, err := net.Listen("tcp", "127.0.0.1:8989")
+		if err == nil {
+			listener.Close()
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("the OAuth callback port stayed busy: %v", err)
+		}
+		time.Sleep(20 * time.Millisecond)
 	}
 }
