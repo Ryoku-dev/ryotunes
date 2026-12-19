@@ -342,3 +342,114 @@ func TestPathfinderHashFreshCacheSkipsRegistry(t *testing.T) {
 		t.Fatalf("registry calls = %d, want 0: a fresh cache answers alone", got)
 	}
 }
+
+// pfPathfinder stands up a local Pathfinder, points the provider at it and
+// records the hashes it receives.
+func pfPathfinder(t *testing.T, p *Spotify, answer func(hash string, call int) (int, string)) *[]string {
+	t.Helper()
+	var seen []string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var req struct {
+			Extensions struct {
+				PersistedQuery struct {
+					SHA256Hash string `json:"sha256Hash"`
+				} `json:"persistedQuery"`
+			} `json:"extensions"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			t.Error(err)
+		}
+		hash := req.Extensions.PersistedQuery.SHA256Hash
+		seen = append(seen, hash)
+		status, body := answer(hash, len(seen))
+		w.WriteHeader(status)
+		_, _ = io.WriteString(w, body)
+	}))
+	t.Cleanup(server.Close)
+	previous := pathfinderEndpoint
+	pathfinderEndpoint = server.URL
+	t.Cleanup(func() { pathfinderEndpoint = previous })
+	p.http = server.Client()
+	p.pathfinderToken = func(context.Context) (string, error) { return "token", nil }
+	return &seen
+}
+
+// A transport, HTTP or no-data failure is not a stale hash: the cached hash
+// stays, the registry is not contacted and the original error comes back.
+func TestPathfinderQueryTransportFailureKeepsHash(t *testing.T) {
+	for _, test := range []struct {
+		name    string
+		status  int
+		body    string
+		wantErr string
+	}{
+		{"HTTP 503", http.StatusServiceUnavailable, "", "HTTP 503"},
+		{"no data", http.StatusOK, `{"data":null}`, "has no data"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			p, calls := pfRegistry(t, func(*http.Request) (int, string) {
+				return 200, `{"operations":{"getAlbum":"` + pfHashA + `"}}`
+			})
+			pfSeedCache(t, p, time.Now(), map[string]string{"getAlbum": pfHashA})
+			seen := pfPathfinder(t, p, func(hash string, call int) (int, string) {
+				if call == 1 {
+					return test.status, test.body
+				}
+				if hash == pfHashA {
+					return 200, `{"data":{"album":{"name":"ok"}}}`
+				}
+				return 200, `{"errors":[{"message":"PersistedQueryNotFound"}]}`
+			})
+			var target struct {
+				Album struct {
+					Name string `json:"name"`
+				} `json:"album"`
+			}
+			err := p.pathfinderQuery(context.Background(), nil, "getAlbum", map[string]any{}, &target)
+			if err == nil || !strings.Contains(err.Error(), test.wantErr) {
+				t.Fatalf("pathfinderQuery = %v; want the original %q error", err, test.wantErr)
+			}
+			if got := atomic.LoadInt64(calls); got != 0 {
+				t.Fatalf("registry calls = %d, want 0: a transport failure is not a stale hash", got)
+			}
+			if p.hashes.Operations["getAlbum"] != pfHashA {
+				t.Fatalf("cached operations = %v; the working hash must stay", p.hashes.Operations)
+			}
+			if err := p.pathfinderQuery(context.Background(), nil, "getAlbum", map[string]any{}, &target); err != nil {
+				t.Fatalf("second pathfinderQuery = %v; want the cached hash to answer", err)
+			}
+			if want := []string{pfHashA, pfHashA}; !slices.Equal(*seen, want) {
+				t.Fatalf("hashes tried = %v, want %v", *seen, want)
+			}
+		})
+	}
+}
+
+// A real hash rejection still takes the stale path end to end: the registry
+// is asked with the failing hash and its answer is tried.
+func TestPathfinderQueryStaleRejectionTriesRegistry(t *testing.T) {
+	p, _ := pfRegistry(t, func(r *http.Request) (int, string) {
+		if r.URL.Query().Get("stale") == pfHashA {
+			return 200, `{"operations":{"getAlbum":"` + pfHashB + `"}}`
+		}
+		return 200, `{"operations":{"getAlbum":"` + pfHashA + `"}}`
+	})
+	pfSeedCache(t, p, time.Now(), map[string]string{"getAlbum": pfHashA})
+	seen := pfPathfinder(t, p, func(hash string, _ int) (int, string) {
+		if hash == pfHashB {
+			return 200, `{"data":{"album":{"name":"ok"}}}`
+		}
+		return 200, `{"errors":[{"message":"PersistedQueryNotFound"}]}`
+	})
+	var target struct {
+		Album struct {
+			Name string `json:"name"`
+		} `json:"album"`
+	}
+	if err := p.pathfinderQuery(context.Background(), nil, "getAlbum", map[string]any{}, &target); err != nil {
+		t.Fatalf("pathfinderQuery = %v; want the refreshed hash to answer", err)
+	}
+	if want := []string{pfHashA, pfHashB}; !slices.Equal(*seen, want) {
+		t.Fatalf("hashes tried = %v, want %v", *seen, want)
+	}
+}

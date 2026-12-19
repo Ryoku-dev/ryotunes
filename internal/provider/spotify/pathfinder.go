@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -47,6 +48,11 @@ type pathfinderEnvelope struct {
 	} `json:"errors"`
 }
 
+// errPathfinderRejected marks a GraphQL-level refusal, the only failure a
+// different query hash can fix. Transport, HTTP and no-data errors are not
+// stale hashes.
+var errPathfinderRejected = errors.New("pathfinder query rejected")
+
 func (p *Spotify) pathfinderQuery(ctx context.Context, sess *session.Session, operation string, variables any, target any) error {
 	hash, fresh, err := p.pathfinderHash(ctx, operation, "")
 	if err != nil {
@@ -55,6 +61,11 @@ func (p *Spotify) pathfinderQuery(ctx context.Context, sess *session.Session, op
 	err = p.sendPathfinder(ctx, sess, operation, hash, variables, target)
 	if err == nil {
 		return nil
+	}
+	if !errors.Is(err, errPathfinderRejected) {
+		// A transport, HTTP or no-data failure is not a stale hash; keep
+		// the cached hash and the original error.
+		return err
 	}
 	if fresh {
 		// A freshly fetched registry hash can itself be rejected; the
@@ -154,7 +165,7 @@ func (p *Spotify) sendPathfinder(ctx context.Context, sess *session.Session, ope
 			}
 			message += item.Message
 		}
-		return fmt.Errorf("Spotify rejected %s Pathfinder query: %s", operation, message)
+		return fmt.Errorf("Spotify rejected %s Pathfinder query: %s: %w", operation, message, errPathfinderRejected)
 	}
 	if len(answer.Data) == 0 || bytes.Equal(answer.Data, []byte("null")) {
 		return fmt.Errorf("%s Pathfinder response has no data", operation)
