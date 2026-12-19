@@ -221,8 +221,12 @@ only the provider rejecting it, or the user signing out, ends it.
   An API 401 refreshes the TIDAL token only when its `subStatus` names the
   token, and not again for a renewed token TIDAL refused, until it expires.
   A dropped Spotify connection is recovered from the stored credentials:
-  once per session when Spotify refuses them, and again on the next request
-  when the network was unreachable or timed out, as after a resume. When the
+  again on the next request when the network was unreachable or timed out,
+  as after a resume; a refusal signs the session out with its reason and
+  keeps the credential files. A startup restore that fails on the network
+  keeps retrying with capped backoff instead of signing out, and says so.
+  A Free account keeps its session for browsing; only playback is refused.
+  When the
   Premium check after a Spotify login is rate limited, fails with a 5xx or
   answers unreadably, the session is kept with the product unknown and the
   check runs again at the next Spotify request after `Retry-After` (a minute

@@ -309,6 +309,16 @@ func makeFixtures(directory string, playing, empty bool) (fixtures, error) {
 	}
 	premium := true
 	spotifyName, soundcloudName, tidalName, tidalQuality := "Nero on Spotify", "nero", "Nero", "LOSSLESS"
+	spotifyStatus := model.SpotifyStatus{SignedIn: true, Stored: true, Name: &spotifyName, Premium: &premium}
+	// Demo variants of the Settings account row: a Free plan and an offline restore.
+	switch os.Getenv("RYOTUNES_DEMO_SPOTIFY") {
+	case "free":
+		free := false
+		spotifyStatus.Premium = &free
+	case "offline":
+		message := "Spotify could not be reached; Ryotunes will keep trying"
+		spotifyStatus = model.SpotifyStatus{Stored: true, Error: &message}
+	}
 	equalizer := model.Equalizer{
 		Enabled: true, Preamp: -2.5, Preset: "Mineral lift",
 		Bands: []model.EQBand{
@@ -354,7 +364,7 @@ func makeFixtures(directory string, playing, empty bool) (fixtures, error) {
 		Playback: playback,
 		Queue:    queue, Settings: settings, Auth: account, AudioFx: model.DefaultAudioFx(),
 		Equalizer: equalizer, Provider: model.ProviderYouTube, Downloads: downloads, Personal: personal,
-		Spotify:    model.SpotifyStatus{SignedIn: true, Stored: true, Name: &spotifyName, Premium: &premium},
+		Spotify:    spotifyStatus,
 		SoundCloud: model.SoundCloudStatus{SignedIn: true, Name: &soundcloudName},
 		Tidal:      model.TidalStatus{SignedIn: true, Name: &tidalName, Quality: &tidalQuality, HasCredentials: true},
 		LT:         model.LTState{Status: "idle", ServerURL: "wss://sync.ryotunes.invalid", Users: []model.LTUser{}, Queue: []model.LTTrack{}},

@@ -18,7 +18,7 @@ If YouTube Music shows signed out, press Sign in. Ryotunes reads the session fro
 
 ## Spotify asks for sign-in or skips every track
 
-Spotify playback requires Premium. Confirm that the account has Premium, then sign out and sign in again. This replaces revoked credentials and restores the saved device session. A free account can be identified but cannot provide audio playback.
+Spotify playback requires Premium; a Free account can browse but not play. Confirm that the account has Premium, then sign out and sign in again. This replaces revoked credentials and restores the saved device session.
 
 If the problem returns after a daemon restart, capture `ryotunes-cli get_logs` before another sign-in so the session restore failure remains visible.
 
