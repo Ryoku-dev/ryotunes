@@ -854,6 +854,7 @@ func (p *Spotify) Artist(ctx context.Context, id string) (model.ArtistPage, erro
 	}
 	a := data.Artist
 	page := model.ArtistPage{Name: new(a.Profile.Name), Thumbnail: imageFrom(a.Visuals.Avatar.Sources, true), ChannelID: "spotify:artist:" + bare}
+	page.Subscribed = artistSubscribed(ctx, sess.Spclient(), sess.Username(), page.ChannelID)
 	if a.Profile.Biography != nil {
 		page.Description = a.Profile.Biography.Text
 	}

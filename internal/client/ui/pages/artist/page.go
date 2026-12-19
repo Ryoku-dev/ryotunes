@@ -362,7 +362,7 @@ func (p *Page) layoutActs(e *env.Env) layout.Widget {
 		more := func(gtx layout.Context) layout.Dimensions { return p.more.Layout(gtx, e.Th.Theme) }
 		var actions [5]layout.Widget
 		actions[0], actions[1], actions[3], actions[4] = play, shuffle, radio, more
-		if model.ProviderOf(p.route.ID) == model.ProviderYouTube {
+		if canFollow(model.ProviderOf(p.route.ID)) {
 			actions[2] = follow
 		}
 		return p.heroActions.Layout(gtx, actions[:])
@@ -384,7 +384,7 @@ func (p *Page) layoutMore(e *env.Env) layout.Widget {
 		if p.following {
 			followLabel = "Unsubscribe"
 		}
-		add(p.heroActions.Hidden(2), artistMoreFollow, kit.MenuItem{Icon: look.Icon.HeartOutline, Label: followLabel})
+		add(canFollow(model.ProviderOf(p.route.ID)) && p.heroActions.Hidden(2), artistMoreFollow, kit.MenuItem{Icon: look.Icon.HeartOutline, Label: followLabel})
 		add(p.heroActions.Hidden(3), artistMoreRadio, kit.MenuItem{Icon: look.Icon.Radio, Label: "Start artist radio"})
 		add(true, artistMoreCopy, kit.MenuItem{Icon: look.Icon.Share, Label: "Copy artist link"})
 		dims := p.moreMenu.Layout(gtx, e.Th.Theme, p.moreItems)
@@ -412,6 +412,11 @@ func (p *Page) layoutMore(e *env.Env) layout.Widget {
 		}
 		return dims
 	}
+}
+
+// canFollow reports whether the provider's account can follow artists.
+func canFollow(provider model.Provider) bool {
+	return provider == model.ProviderYouTube || provider == model.ProviderSpotify
 }
 
 func artistMeta(page model.ArtistPage) []kit.Span {

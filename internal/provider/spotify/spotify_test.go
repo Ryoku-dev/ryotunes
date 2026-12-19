@@ -385,6 +385,17 @@ func (f *fakeSpotify) serve(w http.ResponseWriter, r *http.Request) {
 		}
 		raw, _ := proto.Marshal(&resp)
 		w.Write(raw)
+	case key == "/collection/v2/contains":
+		var req collectionpb.ContainsRequest
+		if err := proto.Unmarshal(body, &req); err != nil {
+			f.t.Errorf("contains request: %v", err)
+		}
+		resp := &collectionpb.ContainsResponse{}
+		for _, item := range req.GetItems() {
+			resp.Found = append(resp.Found, req.GetSet() == artistSet && item.GetUri() == "spotify:artist:z")
+		}
+		raw, _ := proto.Marshal(resp)
+		w.Write(raw)
 	case strings.HasSuffix(key, "/rootlist"):
 		raw, _ := proto.Marshal(&playlist4pb.SelectedListContent{Contents: &playlist4pb.ListItems{Pos: proto.Int32(0), Truncated: proto.Bool(false), Items: []*playlist4pb.Item{{Uri: proto.String("spotify:playlist:p")}}}})
 		w.Write(raw)
@@ -622,5 +633,16 @@ func TestLikedSongsFailingKeepsThePlaylists(t *testing.T) {
 	}
 	if entry.Liked || entry.likedErr == nil || len(entry.Library.Playlists) != 1 || len(entry.Library.Albums) != 1 {
 		t.Fatalf("entry = %+v", entry)
+	}
+}
+
+func TestArtistSubscribedReadsTheArtistSet(t *testing.T) {
+	fake := newFakeSpotify(t)
+	_, sp := fake.provider(t, filepath.Join(t.TempDir(), "library.json"))
+	if !artistSubscribed(t.Context(), sp, "user", "spotify:artist:z") {
+		t.Fatal("a followed artist was reported as not followed")
+	}
+	if artistSubscribed(t.Context(), sp, "user", "spotify:artist:other") {
+		t.Fatal("an artist outside the set was reported as followed")
 	}
 }
