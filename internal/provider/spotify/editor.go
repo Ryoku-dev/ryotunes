@@ -163,21 +163,18 @@ func (p *Spotify) RemoveFromPlaylist(ctx context.Context, playlistID, trackID, s
 }
 
 // removeIndex finds the row to remove: the one whose hex item id matches
-// setVideoID, else the first row of the same track.
+// setVideoID, or with no id the first row of the same track. An id that no
+// row carries means the picked row is already gone, so no other copy is taken.
 func removeIndex(items []*playlist4pb.Item, uri, setVideoID string) int {
-	fallback := -1
 	for i, item := range items {
 		if item.GetUri() != uri {
 			continue
 		}
-		if fallback < 0 {
-			fallback = i
-		}
-		if setVideoID != "" && hex.EncodeToString(item.GetAttributes().GetItemId()) == setVideoID {
+		if setVideoID == "" || hex.EncodeToString(item.GetAttributes().GetItemId()) == setVideoID {
 			return i
 		}
 	}
-	return fallback
+	return -1
 }
 
 // SetPlaylistFollowed adds or removes a playlist from the account's rootlist,

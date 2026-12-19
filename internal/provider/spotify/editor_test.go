@@ -9,8 +9,8 @@ import (
 )
 
 // Removing a duplicated song takes the row the client picked (its hex item
-// id), not the first row of the same track; with no id, or one that no longer
-// matches, it falls back to the first row.
+// id), not the first row of the same track; with no id it falls back to the
+// first row, and an id no row carries means it is already removed.
 func TestRemoveIndexPicksThePickedRow(t *testing.T) {
 	uri := "spotify:track:x"
 	items := []*playlist4pb.Item{
@@ -24,8 +24,8 @@ func TestRemoveIndexPicksThePickedRow(t *testing.T) {
 	if got := removeIndex(items, uri, ""); got != 1 {
 		t.Fatalf("first row index = %d, want 1", got)
 	}
-	if got := removeIndex(items, uri, hex.EncodeToString([]byte{9, 9})); got != 1 {
-		t.Fatalf("stale id index = %d, want 1", got)
+	if got := removeIndex(items, uri, hex.EncodeToString([]byte{9, 9})); got != -1 {
+		t.Fatalf("stale id index = %d, want -1 so no other copy is removed", got)
 	}
 	if got := removeIndex(items, "spotify:track:gone", ""); got != -1 {
 		t.Fatalf("absent track index = %d, want -1", got)
