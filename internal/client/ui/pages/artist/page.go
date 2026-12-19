@@ -3,7 +3,6 @@ package artist
 
 import (
 	"image"
-	"net/url"
 	"sort"
 	"strings"
 
@@ -406,7 +405,7 @@ func (p *Page) layoutMore(e *env.Env) layout.Widget {
 				if id == "" {
 					id = p.route.ID
 				}
-				act.CopyText(e, "https://music.youtube.com/channel/"+url.PathEscape(id), "Link copied")
+				act.CopyText(e, widgets.CollectionLink(model.BrowseItem{Kind: "artist", ID: id}), "Link copied")
 			}
 			e.Overlays.Close(&p.moreTag)
 			gtx.Execute(op.InvalidateCmd{})

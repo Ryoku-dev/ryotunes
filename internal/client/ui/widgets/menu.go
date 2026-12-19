@@ -383,7 +383,9 @@ func LibraryRemoved(card model.BrowseItem) string {
 	return "Removed from your library."
 }
 
-func collectionLink(card model.BrowseItem) string {
+// CollectionLink is the provider's own web link for a card, or "" when the
+// provider has no public page for it.
+func CollectionLink(card model.BrowseItem) string {
 	provider := model.ProviderOf(card.ID)
 	kind := strings.ToLower(card.Kind)
 	switch provider {
@@ -406,6 +408,9 @@ func collectionLink(card model.BrowseItem) string {
 	case model.ProviderYouTube:
 		if kind == "playlist" || kind == "mix" {
 			return "https://music.youtube.com/playlist?list=" + strings.TrimPrefix(card.ID, "VL")
+		}
+		if kind == "artist" {
+			return "https://music.youtube.com/channel/" + card.ID
 		}
 		return "https://music.youtube.com/browse/" + card.ID
 	}
@@ -458,7 +463,7 @@ func collectionEntries(m *ItemMenu, e *env.Env, card model.BrowseItem) []menuEnt
 		save.item.Disabled = true
 	}
 	entries = append(entries, save)
-	if link := collectionLink(card); link != "" {
+	if link := CollectionLink(card); link != "" {
 		entries = append(entries, menuItem(look.Icon.Share, "Copy link", func() { act.CopyText(e, link, "Link copied") }))
 	}
 	return entries
