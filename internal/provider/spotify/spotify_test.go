@@ -646,3 +646,47 @@ func TestArtistSubscribedReadsTheArtistSet(t *testing.T) {
 		t.Fatal("an artist outside the set was reported as followed")
 	}
 }
+
+// fakeStation answers one spclient station request and records where it went.
+type fakeStation struct {
+	path  string
+	query url.Values
+	body  string
+}
+
+func (f *fakeStation) Request(_ context.Context, _ string, path string, query url.Values, _ http.Header, _ []byte) (*http.Response, error) {
+	f.path, f.query = path, query
+	return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(f.body))}, nil
+}
+
+func TestRadioStationSeeds(t *testing.T) {
+	for _, test := range []struct {
+		kind, id  string
+		wantPath  string
+		wantLabel string
+		wantErr   bool
+	}{
+		{kind: "artist", id: "spotify:artist:0TnOYISbd1XYRBk9myaseg", wantPath: "/inspiredby-mix/v2/seed_to_playlist/spotify:artist:0TnOYISbd1XYRBk9myaseg", wantLabel: "Artist Radio"},
+		{kind: "track", id: "spotify:track:0TnOYISbd1XYRBk9myaseg", wantPath: "/radio-apollo/v3/stations/spotify:track:0TnOYISbd1XYRBk9myaseg", wantLabel: "Track Radio"},
+		{kind: "song", id: "0TnOYISbd1XYRBk9myaseg", wantPath: "/radio-apollo/v3/stations/spotify:track:0TnOYISbd1XYRBk9myaseg", wantLabel: "Track Radio"},
+		{kind: "album", id: "spotify:album:0TnOYISbd1XYRBk9myaseg", wantErr: true},
+	} {
+		fake := &fakeStation{body: `{"mediaItems":[{"uri":"spotify:show:x"},{"uri":"spotify:playlist:station"}]}`}
+		uri, label, err := radioStation(t.Context(), fake, test.kind, test.id)
+		if test.wantErr {
+			if err == nil {
+				t.Fatalf("%s seed was accepted", test.kind)
+			}
+			continue
+		}
+		if err != nil {
+			t.Fatalf("%s seed: %v", test.kind, err)
+		}
+		if fake.path != test.wantPath || uri != "spotify:playlist:station" || label != test.wantLabel {
+			t.Fatalf("%s seed: path %q uri %q label %q", test.kind, fake.path, uri, label)
+		}
+		if test.kind == "artist" && fake.query.Get("response-format") != "json" {
+			t.Fatalf("artist seed query = %v, want response-format=json", fake.query)
+		}
+	}
+}

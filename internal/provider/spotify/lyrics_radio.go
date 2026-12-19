@@ -125,28 +125,54 @@ func millis(value string) (uint64, bool) {
 	return parsed, err == nil
 }
 
-// StartRadio implements provider.Radio for Spotify track seeds.
+// StartRadio implements provider.Radio for Spotify track and artist seeds.
 func (p *Spotify) StartRadio(ctx context.Context, kind, id string) ([]model.Track, string, error) {
-	// The track menus send "song", Now Playing sends "track".
-	if kind != "" && kind != "track" && kind != "song" {
-		return nil, "", fmt.Errorf("Spotify radio supports track seeds only")
-	}
-	bare, err := bareID(id, "track")
-	if err != nil {
-		return nil, "", err
-	}
 	sess, err := p.session(ctx)
 	if err != nil {
 		return nil, "", err
 	}
-	endpoint := "/radio-apollo/v3/stations/" + url.PathEscape("spotify:track:"+bare)
-	resp, err := sess.Spclient().Request(ctx, http.MethodGet, endpoint, nil, nil, nil)
+	playlistID, label, err := radioStation(ctx, sess.Spclient(), kind, id)
 	if err != nil {
-		return nil, "", mapProviderError(err)
+		return nil, "", err
+	}
+	page, err := p.Playlist(ctx, playlistID, model.PlaylistSortDefault, false)
+	if err != nil {
+		return nil, "", err
+	}
+	return page.Items, label, nil
+}
+
+// radioStation asks for the station playlist behind a seed. Track seeds use
+// radio-apollo; artist seeds use inspiredby-mix, the endpoint that answers for
+// an artist URI. Both return the same mediaItems list of playlist URIs.
+func radioStation(ctx context.Context, sp spclientRequester, kind, id string) (string, string, error) {
+	// The track menus send "song", Now Playing sends "track".
+	seedKind, label := "track", "Track Radio"
+	switch kind {
+	case "", "track", "song":
+	case "artist":
+		seedKind, label = "artist", "Artist Radio"
+	default:
+		return "", "", fmt.Errorf("Spotify radio supports track and artist seeds only")
+	}
+	bare, err := bareID(id, seedKind)
+	if err != nil {
+		return "", "", err
+	}
+	uri := "spotify:" + seedKind + ":" + bare
+	endpoint := "/radio-apollo/v3/stations/" + url.PathEscape(uri)
+	var query url.Values
+	if seedKind == "artist" {
+		endpoint = "/inspiredby-mix/v2/seed_to_playlist/" + url.PathEscape(uri)
+		query = url.Values{"response-format": {"json"}}
+	}
+	resp, err := sp.Request(ctx, http.MethodGet, endpoint, query, nil, nil)
+	if err != nil {
+		return "", "", mapProviderError(err)
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return nil, "", mapProviderError(fmt.Errorf("Spotify radio status %d", resp.StatusCode))
+		return "", "", mapProviderError(fmt.Errorf("Spotify radio status %d", resp.StatusCode))
 	}
 	var answer struct {
 		MediaItems []struct {
@@ -154,21 +180,12 @@ func (p *Spotify) StartRadio(ctx context.Context, kind, id string) ([]model.Trac
 		} `json:"mediaItems"`
 	}
 	if err := json.NewDecoder(io.LimitReader(resp.Body, 2<<20)).Decode(&answer); err != nil {
-		return nil, "", mapProviderError(err)
+		return "", "", mapProviderError(err)
 	}
-	playlistID := ""
 	for _, item := range answer.MediaItems {
 		if strings.HasPrefix(item.URI, "spotify:playlist:") {
-			playlistID = item.URI
-			break
+			return item.URI, label, nil
 		}
 	}
-	if playlistID == "" {
-		return nil, "", fmt.Errorf("%w: track radio response did not contain a playlist", providerapi.ErrUnavailable)
-	}
-	page, err := p.Playlist(ctx, playlistID, model.PlaylistSortDefault, false)
-	if err != nil {
-		return nil, "", err
-	}
-	return page.Items, "Track Radio", nil
+	return "", "", fmt.Errorf("%w: radio response did not contain a playlist", providerapi.ErrUnavailable)
 }
