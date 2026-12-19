@@ -18,6 +18,7 @@ import (
 	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/anim"
 	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/kit"
 	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/palette"
+	"github.com/ryoku-dev/ryotunes/internal/client/state"
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/act"
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/env"
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/look"
@@ -142,12 +143,30 @@ func (search *topSearch) submit(e *env.Env, query string) {
 	if query == "" || e == nil || e.Nav == nil {
 		return
 	}
+	if search.openLink(e, query) {
+		return
+	}
 	search.remember(query)
 	search.routeQuery = query
 	search.field.SetText(query)
 	search.lastText = query
 	search.dismiss(e)
 	e.Nav.Push(env.Route{Kind: env.RouteSearch, Query: query, Title: "Search"})
+}
+
+// openLink navigates a pasted Spotify or YouTube Music link instead of searching it.
+func (search *topSearch) openLink(e *env.Env, query string) bool {
+	if link := state.ParseSpotifyLink(query); link.OK {
+		search.dismiss(e)
+		act.OpenCard(e, model.BrowseItem{Kind: link.Kind, ID: link.ID})
+		return true
+	}
+	if link := state.ParsePlaylistLink(query); link.OK {
+		search.dismiss(e)
+		e.Nav.Push(env.Route{Kind: env.RoutePlaylist, ID: link.ID})
+		return true
+	}
+	return false
 }
 
 // dismiss closes the overlay until the words change.
