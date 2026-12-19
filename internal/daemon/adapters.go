@@ -163,8 +163,8 @@ func (s youtubeDownloadSearcher) Match(ctx context.Context, spotifyID, title, ar
 
 // spotifyDownloadMatch reports whether a YouTube song is the same recording
 // as the Spotify track: most of the title's words and the lead artist agree,
-// the length sits within three seconds, and it is not a live, remix, sped-up
-// or cover cut the Spotify title did not ask for.
+// the length sits within three seconds, and both titles agree on whether it
+// is a live, remix or other reworked cut.
 func spotifyDownloadMatch(title, artists string, sourceMS int64, candidate model.Track) bool {
 	want, got := matchTokens(title), matchTokens(candidate.Title)
 	// A shared generic word alone is not the same song, so the bar sits
@@ -193,7 +193,9 @@ func spotifyDownloadMatch(title, artists string, sourceMS int64, candidate model
 			return false
 		}
 	}
-	if variantCut(got) && !variantCut(want) {
+	// A stripped suffix like "- Live" still asks for that cut: the plain
+	// studio song is a different recording, in either direction.
+	if variantCut(want) != variantCut(got) {
 		return false
 	}
 	return true
@@ -267,10 +269,11 @@ func tokenCoverage(want, got []string) float64 {
 	return float64(hits) / float64(len(want))
 }
 
-// variantCut names a reworked recording: live, remix, nightcore, cover or
-// sped up. A remaster is the same recording and is not a variant.
+// variantCut names a reworked recording: live, remix, instrumental,
+// acoustic, acapella, nightcore, cover or sped up. A remaster is the same
+// recording and is not a variant.
 func variantCut(tokens []string) bool {
-	for _, word := range []string{"live", "remix", "nightcore", "cover", "spedup"} {
+	for _, word := range []string{"live", "remix", "instrumental", "acoustic", "acapella", "cappella", "nightcore", "cover", "spedup"} {
 		if slices.Contains(tokens, word) {
 			return true
 		}
