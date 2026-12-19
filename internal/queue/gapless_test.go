@@ -35,3 +35,26 @@ func TestPlayerFailureReloadReprimesLookahead(t *testing.T) {
 		t.Fatalf("current=%d loads=%d, want the gapless handover to b", q.state.current, len(transport.loaded))
 	}
 }
+
+// Rows after current can be reshuffled without a generation bump. Adoption
+// must check the row still names the primed song, not just the index.
+func TestAdoptPrimedRejectsReorderedRow(t *testing.T) {
+	q, transport := testQueue(t, &fakeProvider{}, &fakeHooks{})
+	q.state.items = tracks("a", "b", "c")
+	if err := q.PlayIndex(context.Background(), 0); err != nil {
+		t.Fatal(err)
+	}
+	q.wg.Wait()
+	// what fillContinuation's shuffle does to the upcoming rows, mid-song
+	q.mu.Lock()
+	q.state.items[1], q.state.items[2] = q.state.items[2], q.state.items[1]
+	q.mu.Unlock()
+	q.handlePlayerEvent(player.Event{Kind: player.EndOfFile})
+	q.wg.Wait()
+	if len(transport.loaded) != 2 || transport.loaded[1].URL != "https://stream/c" {
+		t.Fatalf("loads=%v, want the row now at index 1 loaded instead of adopted", transport.loaded)
+	}
+	if q.state.current != 1 {
+		t.Fatalf("current=%d, want the queue on the row it loaded", q.state.current)
+	}
+}

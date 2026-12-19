@@ -62,9 +62,12 @@ type Transport interface {
 
 // primedLookahead is the one lookahead entry mpv holds for the queue, recorded
 // so handleEOF can follow a gapless start instead of reloading the song.
+// videoID names the resolved song: upcoming rows can be reshuffled under the
+// same generation, so the index alone cannot prove the entry still matches.
 type primedLookahead struct {
 	index      int
 	generation uint64
+	videoID    string
 }
 
 // Ratings knows the rating of a track whose provider sent none, such as the

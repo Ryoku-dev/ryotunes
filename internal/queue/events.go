@@ -185,7 +185,10 @@ func (q *Queue) handleEOF() {
 // since the EOF was read and the caller must load the row instead.
 func (q *Queue) adoptPrimed(index int, generation uint64) bool {
 	q.mu.Lock()
-	if generation != q.generation || index < 0 || index >= len(q.state.items) || q.primed == nil || q.primed.index != index {
+	// the row at index may have been reshuffled since the prime; only adopt
+	// when it still names the song mpv actually queued
+	if generation != q.generation || index < 0 || index >= len(q.state.items) || q.primed == nil || q.primed.index != index ||
+		q.state.items[index].VideoID != q.primed.videoID {
 		q.mu.Unlock()
 		return false
 	}

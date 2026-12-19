@@ -359,7 +359,7 @@ func (q *Queue) prime(ctx context.Context, generation uint64) {
 				q.player.Prefetch(stream)
 				q.mu.Lock()
 				if generation == q.generation {
-					q.primed = &primedLookahead{index: index, generation: generation}
+					q.primed = &primedLookahead{index: index, generation: generation, videoID: item.VideoID}
 				}
 				q.mu.Unlock()
 			}
