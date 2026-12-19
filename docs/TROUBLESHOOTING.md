@@ -22,6 +22,21 @@ Spotify playback requires Premium; a Free account can browse but not play. Confi
 
 If the problem returns after a daemon restart, capture `ryotunes-cli get_logs` before another sign-in so the session restore failure remains visible.
 
+## Spotify browse or search fails with a query error
+
+**Symptom:** Spotify pages, search or downloads fail with a Pathfinder query error while sign-in and playback still work.
+
+Spotify rotates the persisted query hashes its web player uses. The daemon refreshes its hash table from a third-party registry and retries a rejected query with the failing hash as a `?stale=` parameter. That hash tells the registry which query failed; no token, account data or library content is sent.
+
+To never contact the registry, set `RYOTUNES_SPOTIFY_HASH_REGISTRY=off`. The daemon runs as the systemd user unit `ryotunesd.service`, so a variable exported in a shell or profile does not reach it. Run `systemctl --user edit ryotunesd.service` and add:
+
+```ini
+[Service]
+Environment=RYOTUNES_SPOTIFY_HASH_REGISTRY=off
+```
+
+Then run `systemctl --user restart ryotunesd`. Spotify then runs on the cached and built-in hashes until Spotify rotates them. `SECURITY.md` describes the privacy boundary in full.
+
 ## SoundCloud sign-in does not complete
 
 Ryotunes follows the SoundCloud session in the browser profile you signed in with. SoundCloud renews that session only while `soundcloud.com` is open, about once a day, so after a day away SoundCloud can read signed out in Ryotunes. Open `soundcloud.com` in that browser, or press the SoundCloud connect action, and Ryotunes picks the renewed session up without asking again. A first sign-in works the same way: sign in at `soundcloud.com` in Firefox, Chromium, Chrome or a related browser, leave that profile open, then press the connect action.

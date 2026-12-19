@@ -261,12 +261,20 @@ hash registry: a Cloudflare worker at
 `billowing-resonance-da83.johnwatson.workers.dev/hashes`. The fetch is lazy,
 on the first Pathfinder query, when the table is older than 24 hours, and
 once more with the failing hash as `?stale=` when Spotify rejects a query.
-The request carries only that hash; no token, account data or operation name
-is sent to the registry. A failed fetch backs off for an hour. An operation
-the registry lacks keeps its cached hash, then the built-in default in
-`internal/provider/spotify/pathfinder.go`. `RYOTUNES_SPOTIFY_HASH_REGISTRY=off`
+The request carries only that hash, but the registry's table maps each hash
+to an operation, so the worker learns which query failed and when; no token,
+account data or library content is sent. A failed fetch backs off for an
+hour; a cancelled caller does not count as a failure. An operation the
+registry lacks keeps its cached hash, then the built-in default in
+`internal/provider/spotify/pathfinder.go`; a hash Spotify just rejected is
+dropped so the default gets its turn. `RYOTUNES_SPOTIFY_HASH_REGISTRY=off`
 stops all contact with the registry; the cached table and built-in hashes
-then carry Spotify until Spotify rotates them.
+then carry Spotify until Spotify rotates them. The daemon runs as the
+systemd user unit `ryotunesd.service` and does not read shell exports, so
+set the variable for the unit: `systemctl --user edit ryotunesd.service`
+with `[Service]` and `Environment=RYOTUNES_SPOTIFY_HASH_REGISTRY=off`, then
+`systemctl --user restart ryotunesd`. A line in `~/.config/environment.d/`
+works too; `SECURITY.md` has the details.
 
 ### Ids on the wire
 
