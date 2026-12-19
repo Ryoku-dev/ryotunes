@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -208,13 +209,101 @@ func TestPathfinderHashRegistryOff(t *testing.T) {
 		p, calls := pfRegistry(t, answer)
 		pfSeedCache(t, p, time.Now(), map[string]string{"getAlbum": pfHashA})
 		hash, _, err := p.pathfinderHash(context.Background(), "getAlbum", pfHashA)
-		if err != nil || hash != pfHashA {
-			t.Fatalf("stale retry = %q, %v; want the cached hash %q without a fetch", hash, err, pfHashA)
+		if err != nil || hash != defaultPathfinderHashes["getAlbum"] {
+			t.Fatalf("stale retry = %q, %v; want the built-in default without a fetch", hash, err)
 		}
 		if got := atomic.LoadInt64(calls); got != 0 {
 			t.Fatalf("registry calls = %d, want 0 while switched off", got)
 		}
 	})
+}
+
+func TestPathfinderHashStaleRetryRegistryLacksOperation(t *testing.T) {
+	p, _ := pfRegistry(t, func(*http.Request) (int, string) {
+		return 200, `{"operations":{"someOtherQuery":"` + pfHashB + `"}}`
+	})
+	pfSeedCache(t, p, time.Now(), map[string]string{"getAlbum": pfHashA})
+	want := defaultPathfinderHashes["getAlbum"]
+	hash, fresh, err := p.pathfinderHash(context.Background(), "getAlbum", pfHashA)
+	if err != nil || hash != want || !fresh {
+		t.Fatalf("stale retry = %q, %v, %v; want the built-in default %q", hash, fresh, err, want)
+	}
+	body, err := os.ReadFile(p.hashPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var saved hashRegistry
+	if err := json.Unmarshal(body, &saved); err != nil {
+		t.Fatal(err)
+	}
+	if saved.Operations["getAlbum"] == pfHashA {
+		t.Fatal("the rejected hash must not be written back to the cache")
+	}
+}
+
+func TestPathfinderHashStaleRetrySkipsStaleDefault(t *testing.T) {
+	want := defaultPathfinderHashes["getAlbum"]
+	p, _ := pfRegistry(t, func(*http.Request) (int, string) {
+		return 200, `{"operations":{"someOtherQuery":"` + pfHashB + `"}}`
+	})
+	pfSeedCache(t, p, time.Now(), map[string]string{"getAlbum": want})
+	if _, _, err := p.pathfinderHash(context.Background(), "getAlbum", want); err == nil {
+		t.Fatal("expected an error when the cache and the default are both the rejected hash")
+	}
+}
+
+func TestPathfinderHashStaleRetryRegistryDown(t *testing.T) {
+	p, _ := pfRegistry(t, func(*http.Request) (int, string) { return 500, "" })
+	pfSeedCache(t, p, time.Now().Add(-25*time.Hour), map[string]string{"getAlbum": pfHashA})
+	want := defaultPathfinderHashes["getAlbum"]
+	hash, fresh, err := p.pathfinderHash(context.Background(), "getAlbum", pfHashA)
+	if err != nil || hash != want || fresh {
+		t.Fatalf("stale retry = %q, %v, %v; want the built-in default %q", hash, fresh, err, want)
+	}
+}
+
+func TestPathfinderQueryFreshHashRejectedTriesDefault(t *testing.T) {
+	p, _ := pfRegistry(t, func(*http.Request) (int, string) {
+		return 200, `{"operations":{"getAlbum":"` + pfHashB + `"}}`
+	})
+	var seen []string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var req struct {
+			Extensions struct {
+				PersistedQuery struct {
+					SHA256Hash string `json:"sha256Hash"`
+				} `json:"persistedQuery"`
+			} `json:"extensions"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			t.Error(err)
+		}
+		hash := req.Extensions.PersistedQuery.SHA256Hash
+		seen = append(seen, hash)
+		if hash == defaultPathfinderHashes["getAlbum"] {
+			_, _ = io.WriteString(w, `{"data":{"album":{"name":"ok"}}}`)
+			return
+		}
+		_, _ = io.WriteString(w, `{"errors":[{"message":"PersistedQueryNotFound"}]}`)
+	}))
+	t.Cleanup(server.Close)
+	previous := pathfinderEndpoint
+	pathfinderEndpoint = server.URL
+	t.Cleanup(func() { pathfinderEndpoint = previous })
+	p.http = server.Client()
+	p.pathfinderToken = func(context.Context) (string, error) { return "token", nil }
+	var target struct {
+		Album struct {
+			Name string `json:"name"`
+		} `json:"album"`
+	}
+	if err := p.pathfinderQuery(context.Background(), nil, "getAlbum", map[string]any{}, &target); err != nil {
+		t.Fatalf("pathfinderQuery = %v; want the built-in default to answer", err)
+	}
+	want := []string{pfHashB, defaultPathfinderHashes["getAlbum"]}
+	if !slices.Equal(seen, want) {
+		t.Fatalf("hashes tried = %v, want %v", seen, want)
+	}
 }
 
 func TestPathfinderHashFreshCacheSkipsRegistry(t *testing.T) {

@@ -15,7 +15,8 @@ import (
 	"github.com/devgianlu/go-librespot/session"
 )
 
-const pathfinderEndpoint = "https://api-partner.spotify.com/pathfinder/v2/query"
+// A variable so tests can point the query at a local Pathfinder.
+var pathfinderEndpoint = "https://api-partner.spotify.com/pathfinder/v2/query"
 
 // A variable so tests can point the fetch at a local registry.
 var hashRegistryURL = "https://billowing-resonance-da83.johnwatson.workers.dev/hashes"
@@ -51,7 +52,15 @@ func (p *Spotify) pathfinderQuery(ctx context.Context, sess *session.Session, op
 		return err
 	}
 	err = p.sendPathfinder(ctx, sess, operation, hash, variables, target)
-	if err == nil || fresh {
+	if err == nil {
+		return nil
+	}
+	if fresh {
+		// A freshly fetched registry hash can itself be rejected; the
+		// built-in default is the one candidate not tried yet.
+		if fallback := defaultPathfinderHashes[operation]; saneHash(fallback) && fallback != hash {
+			return p.sendPathfinder(ctx, sess, operation, fallback, variables, target)
+		}
 		return err
 	}
 	latest, _, refreshErr := p.pathfinderHash(ctx, operation, hash)
@@ -100,7 +109,12 @@ func (p *Spotify) sendPathfinder(ctx context.Context, sess *session.Session, ope
 	if err != nil {
 		return fmt.Errorf("cannot encode %s Pathfinder request: %w", operation, err)
 	}
-	token, err := sess.Spclient().GetAccessToken(ctx, false)
+	var token string
+	if p.pathfinderToken != nil {
+		token, err = p.pathfinderToken(ctx)
+	} else {
+		token, err = sess.Spclient().GetAccessToken(ctx, false)
+	}
 	if err != nil {
 		return fmt.Errorf("cannot obtain Spotify access token: %w", err)
 	}
@@ -184,6 +198,12 @@ func (p *Spotify) pathfinderHash(ctx context.Context, operation, stale string) (
 			for name, hash := range operations {
 				merged[name] = hash
 			}
+			// Spotify just rejected the stale hash. Drop it so the default
+			// gets its turn and the rejected hash is not written back to
+			// outrank a newer built-in default.
+			if stale != "" && merged[operation] == stale {
+				delete(merged, operation)
+			}
 			p.hashes = &hashRegistry{Fetched: time.Now().Unix(), Operations: merged}
 			if body, marshalErr := json.MarshalIndent(p.hashes, "", "  "); marshalErr == nil {
 				_ = atomicWrite(p.hashPath, append(body, '\n'), 0o600)
@@ -191,7 +211,7 @@ func (p *Spotify) pathfinderHash(ctx context.Context, operation, stale string) (
 			if hash := merged[operation]; saneHash(hash) {
 				return hash, true, nil
 			}
-			if hash := defaultPathfinderHashes[operation]; saneHash(hash) {
+			if hash := defaultPathfinderHashes[operation]; saneHash(hash) && hash != stale {
 				return hash, true, nil
 			}
 			return "", true, fmt.Errorf("the hash registry has no %s query", operation)
@@ -201,12 +221,14 @@ func (p *Spotify) pathfinderHash(ctx context.Context, operation, stale string) (
 		}
 		p.hashes.Failed = time.Now().Unix()
 	}
+	// Never hand back the hash Spotify just rejected; the caller would
+	// only fail on it again.
 	if p.hashes != nil {
-		if hash := p.hashes.Operations[operation]; saneHash(hash) {
+		if hash := p.hashes.Operations[operation]; saneHash(hash) && hash != stale {
 			return hash, false, nil
 		}
 	}
-	if hash := defaultPathfinderHashes[operation]; saneHash(hash) {
+	if hash := defaultPathfinderHashes[operation]; saneHash(hash) && hash != stale {
 		return hash, false, nil
 	}
 	if fetchErr != nil {

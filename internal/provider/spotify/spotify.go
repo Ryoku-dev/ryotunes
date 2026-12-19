@@ -68,6 +68,9 @@ type Spotify struct {
 	// closeSession lets tests replace Close: a fixture session has no
 	// internals to close.
 	closeSession func(*session.Session)
+	// pathfinderToken lets tests supply the access token: a fixture session
+	// has no token source.
+	pathfinderToken func(context.Context) (string, error)
 
 	authMu         sync.Mutex
 	signing        bool
