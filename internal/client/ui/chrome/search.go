@@ -164,7 +164,9 @@ func (search *topSearch) openLink(e *env.Env, query string) bool {
 	if link := state.ParsePlaylistLink(query); link.OK {
 		// Watch-only radios (RD..., not RDCLAK curated lists) have no
 		// browseable playlist page, so let them fall through to search.
-		if strings.HasPrefix(link.RawID, "RD") && !strings.HasPrefix(link.RawID, "RDCLAK") {
+		// A playlist-page link (playlist?list=, browse/VL) always opens,
+		// even for RD mixes like My Supermix.
+		if link.Watch && strings.HasPrefix(link.RawID, "RD") && !strings.HasPrefix(link.RawID, "RDCLAK") {
 			return false
 		}
 		search.dismiss(e)

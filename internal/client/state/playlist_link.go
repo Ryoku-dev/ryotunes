@@ -19,9 +19,12 @@ var playlistHosts = map[string]struct{}{
 
 // PlaylistLink is the pure parse result for a pasted playlist link.
 type PlaylistLink struct {
-	OK      bool
-	ID      string
-	RawID   string
+	OK    bool
+	ID    string
+	RawID string
+	// Watch marks a link that plays a video (/watch carrying v=, or a
+	// youtu.be short link) rather than naming a playlist page.
+	Watch   bool
 	Reason  string
 	Message string
 }
@@ -116,7 +119,8 @@ func ParsePlaylistLink(input string) PlaylistLink {
 	if rawID == "" || len(rawID) > 256 || !playlistIDPattern.MatchString(rawID) {
 		return playlistLinkFailure("bad-id", "That does not look like a valid playlist id.")
 	}
-	return PlaylistLink{OK: true, ID: "VL" + rawID, RawID: rawID}
+	watch := (len(segments) == 1 && segments[0] == "watch" && len(params["v"]) != 0) || (host == "youtu.be" && len(segments) != 0)
+	return PlaylistLink{OK: true, ID: "VL" + rawID, RawID: rawID, Watch: watch}
 }
 
 func parsePlaylistQuery(query string) map[string][]string {

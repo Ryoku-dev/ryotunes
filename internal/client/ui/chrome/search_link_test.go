@@ -14,6 +14,8 @@ func TestOpenLinkSearchesWatchOnlyRadio(t *testing.T) {
 		"https://music.youtube.com/watch?v=abc&list=RDAMVMabc",
 		"https://music.youtube.com/watch?v=abc&list=RDMMabc",
 		"https://www.youtube.com/watch?v=abc&list=RDEMabc",
+		"https://music.youtube.com/watch?v=abc&list=RDTMAK5uy_abc",
+		"https://youtu.be/abc?list=RDAMVMabc",
 	} {
 		nav := &topBarTestNav{current: env.Route{Kind: env.RouteHome}}
 		search := &topSearch{}
@@ -26,6 +28,7 @@ func TestOpenLinkSearchesWatchOnlyRadio(t *testing.T) {
 	}
 	for _, test := range []struct{ query, id string }{
 		{"https://music.youtube.com/playlist?list=RDCLAK5uy_abc", "VLRDCLAK5uy_abc"},
+		{"https://music.youtube.com/playlist?list=RDTMAK5uy_abc", "VLRDTMAK5uy_abc"},
 		{"https://music.youtube.com/watch?v=abc&list=PLabc123", "VLPLabc123"},
 		{"https://music.youtube.com/playlist?list=PLabc123", "VLPLabc123"},
 	} {
