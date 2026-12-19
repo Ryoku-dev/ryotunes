@@ -231,3 +231,23 @@ func TestEarlyEOFUsesEventPosition(t *testing.T) {
 		t.Fatalf("current=%d loads=%v, want the song treated as finished", q.state.current, transport.loaded)
 	}
 }
+
+// Once the track's retry is spent an early EOF must take the normal advance
+// path, so repeat-all still wraps instead of stopping with an error.
+func TestSpentRetryEarlyEOFStillWraps(t *testing.T) {
+	q, transport := testQueue(t, &fakeProvider{}, &fakeHooks{})
+	q.registry = provider.NewRegistry(&fakeProvider{}, &fakeProvider{id: model.ProviderSpotify})
+	q.state.items = tracks("b", "spotify:track:aaa")
+	q.state.current = 1
+	q.state.repeat = model.RepeatAll
+	q.retriedTrackID = "spotify:track:aaa"
+	q.position, q.duration = 190, 200
+	q.handlePlayerEvent(player.Event{Kind: player.EndOfFile})
+	q.wg.Wait()
+	if transport.stopped {
+		t.Fatal("playback stopped, want repeat-all to wrap to the first row")
+	}
+	if q.state.current != 0 || len(transport.loaded) != 1 || transport.loaded[0].URL != "https://stream/b" {
+		t.Fatalf("current=%d loads=%v, want the wrap to row 0", q.state.current, transport.loaded)
+	}
+}

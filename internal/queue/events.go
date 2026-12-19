@@ -146,16 +146,17 @@ func (q *Queue) handleEOF(event player.Event) {
 	}
 	// A Spotify body that ends early is a broken stream, not the end of the
 	// song: the loopback server can only truncate, which mpv reads as a
-	// normal EOF. The failure path resolves a fresh CDN URL and reloads at
-	// the saved position, once per track. The event position is mpv's last
-	// time-pos without the emit cadence, so a stale sample after a seek to
-	// the end cannot fake a truncation.
+	// normal EOF. Retry once per track; a spent retry falls through to the
+	// normal advance so repeat and autoplay still work. The event position
+	// is mpv's last time-pos without the emit cadence, so a stale sample
+	// after a seek to the end cannot fake a truncation.
 	position := q.position
 	if event.Position > 0 {
 		position = event.Position
 	}
 	if q.state.current >= 0 && q.state.current < len(q.state.items) &&
 		model.ProviderOf(q.state.items[q.state.current].VideoID) == model.ProviderSpotify &&
+		q.retriedTrackID != q.state.items[q.state.current].VideoID &&
 		q.duration > 0 && position < q.duration-2 {
 		q.mu.Unlock()
 		q.start(func(ctx context.Context) { q.recoverPlayerFailure(ctx, spotifyInterruptedMessage) })
