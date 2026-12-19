@@ -67,16 +67,26 @@ func (d *AddToPlaylistDialog) load(e *env.Env) {
 			d.err = err.Error()
 			return
 		}
-		d.playlists = d.playlists[:0]
-		for _, item := range items {
-			if model.IsRyotunesOwn(item.ID) && !strings.HasPrefix(item.ID, model.LocalPlaylistPrefix) {
-				continue
-			}
-			if strings.EqualFold(item.Kind, "playlist") || strings.HasPrefix(item.ID, model.LocalPlaylistPrefix) {
-				d.playlists = append(d.playlists, item)
-			}
-		}
+		d.playlists = append(d.playlists[:0], pickerPlaylists(items)...)
 	})
+}
+
+// pickerPlaylists keeps the playlists the add-to dialog offers: device and
+// account playlists, but only Spotify ones the account owns or can edit.
+func pickerPlaylists(items []model.BrowseItem) []model.BrowseItem {
+	var out []model.BrowseItem
+	for _, item := range items {
+		if model.IsRyotunesOwn(item.ID) && !strings.HasPrefix(item.ID, model.LocalPlaylistPrefix) {
+			continue
+		}
+		if model.ProviderOf(item.ID) == model.ProviderSpotify && !item.Editable {
+			continue
+		}
+		if strings.EqualFold(item.Kind, "playlist") || strings.HasPrefix(item.ID, model.LocalPlaylistPrefix) {
+			out = append(out, item)
+		}
+	}
+	return out
 }
 
 func addTracksToPlaylist(e *env.Env, playlistID string, tracks []model.Track, index int, done func(bool)) {

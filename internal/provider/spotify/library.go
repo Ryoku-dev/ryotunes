@@ -32,7 +32,9 @@ func (p *Spotify) Playlist(ctx context.Context, id string, ordering model.Playli
 			return model.PlaylistPage{}, mapProviderError(cmp.Or(entry.likedErr, errors.New("Liked Songs did not load")))
 		}
 		title := "Liked Songs"
-		return model.PlaylistPage{Title: &title, Items: entry.Library.Liked, Owned: true}, nil
+		items := append([]model.Track(nil), entry.Library.Liked...)
+		sortPlaylist(items, ordering, desc)
+		return model.PlaylistPage{Title: &title, Items: items, Owned: true, SortMenu: &model.PlaylistSortMenu{Editable: true, Selected: &ordering}}, nil
 	}
 	bare, err := bareID(id, "playlist")
 	if err != nil {
@@ -51,6 +53,9 @@ func (p *Spotify) Playlist(ctx context.Context, id string, ordering model.Playli
 	page.Thumbnail = playlistCover(attrs)
 	page.Cover = page.Thumbnail
 	items := content.GetContents().GetItems()
+	if ordering == model.PlaylistSortNewest || ordering == model.PlaylistSortOldest {
+		sort.SliceStable(items, func(i, j int) bool { return items[i].GetAttributes().GetTimestamp() > items[j].GetAttributes().GetTimestamp() })
+	}
 	uris := make([]string, 0, len(items))
 	for _, item := range items {
 		if strings.HasPrefix(item.GetUri(), "spotify:track:") {
@@ -76,6 +81,7 @@ func (p *Spotify) Playlist(ctx context.Context, id string, ordering model.Playli
 		page.Items = append(page.Items, track)
 	}
 	sortPlaylist(page.Items, ordering, desc)
+	page.SortMenu = &model.PlaylistSortMenu{Editable: true, Selected: &ordering}
 	return page, nil
 }
 
@@ -85,7 +91,7 @@ func (p *Spotify) PlaylistMore(context.Context, string) (model.PlaylistTracksPag
 }
 
 func (p *Spotify) playlistSnapshot(ctx context.Context, sp spclientRequester, id string) (*playlist4pb.SelectedListContent, error) {
-	resp, err := sp.Request(ctx, http.MethodGet, "/playlist/v2/playlist/"+id, url.Values{"from": {"0"}, "length": {"10000"}}, nil, nil)
+	resp, err := sp.Request(ctx, http.MethodGet, "/playlist/v2/playlist/"+id, url.Values{"from": {"0"}, "length": {"10000"}, "decorate": {"revision"}}, nil, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -141,6 +147,13 @@ func sortPlaylist(items []model.Track, ordering model.PlaylistSort, desc bool) {
 			}
 			return strings.ToLower(a) < strings.ToLower(b)
 		}
+	case model.PlaylistSortNewest:
+		// rows already arrive newest first: Liked Songs' own order, or the
+		// snapshot pre-sorted by added-at
+		return
+	case model.PlaylistSortOldest:
+		reverseTracks(items)
+		return
 	default:
 		if desc {
 			reverseTracks(items)
@@ -199,7 +212,7 @@ func likedIDs(entry libraryEntry) ([]string, error) {
 	return ids, nil
 }
 
-func mapRootlist(root *playlist4pb.SelectedListContent) []model.BrowseItem {
+func mapRootlist(root *playlist4pb.SelectedListContent, username string) []model.BrowseItem {
 	if root == nil {
 		return nil
 	}
@@ -219,6 +232,7 @@ func mapRootlist(root *playlist4pb.SelectedListContent) []model.BrowseItem {
 		title := "Unknown"
 		var thumb *string
 		var subtitle *string
+		editable := false
 		if detail != nil {
 			if n := detail.GetAttributes().GetName(); n != "" {
 				title = n
@@ -227,8 +241,9 @@ func mapRootlist(root *playlist4pb.SelectedListContent) []model.BrowseItem {
 			if owner := detail.GetOwnerUsername(); owner != "" {
 				subtitle = new(owner)
 			}
+			editable = (username != "" && detail.GetOwnerUsername() == username) || detail.GetAttributes().GetCollaborative()
 		}
-		out = append(out, model.BrowseItem{Kind: "playlist", ID: uri, Title: title, Subtitle: subtitle, Thumbnail: thumb})
+		out = append(out, model.BrowseItem{Kind: "playlist", ID: uri, Title: title, Subtitle: subtitle, Thumbnail: thumb, Editable: editable})
 	}
 	return out
 }

@@ -2,6 +2,7 @@ package spotify
 
 import (
 	"context"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
@@ -122,8 +123,10 @@ func (p *Spotify) AddToPlaylist(ctx context.Context, playlistID, trackID string)
 	return spclient.ErrPlaylistConflict
 }
 
-// RemoveFromPlaylist implements provider.PlaylistEditor.
-func (p *Spotify) RemoveFromPlaylist(ctx context.Context, playlistID, trackID, _ string) error {
+// RemoveFromPlaylist implements provider.PlaylistEditor. It removes the row
+// the client picked (setVideoID is its hex item id), falling back to the first
+// row of the same track when the id is absent or no longer matches.
+func (p *Spotify) RemoveFromPlaylist(ctx context.Context, playlistID, trackID, setVideoID string) error {
 	defer p.forgetLibrary(false)
 	playlistBare, err := bareID(playlistID, "playlist")
 	if err != nil {
@@ -140,21 +143,15 @@ func (p *Spotify) RemoveFromPlaylist(ctx context.Context, playlistID, trackID, _
 	playlist, _ := librespot.SpotifyIdFromBase62(librespot.SpotifyIdTypePlaylist, playlistBare)
 	uri := "spotify:track:" + trackBare
 	for range 2 {
-		revision, items, err := sess.Spclient().PlaylistContents(ctx, *playlist)
+		content, err := p.playlistSnapshot(ctx, sess.Spclient(), playlistBare)
 		if err != nil {
 			return mapProviderError(err)
 		}
-		index := -1
-		for i, item := range items {
-			if item == uri {
-				index = i
-				break
-			}
-		}
+		index := removeIndex(content.GetContents().GetItems(), uri, setVideoID)
 		if index < 0 {
 			return nil
 		}
-		err = sess.Spclient().PlaylistRemove(ctx, *playlist, sess.Username(), revision, uri, index)
+		err = sess.Spclient().PlaylistRemove(ctx, *playlist, sess.Username(), content.GetRevision(), uri, index)
 		if err == nil {
 			return nil
 		}
@@ -163,6 +160,24 @@ func (p *Spotify) RemoveFromPlaylist(ctx context.Context, playlistID, trackID, _
 		}
 	}
 	return spclient.ErrPlaylistConflict
+}
+
+// removeIndex finds the row to remove: the one whose hex item id matches
+// setVideoID, else the first row of the same track.
+func removeIndex(items []*playlist4pb.Item, uri, setVideoID string) int {
+	fallback := -1
+	for i, item := range items {
+		if item.GetUri() != uri {
+			continue
+		}
+		if fallback < 0 {
+			fallback = i
+		}
+		if setVideoID != "" && hex.EncodeToString(item.GetAttributes().GetItemId()) == setVideoID {
+			return i
+		}
+	}
+	return fallback
 }
 
 func playlistChanges(revision []byte, username string, ops ...*playlist4pb.Op) *playlist4pb.ListChanges {

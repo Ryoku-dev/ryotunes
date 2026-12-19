@@ -307,7 +307,7 @@ func (p *Spotify) readLibrary(ctx context.Context, sp *spclient.Spclient, userna
 	}
 
 	if root, err := sp.Rootlist(ctx, username, 0, 10000); err == nil {
-		entry.Library.Playlists = mapRootlist(root)
+		entry.Library.Playlists = mapRootlist(root, username)
 	} else {
 		keep("playlists", err)
 		entry.Library.Playlists = prev.Library.Playlists

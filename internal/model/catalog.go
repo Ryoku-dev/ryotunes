@@ -66,6 +66,8 @@ type BrowseItem struct {
 	IsVideo    bool     `json:"isVideo"`
 	IsUpload   bool     `json:"isUpload"`
 	Explicit   bool     `json:"explicit"`
+	// Editable marks a playlist the signed-in account owns or can edit.
+	Editable bool `json:"editable,omitempty"`
 	// Rating is a song card's rating when the daemon knows it.
 	Rating *Rating `json:"rating,omitempty"`
 }

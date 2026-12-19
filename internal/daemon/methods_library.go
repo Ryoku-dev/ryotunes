@@ -346,6 +346,10 @@ func setPlaylistSort(ctx context.Context, a *App, p protocol.SetPlaylistSortPara
 	if model.ProviderOf(p.PlaylistID) == model.ProviderYouTube {
 		return protocol.Null{}, a.YouTube.SetPlaylistSort(ctx, p.PlaylistID, p.Sort)
 	}
+	if model.ProviderOf(p.PlaylistID) == model.ProviderSpotify {
+		// Spotify's order is applied when the page is read, not stored.
+		return protocol.Null{}, nil
+	}
 	return protocol.Null{}, provider.ErrUnsupported
 }
 func setAlbumSaved(ctx context.Context, a *App, p protocol.SetAlbumSavedParams) (protocol.Null, error) {
