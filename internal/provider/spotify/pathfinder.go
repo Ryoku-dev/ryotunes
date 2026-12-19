@@ -14,10 +14,10 @@ import (
 	"github.com/devgianlu/go-librespot/session"
 )
 
-const (
-	pathfinderEndpoint = "https://api-partner.spotify.com/pathfinder/v2/query"
-	hashRegistryURL    = "https://billowing-resonance-da83.johnwatson.workers.dev/hashes"
-)
+const pathfinderEndpoint = "https://api-partner.spotify.com/pathfinder/v2/query"
+
+// A variable so tests can point the fetch at a local registry.
+var hashRegistryURL = "https://billowing-resonance-da83.johnwatson.workers.dev/hashes"
 
 var defaultPathfinderHashes = map[string]string{
 	"getAlbum":            "0b6ce3511e1b02e4a40fa95440f992acbe85080eb308af9194322d708fc1914f",
@@ -32,6 +32,7 @@ var defaultPathfinderHashes = map[string]string{
 
 type hashRegistry struct {
 	Fetched    int64             `json:"fetched"`
+	Failed     int64             `json:"failed,omitempty"`
 	Operations map[string]string `json:"operations"`
 }
 
@@ -126,27 +127,57 @@ func (p *Spotify) pathfinderHash(ctx context.Context, operation, stale string) (
 		if hash := p.hashes.Operations[operation]; saneHash(hash) {
 			return hash, false, nil
 		}
+		if hash := defaultPathfinderHashes[operation]; saneHash(hash) {
+			return hash, false, nil
+		}
 	}
-	operations, err := p.fetchHashes(ctx, stale)
-	if err == nil {
-		p.hashes = &hashRegistry{Fetched: time.Now().Unix(), Operations: operations}
-		if body, marshalErr := json.MarshalIndent(p.hashes, "", "  "); marshalErr == nil {
-			_ = atomicWrite(p.hashPath, append(body, '\n'), 0o600)
+	// A failed fetch backs off for an hour: a dead registry must not be
+	// asked again on every call while cached and built-in hashes still work.
+	var fetchErr error
+	if p.hashes == nil || time.Since(time.Unix(p.hashes.Failed, 0)) >= time.Hour {
+		var operations map[string]string
+		operations, fetchErr = p.fetchHashes(ctx, stale)
+		if fetchErr == nil {
+			// Merge instead of replace: the registry may lack an operation
+			// we already hold a working hash for, and that hash stays.
+			merged := make(map[string]string, len(operations))
+			if p.hashes != nil {
+				for name, hash := range p.hashes.Operations {
+					merged[name] = hash
+				}
+			}
+			for name, hash := range operations {
+				merged[name] = hash
+			}
+			p.hashes = &hashRegistry{Fetched: time.Now().Unix(), Operations: merged}
+			if body, marshalErr := json.MarshalIndent(p.hashes, "", "  "); marshalErr == nil {
+				_ = atomicWrite(p.hashPath, append(body, '\n'), 0o600)
+			}
+			if hash := merged[operation]; saneHash(hash) {
+				return hash, true, nil
+			}
+			if hash := defaultPathfinderHashes[operation]; saneHash(hash) {
+				return hash, true, nil
+			}
+			return "", true, fmt.Errorf("the hash registry has no %s query", operation)
 		}
-		if hash := operations[operation]; saneHash(hash) {
-			return hash, true, nil
+		if p.hashes == nil {
+			p.hashes = &hashRegistry{}
 		}
-		return "", true, fmt.Errorf("the hash registry has no %s query", operation)
+		p.hashes.Failed = time.Now().Unix()
 	}
 	if p.hashes != nil {
 		if hash := p.hashes.Operations[operation]; saneHash(hash) {
 			return hash, false, nil
 		}
 	}
-	if hash := defaultPathfinderHashes[operation]; hash != "" {
+	if hash := defaultPathfinderHashes[operation]; saneHash(hash) {
 		return hash, false, nil
 	}
-	return "", true, err
+	if fetchErr != nil {
+		return "", true, fetchErr
+	}
+	return "", true, fmt.Errorf("the hash registry has no %s query", operation)
 }
 
 func (p *Spotify) fetchHashes(ctx context.Context, stale string) (map[string]string, error) {
@@ -154,7 +185,10 @@ func (p *Spotify) fetchHashes(ctx context.Context, stale string) (map[string]str
 	if stale != "" {
 		endpoint += "?stale=" + url.QueryEscape(stale)
 	}
-	req, _ := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
+	if err != nil {
+		return nil, err
+	}
 	req.Header.Set("Accept", "application/json")
 	resp, err := p.http.Do(req)
 	if err != nil {
@@ -170,15 +204,18 @@ func (p *Spotify) fetchHashes(ctx context.Context, stale string) (map[string]str
 	if err := json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&answer); err != nil {
 		return nil, err
 	}
-	if len(answer.Operations) == 0 {
-		return nil, fmt.Errorf("the query hash registry is empty")
-	}
+	// Drop malformed entries instead of rejecting the whole answer; the
+	// operations we can read still help.
+	operations := make(map[string]string, len(answer.Operations))
 	for operation, hash := range answer.Operations {
-		if !saneHash(hash) {
-			return nil, fmt.Errorf("the %s query hash is malformed", operation)
+		if saneHash(hash) {
+			operations[operation] = hash
 		}
 	}
-	return answer.Operations, nil
+	if len(operations) == 0 {
+		return nil, fmt.Errorf("the query hash registry has no valid hashes")
+	}
+	return operations, nil
 }
 
 func readHashRegistry(path string) *hashRegistry {
