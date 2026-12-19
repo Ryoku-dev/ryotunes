@@ -43,6 +43,7 @@ type fixtures struct {
 	library          []model.BrowseItem
 	feed             model.Feed
 	focusFeed        model.Feed
+	search           model.SearchAll
 	playlist         model.PlaylistPage
 	album            model.AlbumPage
 	artist           model.ArtistPage
@@ -360,17 +361,28 @@ func makeFixtures(directory string, playing, empty bool) (fixtures, error) {
 			return fixtures{}, err
 		}
 	}
+	provider := model.ProviderYouTube
+	search := searchAll(cards)
+	if !empty && os.Getenv("RYOTUNES_DEMO_PROVIDER") == "spotify" {
+		provider = model.ProviderSpotify
+		feed, cards, search = spotifyDemo(artwork, tracks)
+		// The personal picks are YouTube-shaped; let the Spotify shelves speak.
+		personal, err = state.MarshalPersonal(state.EmptyPersonal())
+		if err != nil {
+			return fixtures{}, err
+		}
+	}
 	snapshot := protocol.Snapshot{
 		Playback: playback,
 		Queue:    queue, Settings: settings, Auth: account, AudioFx: model.DefaultAudioFx(),
-		Equalizer: equalizer, Provider: model.ProviderYouTube, Downloads: downloads, Personal: personal,
+		Equalizer: equalizer, Provider: provider, Downloads: downloads, Personal: personal,
 		Spotify:    spotifyStatus,
 		SoundCloud: model.SoundCloudStatus{SignedIn: true, Name: &soundcloudName},
 		Tidal:      model.TidalStatus{SignedIn: true, Name: &tidalName, Quality: &tidalQuality, HasCredentials: true},
 		LT:         model.LTState{Status: "idle", ServerURL: "wss://sync.ryotunes.invalid", Users: []model.LTUser{}, Queue: []model.LTTrack{}},
 	}
 	f := fixtures{
-		snapshot: snapshot, tracks: tracks, cards: cards, library: library, feed: feed, focusFeed: focusFeed,
+		snapshot: snapshot, tracks: tracks, cards: cards, library: library, feed: feed, focusFeed: focusFeed, search: search,
 		playlist: playlist, album: album, artist: artist, lyrics: lyrics, radio: radio, logs: logs, stats: stats, days: days, recap: recap,
 		equalizerPresets: equalizerPresets, downloadSettings: downloadSettings,
 	}
@@ -410,7 +422,9 @@ func spotifyFixtures(f fixtures, artwork []string) fixtures {
 	}
 	for i := range f.cards {
 		c := &f.cards[i]
-		c.ID = fmt.Sprintf("spotify:%s:demo%02d", c.Kind, i+1)
+		if !strings.HasPrefix(c.ID, "spotify:") {
+			c.ID = fmt.Sprintf("spotify:%s:demo%02d", c.Kind, i+1)
+		}
 		if c.Kind == "playlist" {
 			// every other playlist is followed, not owned: not editable
 			c.Editable = (i/4)%2 == 0
@@ -418,7 +432,8 @@ func spotifyFixtures(f fixtures, artwork []string) fixtures {
 	}
 	likedSubtitle := "128 songs"
 	library := []model.BrowseItem{{Kind: "playlist", ID: "spotify:playlist:liked", Title: "Liked Songs", Subtitle: &likedSubtitle, Thumbnail: &artwork[7]}}
-	library = append(library, cardsOfKind(f.cards, "playlist")[:8]...)
+	playlists := cardsOfKind(f.cards, "playlist")
+	library = append(library, playlists[:min(8, len(playlists))]...)
 	f.library = library
 
 	playlistTitle, playlistSubtitle := "Liked Songs", "12 songs · 46 min"
@@ -439,6 +454,44 @@ func spotifyFixtures(f fixtures, artwork []string) fixtures {
 		now.Rating = f.tracks[0].Rating
 	}
 	return f
+}
+
+// spotifyDemo builds Spotify home shelves and search results for the demo when
+// RYOTUNES_DEMO_PROVIDER=spotify. IDs are spotify: so routing and covers resolve.
+func spotifyDemo(artwork []string, tracks []model.Track) (model.Feed, []model.BrowseItem, model.SearchAll) {
+	names := []string{"Kite Assembly", "Mira North", "Glass Harbour", "Low Weather"}
+	artists := make([]model.BrowseItem, len(names))
+	for i, name := range names {
+		thumb := artwork[i%len(artwork)]
+		artists[i] = model.BrowseItem{Kind: "artist", ID: fmt.Sprintf("spotify:artist:demo%d", i+1), Title: name, Thumbnail: &thumb}
+	}
+	albumTitles := []string{"Mineral lines", "Distance studies", "Quiet machines"}
+	albums := make([]model.BrowseItem, len(albumTitles))
+	for i, title := range albumTitles {
+		thumb := artwork[(i+1)%len(artwork)]
+		sub := names[i%len(names)]
+		albums[i] = model.BrowseItem{Kind: "album", ID: fmt.Sprintf("spotify:album:demo%d", i+1), Title: title, Subtitle: &sub, Thumbnail: &thumb}
+	}
+	mixTitles := []string{"Daily Mix 1", "Discover Weekly", "Release Radar", "Daily Mix 2"}
+	playlists := make([]model.BrowseItem, len(mixTitles))
+	for i, title := range mixTitles {
+		thumb := artwork[(i+3)%len(artwork)]
+		sub := "Spotify"
+		playlists[i] = model.BrowseItem{Kind: "playlist", ID: fmt.Sprintf("spotify:playlist:demo%d", i+1), Title: title, Subtitle: &sub, Thumbnail: &thumb}
+	}
+	songs := make([]model.BrowseItem, 0, len(tracks))
+	for i, t := range tracks {
+		thumb := artwork[i%len(artwork)]
+		songs = append(songs, model.BrowseItem{Kind: "track", ID: fmt.Sprintf("spotify:track:demo%02d", i+1), Title: t.Title, Subtitle: &t.Artists, Thumbnail: &thumb, Duration: t.Duration})
+	}
+	feed := model.Feed{Sections: []model.Shelf{
+		{Title: "Recently played", Items: append(append([]model.BrowseItem{}, albums...), playlists[0])},
+		{Title: "Jump back in", Items: []model.BrowseItem{albums[1], playlists[1], artists[0]}},
+		{Title: "Made for you", Items: append([]model.BrowseItem{}, playlists...)},
+	}}
+	cards := append(append(append([]model.BrowseItem{}, artists...), albums...), playlists...)
+	search := model.SearchAll{Top: []model.BrowseItem{artists[0]}, Songs: songs, Albums: albums, Artists: artists, Playlists: playlists}
+	return feed, cards, search
 }
 
 func writeArtwork(directory string) ([]string, error) {

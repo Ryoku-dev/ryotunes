@@ -186,7 +186,7 @@ func (s *demoServer) result(method string, params json.RawMessage) any {
 	case protocol.MethodSearchPage, protocol.MethodSearchPageMore:
 		return model.SearchPage{Items: append([]model.Track(nil), s.data.tracks...)}
 	case protocol.MethodSearchAll, protocol.MethodSearchAllMore:
-		return searchAll(s.data.cards)
+		return s.data.search
 	case protocol.MethodSearchCards:
 		return append([]model.BrowseItem(nil), s.data.cards...)
 	case protocol.MethodSearchCardsPage, protocol.MethodSearchCardsMore:
