@@ -67,7 +67,15 @@ const (
 	profileRetryMax     = time.Hour
 )
 
-// Restore restores cached Spotify credentials and emits the startup result event.
+// restoreRetryDelay is the first wait before retrying a restore that failed
+// on the network; each further retry doubles it, up to restoreRetryMax.
+var restoreRetryDelay = 5 * time.Second
+
+const restoreRetryMax = 5 * time.Minute
+
+// Restore restores cached Spotify credentials and emits the startup result
+// event. A network failure keeps retrying with backoff: a daemon that starts
+// before the network is up must not lose the account for its whole lifetime.
 func (p *Spotify) Restore(ctx context.Context) error {
 	p.restoreMu.Lock()
 	defer p.restoreMu.Unlock()
@@ -77,37 +85,74 @@ func (p *Spotify) Restore(ctx context.Context) error {
 	if !fileExists(p.credPath) {
 		return nil
 	}
-	sess, profile, err := p.openStoredSession(ctx)
-	if err != nil {
-		p.log.Warn("Spotify restore failed", "error", err, "cause", errorCause(err))
-		message := "Spotify sign-in no longer works: " + err.Error()
-		p.setRestoreError(message)
-		p.emitAuth("restore_failed", nil, nil, nil, &message)
-		return err
-	}
-	p.authMu.Lock()
-	if generation != p.authGeneration {
+	p.mu.Lock()
+	p.restoring = true
+	p.mu.Unlock()
+	defer func() {
+		p.mu.Lock()
+		p.restoring = false
+		p.mu.Unlock()
+	}()
+	delay := restoreRetryDelay
+	announced := false
+	for {
+		sess, profile, err := p.openStoredSession(ctx)
+		if err == nil {
+			p.authMu.Lock()
+			if generation != p.authGeneration {
+				p.authMu.Unlock()
+				sess.Close()
+				return nil
+			}
+			if err := p.saveCredentials(sess); err != nil {
+				p.authMu.Unlock()
+				sess.Close()
+				message := "Spotify sign-in no longer works: " + err.Error()
+				p.setRestoreError(message)
+				p.emitAuth("restore_failed", nil, nil, nil, &message)
+				return err
+			}
+			current := p.installSession(sess, profile)
+			p.authMu.Unlock()
+			if !current {
+				return nil
+			}
+			name := profile.DisplayName
+			premium := profile.Product == "premium" || profile.Product == ""
+			p.emitAuth("restored", nil, &name, &premium, nil)
+			return nil
+		}
+		// A newer sign-in or sign-out owns the session now; stay quiet.
+		p.authMu.Lock()
+		stale := generation != p.authGeneration
 		p.authMu.Unlock()
-		sess.Close()
-		return nil
+		if stale {
+			return err
+		}
+		if !transientFailure(err) {
+			p.log.Warn("Spotify restore failed", "error", err, "cause", errorCause(err))
+			message := "Spotify sign-in no longer works: " + err.Error()
+			p.setRestoreError(message)
+			p.emitAuth("restore_failed", nil, nil, nil, &message)
+			return err
+		}
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		if !announced {
+			announced = true
+			message := "Spotify could not be reached; Ryotunes will keep trying"
+			p.setRestoreError(message)
+			p.emitAuth("restore_failed", nil, nil, nil, &message)
+		}
+		p.log.Warn("Spotify restore failed, retrying", "error", err, "cause", errorCause(err), "retry", delay)
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(delay):
+		}
+		delay = min(delay*2, restoreRetryMax)
 	}
-	if err := p.saveCredentials(sess); err != nil {
-		p.authMu.Unlock()
-		sess.Close()
-		message := "Spotify sign-in no longer works: " + err.Error()
-		p.setRestoreError(message)
-		p.emitAuth("restore_failed", nil, nil, nil, &message)
-		return err
-	}
-	current := p.installSession(sess, profile)
-	p.authMu.Unlock()
-	if !current {
-		return nil
-	}
-	name := profile.DisplayName
-	premium := profile.Product == "premium" || profile.Product == ""
-	p.emitAuth("restored", nil, &name, &premium, nil)
-	return nil
 }
 
 func (p *Spotify) setRestoreError(message string) {

@@ -278,19 +278,25 @@ func TestRestoreFailureKeepsStoredCredentialsAndEmitsReason(t *testing.T) {
 		}),
 	})
 	writeStoredCredentials(t, provider)
-	if err := provider.Restore(context.Background()); err == nil {
-		t.Fatal("restore unexpectedly succeeded")
-	}
-	if _, err := os.Stat(provider.credPath); err != nil {
-		t.Fatalf("startup failure removed credentials: %v", err)
-	}
+	// An unreachable network is transient: Restore keeps trying until the caller ends it.
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	done := make(chan error, 1)
+	go func() { done <- provider.Restore(ctx) }()
 	event := <-events
 	if event.State != "restore_failed" || event.Message == nil || !strings.Contains(*event.Message, "could not be reached") {
 		t.Fatalf("restore event = %#v", event)
 	}
+	if _, err := os.Stat(provider.credPath); err != nil {
+		t.Fatalf("startup failure removed credentials: %v", err)
+	}
 	// A client that connects later reads the reason from the snapshot.
 	if status := provider.Status(); status.Error == nil || !strings.Contains(*status.Error, "could not be reached") {
 		t.Fatalf("status kept no restore reason: %#v", status)
+	}
+	cancel()
+	if err := <-done; err == nil {
+		t.Fatal("restore against an unreachable network succeeded")
 	}
 }
 
@@ -301,8 +307,11 @@ func TestRestoreIsBoundedWithoutCallerDeadline(t *testing.T) {
 	})}
 	provider := newTestProvider(t, Options{DataDir: t.TempDir(), HTTPClient: hanging, RestoreTimeout: 100 * time.Millisecond})
 	writeStoredCredentials(t, provider)
+	// Each attempt is bounded by RestoreTimeout; the retry loop ends with the caller.
+	ctx, cancel := context.WithTimeout(context.Background(), 300*time.Millisecond)
+	defer cancel()
 	done := make(chan error, 1)
-	go func() { done <- provider.Restore(context.Background()) }()
+	go func() { done <- provider.Restore(ctx) }()
 	select {
 	case err := <-done:
 		if err == nil {
@@ -311,6 +320,125 @@ func TestRestoreIsBoundedWithoutCallerDeadline(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("restore held restoreMu past its deadline")
 	}
+}
+
+// A daemon that starts before the network is up keeps trying instead of
+// signing the account out, and never blames the credentials for a dial error.
+func TestRestoreRetriesWhileTheNetworkIsDown(t *testing.T) {
+	delay := restoreRetryDelay
+	restoreRetryDelay = 5 * time.Millisecond
+	t.Cleanup(func() { restoreRetryDelay = delay })
+	var calls atomic.Int32
+	client := &http.Client{Transport: roundTripFunc(func(request *http.Request) (*http.Response, error) {
+		if calls.Add(1) == 1 {
+			return nil, &net.OpError{Op: "dial", Net: "tcp", Err: syscall.ENETUNREACH}
+		}
+		return &http.Response{StatusCode: http.StatusBadRequest, Body: io.NopCloser(strings.NewReader("")), Request: request}, nil
+	})}
+	events := make(chan model.SpotifyAuthEvent, 8)
+	provider := newTestProvider(t, Options{DataDir: t.TempDir(), HTTPClient: client, Events: bus.SinkFunc(func(event string, value any) {
+		if event == protocol.EventSpotifyAuth {
+			events <- value.(model.SpotifyAuthEvent)
+		}
+	})})
+	writeStoredCredentials(t, provider)
+	if err := provider.Restore(context.Background()); err == nil {
+		t.Fatal("restore unexpectedly succeeded")
+	}
+	if calls.Load() < 2 {
+		t.Fatalf("restore attempts = %d, want a retry after the network failure", calls.Load())
+	}
+	first := <-events
+	if first.State != "restore_failed" || first.Message == nil || !strings.Contains(*first.Message, "keep trying") || strings.Contains(*first.Message, "no longer works") {
+		t.Fatalf("first event = %#v, want a transient failure that does not blame the credentials", first)
+	}
+	second := <-events
+	if second.State != "restore_failed" || second.Message == nil || !strings.Contains(*second.Message, "no longer works") {
+		t.Fatalf("second event = %#v, want the refusal after the retry", second)
+	}
+	if _, err := os.Stat(provider.credPath); err != nil {
+		t.Fatalf("a failed restore removed the credentials: %v", err)
+	}
+}
+
+// A restore that fails after the user signed out stays quiet: the newer
+// sign-out owns the client state, not the late failure.
+func TestLateRestoreFailureAfterSignOutStaysQuiet(t *testing.T) {
+	started := make(chan struct{}, 1)
+	release := make(chan struct{})
+	client := &http.Client{Transport: roundTripFunc(func(request *http.Request) (*http.Response, error) {
+		select {
+		case started <- struct{}{}:
+		default:
+		}
+		select {
+		case <-release:
+		case <-request.Context().Done():
+			return nil, request.Context().Err()
+		}
+		return nil, &net.OpError{Op: "dial", Net: "tcp", Err: syscall.ENETUNREACH}
+	})}
+	events := make(chan model.SpotifyAuthEvent, 8)
+	provider := newTestProvider(t, Options{DataDir: t.TempDir(), HTTPClient: client, Events: bus.SinkFunc(func(event string, value any) {
+		if event == protocol.EventSpotifyAuth {
+			events <- value.(model.SpotifyAuthEvent)
+		}
+	})})
+	writeStoredCredentials(t, provider)
+	done := make(chan error, 1)
+	go func() { done <- provider.Restore(context.Background()) }()
+	select {
+	case <-started:
+	case <-time.After(5 * time.Second):
+		t.Fatal("restore never started")
+	}
+	if err := provider.SignOut(); err != nil {
+		t.Fatal(err)
+	}
+	close(release)
+	if err := <-done; err == nil {
+		t.Fatal("restore unexpectedly succeeded")
+	}
+	for {
+		select {
+		case event := <-events:
+			if event.State != "signed_out" {
+				t.Fatalf("late restore sent %q after a sign-out", event.State)
+			}
+		default:
+			return
+		}
+	}
+}
+
+// While Restore retries a network failure, playback holds for the network
+// instead of telling the user to sign in again.
+func TestPlaybackWhileRestoringHoldsForTheNetwork(t *testing.T) {
+	started := make(chan struct{}, 1)
+	client := &http.Client{Transport: roundTripFunc(func(request *http.Request) (*http.Response, error) {
+		select {
+		case started <- struct{}{}:
+		default:
+		}
+		<-request.Context().Done()
+		return nil, request.Context().Err()
+	})}
+	provider := newTestProvider(t, Options{DataDir: t.TempDir(), HTTPClient: client, RestoreTimeout: 5 * time.Second})
+	writeStoredCredentials(t, provider)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	done := make(chan error, 1)
+	go func() { done <- provider.Restore(ctx) }()
+	select {
+	case <-started:
+	case <-time.After(5 * time.Second):
+		t.Fatal("restore never started")
+	}
+	if _, err := provider.session(context.Background()); !errors.Is(err, providerapi.ErrOffline) {
+		t.Fatalf("playback during an offline restore says %v, want a network hold", err)
+	}
+	cancel()
+	<-done
 }
 
 func TestStartupRestoreAndDroppedSessionRecoveryAreSerialized(t *testing.T) {
@@ -328,8 +456,10 @@ func TestStartupRestoreAndDroppedSessionRecoveryAreSerialized(t *testing.T) {
 	provider.sess = dead
 	provider.mu.Unlock()
 
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
 	restoreDone := make(chan error, 1)
-	go func() { restoreDone <- provider.Restore(context.Background()) }()
+	go func() { restoreDone <- provider.Restore(ctx) }()
 	<-started
 	recoveryDone := make(chan error, 1)
 	go func() {
@@ -342,6 +472,8 @@ func TestStartupRestoreAndDroppedSessionRecoveryAreSerialized(t *testing.T) {
 	case <-time.After(50 * time.Millisecond):
 	}
 	release <- struct{}{}
+	// The first attempt failed on the network; end the retry loop so recovery can run.
+	cancel()
 	if err := <-restoreDone; err == nil {
 		t.Fatal("startup restore unexpectedly succeeded")
 	}

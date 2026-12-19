@@ -62,6 +62,9 @@ type Spotify struct {
 	premium bool
 	// restoreErr is the last startup restore failure, kept for late clients.
 	restoreErr string
+	// restoring is true while Restore retries a network failure, so playback
+	// holds for the network instead of blaming the sign-in.
+	restoring bool
 	// profileRecheck is set while the product is unknown (the profile check
 	// was rate limited or failed): the next session use after it asks again.
 	profileRecheck time.Time
@@ -192,8 +195,12 @@ func (p *Spotify) session(ctx context.Context) (*session.Session, error) {
 	p.mu.RLock()
 	sess := p.sess
 	recheck := p.profileRecheck
+	restoring := p.restoring
 	p.mu.RUnlock()
 	if sess == nil {
+		if restoring {
+			return nil, fmt.Errorf("%w: Spotify could not be reached", providerapi.ErrOffline)
+		}
 		return nil, providerapi.ErrSignInRequired
 	}
 	if !recheck.IsZero() && !time.Now().Before(recheck) {
