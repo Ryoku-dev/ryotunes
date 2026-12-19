@@ -324,6 +324,10 @@ func (q *Queue) removeUnavailable(index int) {
 }
 
 func (q *Queue) prime(ctx context.Context, generation uint64) {
+	// one prime at a time: a second prime must not clear or append between
+	// this one's prefetch and its primed write, or mpv and q.primed disagree
+	q.primeMu.Lock()
+	defer q.primeMu.Unlock()
 	q.mu.Lock()
 	if generation != q.generation {
 		q.mu.Unlock()
@@ -524,7 +528,13 @@ func (q *Queue) fillContinuation(ctx context.Context, generation uint64, token s
 				q.shuffleUpcomingLocked()
 			}
 		}
+		moved := queued || q.state.shuffleOrig != nil
 		q.mu.Unlock()
+		if moved {
+			// the page inserted or reshuffled upcoming rows, so the primed
+			// entry can name the wrong song; prime the new next row now
+			q.reprime(generation)
+		}
 		pages++
 		if lastEmit.IsZero() || q.now().Sub(lastEmit) >= time.Second {
 			q.emitChanged()

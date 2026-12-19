@@ -20,7 +20,10 @@ import (
 
 // Queue owns queue ordering and the active player transport.
 type Queue struct {
-	mu       sync.Mutex
+	mu sync.Mutex
+	// primeMu holds a prime's clear, resolve, prefetch and primed write as
+	// one step, so two primes cannot leave mpv and q.primed disagreeing
+	primeMu  sync.Mutex
 	player   Transport
 	registry *provider.Registry
 	persist  Persist
@@ -300,10 +303,12 @@ func (q *Queue) enqueue(items []model.Track, from *model.QueueContext, next bool
 // reprime drops the stale lookahead at once, then primes the new next row, so
 // mpv cannot start a song the queue just moved, removed or shuffled away.
 func (q *Queue) reprime(generation uint64) {
+	q.primeMu.Lock()
 	q.mu.Lock()
 	q.primed = nil
 	q.mu.Unlock()
 	q.player.ClearLookahead()
+	q.primeMu.Unlock()
 	q.start(func(ctx context.Context) { q.prime(ctx, generation) })
 }
 

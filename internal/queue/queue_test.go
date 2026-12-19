@@ -1127,6 +1127,8 @@ func TestBotBlockAfterPlayerFailureMovesOn(t *testing.T) {
 	if err := q.PlayIndex(context.Background(), 0); err != nil {
 		t.Fatal(err)
 	}
+	// the background prime reads the provider; join it before mutating it
+	q.wg.Wait()
 	p.failIDs = map[string]error{"a": fmt.Errorf("%w: every client refused", provider.ErrBotGated)}
 	var messages []string
 	q.bus = bus.SinkFunc(func(event string, data any) {

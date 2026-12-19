@@ -3,8 +3,11 @@ package queue
 import (
 	"context"
 	"testing"
+	"time"
 
+	"github.com/ryoku-dev/ryotunes/internal/model"
 	"github.com/ryoku-dev/ryotunes/internal/player"
+	"github.com/ryoku-dev/ryotunes/internal/provider"
 )
 
 // A mid-song failure reload replaces mpv's whole playlist, lookahead
@@ -56,5 +59,109 @@ func TestAdoptPrimedRejectsReorderedRow(t *testing.T) {
 	}
 	if q.state.current != 1 {
 		t.Fatalf("current=%d, want the queue on the row it loaded", q.state.current)
+	}
+}
+
+type playlistPageProvider struct {
+	*fakeProvider
+	page model.PlaylistTracksPage
+}
+
+func (p *playlistPageProvider) PlaylistMore(context.Context, string) (model.PlaylistTracksPage, error) {
+	return p.page, nil
+}
+
+// A continuation page reshuffles the upcoming rows of a shuffled playlist.
+// The lookahead must be re-primed so mpv does not start the old next song.
+func TestFillContinuationReprimesShuffledNext(t *testing.T) {
+	p := &playlistPageProvider{fakeProvider: &fakeProvider{}, page: model.PlaylistTracksPage{Items: tracks("e", "f")}}
+	q, transport := testQueue(t, p.fakeProvider, &fakeHooks{})
+	q.registry = provider.NewRegistry(p)
+	q.state.items = tracks("a", "b", "c", "d")
+	q.state.shuffleOrig = tracks("a", "b", "c", "d")
+	q.state.current = 0
+	source := "youtube:playlist:pl"
+	q.state.sourceID = &source
+	q.prime(context.Background(), q.generation)
+	q.fillContinuation(context.Background(), q.generation, "token", false, nil)
+	q.wg.Wait()
+	prefetched, clears := transport.lookahead()
+	if clears < 2 || len(prefetched) < 2 {
+		t.Fatalf("clears=%d prefetched=%v, want the reshuffle to re-prime the lookahead", clears, prefetched)
+	}
+	if last := prefetched[len(prefetched)-1]; last.URL != "https://stream/"+q.state.items[1].VideoID {
+		t.Fatalf("last prefetch %q, want the new next row %q", last.URL, q.state.items[1].VideoID)
+	}
+}
+
+// Queued continuation rows insert at the play-next boundary and shift the
+// primed index; the lookahead must follow the new next row.
+func TestFillContinuationQueuedReprimes(t *testing.T) {
+	p := &playlistPageProvider{fakeProvider: &fakeProvider{}, page: model.PlaylistTracksPage{Items: tracks("q1")}}
+	q, transport := testQueue(t, p.fakeProvider, &fakeHooks{})
+	q.registry = provider.NewRegistry(p)
+	q.state.items = tracks("a", "b", "c")
+	q.state.current = 0
+	source := "youtube:playlist:pl"
+	q.state.sourceID = &source
+	q.prime(context.Background(), q.generation)
+	q.fillContinuation(context.Background(), q.generation, "token", true, nil)
+	q.wg.Wait()
+	if q.state.items[1].VideoID != "q1" {
+		t.Fatalf("items=%v, want q1 inserted at the boundary", ids(q.state.items))
+	}
+	prefetched, clears := transport.lookahead()
+	if clears < 2 || len(prefetched) < 2 || prefetched[len(prefetched)-1].URL != "https://stream/q1" {
+		t.Fatalf("clears=%d prefetched=%v, want q1 primed after the insert", clears, prefetched)
+	}
+}
+
+type gatedProvider struct {
+	*fakeProvider
+	entered chan struct{}
+	release chan struct{}
+}
+
+func (p *gatedProvider) Resolve(ctx context.Context, track model.Track, quality model.Quality) (model.Stream, error) {
+	select {
+	case p.entered <- struct{}{}:
+	case <-ctx.Done():
+		return model.Stream{}, ctx.Err()
+	}
+	select {
+	case <-p.release:
+	case <-ctx.Done():
+		return model.Stream{}, ctx.Err()
+	}
+	return p.fakeProvider.Resolve(ctx, track, quality)
+}
+
+// Two primes of the same generation must not interleave: the second one
+// clearing mpv's lookahead between the first one's prefetch and primed
+// write leaves the queue believing in an entry mpv no longer holds.
+func TestConcurrentPrimesSerialize(t *testing.T) {
+	p := &gatedProvider{
+		fakeProvider: &fakeProvider{},
+		entered:      make(chan struct{}, 4),
+		release:      make(chan struct{}),
+	}
+	q, transport := testQueue(t, p.fakeProvider, &fakeHooks{})
+	q.registry = provider.NewRegistry(p)
+	q.state.items = tracks("a", "b", "c")
+	q.state.current = 0
+	gen := q.generation
+	q.start(func(ctx context.Context) { q.prime(ctx, gen) })
+	<-p.entered // the first prime is resolving b
+	q.start(func(ctx context.Context) { q.prime(ctx, gen) })
+	select {
+	case <-p.entered:
+		t.Fatal("the second prime resolved while the first was still in flight")
+	case <-time.After(100 * time.Millisecond):
+	}
+	close(p.release)
+	q.wg.Wait()
+	prefetched, clears := transport.lookahead()
+	if clears != 2 || len(prefetched) != 2 || prefetched[1].URL != "https://stream/b" {
+		t.Fatalf("clears=%d prefetched=%v, want one clear and one b prefetch per serialized prime", clears, prefetched)
 	}
 }
