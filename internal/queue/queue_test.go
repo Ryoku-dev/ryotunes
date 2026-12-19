@@ -336,6 +336,44 @@ func TestStopAfterCurrentIsOneShot(t *testing.T) {
 	}
 }
 
+// A Spotify stream truncated mid-song reaches mpv as a normal EOF. The queue
+// must re-resolve it and reload at the saved position, not skip the rest, and
+// give up only after the second truncation of the same track.
+func TestSpotifyEarlyEOFReloadsAtSavedPosition(t *testing.T) {
+	p := &fakeProvider{}
+	q, transport := testQueue(t, p, &fakeHooks{})
+	q.registry = provider.NewRegistry(p, &fakeProvider{id: model.ProviderSpotify})
+	q.state.items = tracks("spotify:track:aaa", "b")
+	q.state.current = 0
+	q.prime(context.Background(), q.generation)
+	q.position, q.duration = 10, 200
+	q.handlePlayerEvent(player.Event{Kind: player.EndOfFile})
+	q.wg.Wait()
+	if len(transport.loaded) != 1 || transport.startAt != 10 || transport.loaded[0].URL != "https://stream/spotify:track:aaa" {
+		t.Fatalf("loads=%v startAt=%v, want the Spotify row reloaded at 10", transport.loaded, transport.startAt)
+	}
+	if q.state.current != 0 {
+		t.Fatalf("current=%d, want the interrupted track kept", q.state.current)
+	}
+	q.handlePlayerEvent(player.Event{Kind: player.EndOfFile})
+	q.wg.Wait()
+	if q.state.current != 1 || len(transport.loaded) != 2 || transport.loaded[1].URL != "https://stream/b" {
+		t.Fatalf("current=%d loads=%v, want the second truncation to move on", q.state.current, transport.loaded)
+	}
+}
+
+func TestSpotifyFullEOFAdvances(t *testing.T) {
+	q, transport := testQueue(t, &fakeProvider{}, &fakeHooks{})
+	q.state.items = tracks("spotify:track:aaa", "b")
+	q.state.current = 0
+	q.position, q.duration = 199, 200
+	q.handlePlayerEvent(player.Event{Kind: player.EndOfFile})
+	q.wg.Wait()
+	if q.state.current != 1 || len(transport.loaded) != 1 || transport.loaded[0].URL != "https://stream/b" {
+		t.Fatalf("current=%d loads=%v, want the next row", q.state.current, transport.loaded)
+	}
+}
+
 func TestAutoplayOnlyNearTail(t *testing.T) {
 	p := &fakeProvider{next: tracks("e")}
 	q, _ := testQueue(t, p, &fakeHooks{autoplay: true})

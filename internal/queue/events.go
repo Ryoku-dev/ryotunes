@@ -92,6 +92,10 @@ func (q *Queue) handlePlayerEvent(event player.Event) {
 	}
 }
 
+// spotifyInterruptedMessage names the early end of a Spotify stream that the
+// queue retries instead of treating as the end of the song.
+const spotifyInterruptedMessage = "Spotify playback was interrupted"
+
 // playbackStart is a play the queue asked for that has not been reported yet.
 type playbackStart struct {
 	track      model.Track
@@ -138,6 +142,17 @@ func (q *Queue) handleEOF() {
 		q.bus.Emit(protocol.EventStopAfterCurrent, false)
 		q.bus.Emit(protocol.EventPlaybackState, protocol.PlaybackStatePaused)
 		q.persistState()
+		return
+	}
+	// A Spotify body that ends early is a broken stream, not the end of the
+	// song: once the loopback server has sent its headers it can only
+	// truncate, which mpv reads as a normal EOF. The failure path resolves a
+	// fresh CDN URL and reloads at the saved position, once per track.
+	if q.state.current >= 0 && q.state.current < len(q.state.items) &&
+		model.ProviderOf(q.state.items[q.state.current].VideoID) == model.ProviderSpotify &&
+		q.duration > 0 && q.position < q.duration-2 {
+		q.mu.Unlock()
+		q.start(func(ctx context.Context) { q.recoverPlayerFailure(ctx, spotifyInterruptedMessage) })
 		return
 	}
 	index, ok := q.nextIndexLocked(false)
