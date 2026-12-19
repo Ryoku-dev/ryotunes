@@ -324,15 +324,17 @@ func (q *Queue) removeUnavailable(index int) {
 }
 
 func (q *Queue) prime(ctx context.Context, generation uint64) {
-	// one prime at a time: a second prime must not clear or append between
-	// this one's prefetch and its primed write, or mpv and q.primed disagree
-	q.primeMu.Lock()
-	defer q.primeMu.Unlock()
+	// one prime at a time: a second prime must not resolve or interleave its
+	// mpv steps with this one, or mpv and q.primed disagree
+	q.primeRunMu.Lock()
+	defer q.primeRunMu.Unlock()
 	q.mu.Lock()
 	if generation != q.generation {
 		q.mu.Unlock()
 		return
 	}
+	// a reprime bumps the epoch while this prime resolves, retiring it
+	epoch := q.primeEpoch
 	// one lookahead at most: drop any stale entry before picking the next row
 	q.primed = nil
 	stop := q.stopAfterCurrent
@@ -343,13 +345,15 @@ func (q *Queue) prime(ctx context.Context, generation uint64) {
 	spotifyCurrent := current >= 0 && current < len(q.state.items) &&
 		model.ProviderOf(q.state.items[current].VideoID) == model.ProviderSpotify
 	q.mu.Unlock()
+	q.primeMu.Lock()
 	q.player.ClearLookahead()
+	q.primeMu.Unlock()
 	if stop || !ok || index == current || spotifyCurrent {
 		return
 	}
 	for attempts := 0; attempts < 3; attempts++ {
 		q.mu.Lock()
-		if generation != q.generation || index < 0 || index >= len(q.state.items) {
+		if generation != q.generation || epoch != q.primeEpoch || index < 0 || index >= len(q.state.items) {
 			q.mu.Unlock()
 			return
 		}
@@ -358,19 +362,22 @@ func (q *Queue) prime(ctx context.Context, generation uint64) {
 		if model.ProviderOf(item.VideoID) == model.ProviderSpotify {
 			return
 		}
+		// resolve holds no lock, so queue edits and reprime never wait on it
 		stream, _, err := q.resolve(ctx, item, true)
 		if err == nil {
+			// primeMu excludes reprime's epoch bump, so a valid check here
+			// stays valid through the prefetch and the primed write
+			q.primeMu.Lock()
 			q.mu.Lock()
-			valid := generation == q.generation
+			valid := generation == q.generation && epoch == q.primeEpoch
 			q.mu.Unlock()
 			if valid {
 				q.player.Prefetch(stream)
 				q.mu.Lock()
-				if generation == q.generation {
-					q.primed = &primedLookahead{index: index, generation: generation, videoID: item.VideoID, loudness: stream.LoudnessDB}
-				}
+				q.primed = &primedLookahead{index: index, generation: generation, videoID: item.VideoID, loudness: stream.LoudnessDB}
 				q.mu.Unlock()
 			}
+			q.primeMu.Unlock()
 			return
 		}
 		// Only an unplayable row leaves the queue; a bot block or a network drop is not the track's fault.
@@ -532,11 +539,17 @@ func (q *Queue) fillContinuation(ctx context.Context, generation uint64, token s
 				q.shuffleUpcomingLocked()
 			}
 		}
-		moved := queued || q.state.shuffleOrig != nil
+		// a queued insert always changes the next row; a reshuffle re-primes
+		// only when the primed song is no longer next, so shuffled pages do
+		// not each pay a fresh network resolve
+		reprime := queued
+		if !queued && q.state.shuffleOrig != nil && q.primed != nil {
+			next, ok := q.nextIndexLocked(false)
+			reprime = !ok || q.primed.generation != generation || q.primed.index != next ||
+				q.state.items[next].VideoID != q.primed.videoID
+		}
 		q.mu.Unlock()
-		if moved {
-			// the page inserted or reshuffled upcoming rows, so the primed
-			// entry can name the wrong song; prime the new next row now
+		if reprime {
 			q.reprime(generation)
 		}
 		pages++

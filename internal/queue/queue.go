@@ -21,8 +21,11 @@ import (
 // Queue owns queue ordering and the active player transport.
 type Queue struct {
 	mu sync.Mutex
-	// primeMu holds a prime's clear, resolve, prefetch and primed write as
-	// one step, so two primes cannot leave mpv and q.primed disagreeing
+	// primeRunMu serializes whole primes, so two never resolve at once or
+	// interleave their mpv steps; it is held across the network resolve
+	primeRunMu sync.Mutex
+	// primeMu guards only the short mpv lookahead steps (clear, prefetch and
+	// primed write), so a reprime never waits on an in-flight resolve
 	primeMu  sync.Mutex
 	player   Transport
 	registry *provider.Registry
@@ -47,6 +50,7 @@ type Queue struct {
 	playedRecorded   bool
 	retriedTrackID   string
 	primed           *primedLookahead
+	primeEpoch       uint64
 	lastBotBlock     time.Time
 	lastPositionSave time.Time
 	lastBlobFP       string
@@ -301,10 +305,13 @@ func (q *Queue) enqueue(items []model.Track, from *model.QueueContext, next bool
 }
 
 // reprime drops the stale lookahead at once, then primes the new next row, so
-// mpv cannot start a song the queue just moved, removed or shuffled away.
+// mpv cannot start a song the queue just moved, removed or shuffled away. It
+// bumps the prime epoch to retire an in-flight resolve and takes only primeMu,
+// never primeRunMu, so queue edits do not wait on the network.
 func (q *Queue) reprime(generation uint64) {
 	q.primeMu.Lock()
 	q.mu.Lock()
+	q.primeEpoch++
 	q.primed = nil
 	q.mu.Unlock()
 	q.player.ClearLookahead()
