@@ -22,15 +22,16 @@ var pathfinderEndpoint = "https://api-partner.spotify.com/pathfinder/v2/query"
 var hashRegistryURL = "https://billowing-resonance-da83.johnwatson.workers.dev/hashes"
 
 var defaultPathfinderHashes = map[string]string{
-	"getAlbum":            "0b6ce3511e1b02e4a40fa95440f992acbe85080eb308af9194322d708fc1914f",
-	"queryArtistOverview": "eafb1620d783ece118e72fbfede2b0064483e029d3c1aafafa1c2de0e25a89e7",
-	"getTrack":            "e7b1bf4e95cb3d733d48b442f93006e9712fd504e8b88d7a82e6e3bac9306a6b",
-	"browseAll":           "dbd8b55e09a58afc52eab438bc228ba28fd72ac2f2148c6c26354980e4579001",
-	"searchDesktop":       "eef7cc54888d91bdd6802623477873caa3948ae173a0c34fd86827b267e94c03",
-	"searchAlbums":        "202cb3305e31e5a0767ba7925f28bd728cf8f8b0217e6da43909056071cd70e9",
-	"searchPlaylists":     "d520014e748f9ea44f7707d8df1819867ac1205e8b7f3e28f22fe5fc858921b1",
-	"browsePage":          "f5c4e6d668f5716464a231c1cc8b22c1cbf6ad68b09929fd7de813a30581298b",
-	"home":                "5fb7da7a03ee2776c0670856609cb85a189a3cecc36cc160b91cde79063b9cf1",
+	"getAlbum":                  "0b6ce3511e1b02e4a40fa95440f992acbe85080eb308af9194322d708fc1914f",
+	"queryArtistOverview":       "eafb1620d783ece118e72fbfede2b0064483e029d3c1aafafa1c2de0e25a89e7",
+	"queryArtistDiscographyAll": "5e07d323febb57b4a56a42abbf781490e58764aa45feb6e3dc0591564fc56599",
+	"getTrack":                  "e7b1bf4e95cb3d733d48b442f93006e9712fd504e8b88d7a82e6e3bac9306a6b",
+	"browseAll":                 "dbd8b55e09a58afc52eab438bc228ba28fd72ac2f2148c6c26354980e4579001",
+	"searchDesktop":             "eef7cc54888d91bdd6802623477873caa3948ae173a0c34fd86827b267e94c03",
+	"searchAlbums":              "202cb3305e31e5a0767ba7925f28bd728cf8f8b0217e6da43909056071cd70e9",
+	"searchPlaylists":           "d520014e748f9ea44f7707d8df1819867ac1205e8b7f3e28f22fe5fc858921b1",
+	"browsePage":                "f5c4e6d668f5716464a231c1cc8b22c1cbf6ad68b09929fd7de813a30581298b",
+	"home":                      "5fb7da7a03ee2776c0670856609cb85a189a3cecc36cc160b91cde79063b9cf1",
 }
 
 type hashRegistry struct {
