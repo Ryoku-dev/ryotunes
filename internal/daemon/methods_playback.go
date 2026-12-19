@@ -44,10 +44,35 @@ func init() {
 }
 
 func play(ctx context.Context, a *App, p protocol.PlayParams) (protocol.Null, error) {
-	return protocol.Null{}, a.Queue.Play(ctx, p.Item)
+	item, err := spotifyPlayItem(ctx, p.Item, a.spotifyTrackByURI)
+	if err != nil {
+		return protocol.Null{}, err
+	}
+	return protocol.Null{}, a.Queue.Play(ctx, item)
 }
 func playAt(ctx context.Context, a *App, p protocol.PlayAtParams) (protocol.Null, error) {
-	return protocol.Null{}, a.Queue.PlayAt(ctx, p.Item, p.Position)
+	item, err := spotifyPlayItem(ctx, p.Item, a.spotifyTrackByURI)
+	if err != nil {
+		return protocol.Null{}, err
+	}
+	return protocol.Null{}, a.Queue.PlayAt(ctx, item, p.Position)
+}
+
+// spotifyPlayItem fills a bare Spotify track before it is queued: a pasted
+// link carries only the id, and a blank row would reach Now Playing, MPRIS,
+// history and the radio seed. A failed lookup is an error, not a blank play.
+func spotifyPlayItem(ctx context.Context, item model.Track, lookup func(context.Context, string) (model.Track, error)) (model.Track, error) {
+	if model.ProviderOf(item.VideoID) != model.ProviderSpotify || item.Title != "" {
+		return item, nil
+	}
+	return lookup(ctx, item.VideoID)
+}
+
+func (a *App) spotifyTrackByURI(ctx context.Context, uri string) (model.Track, error) {
+	if a.Spotify == nil {
+		return model.Track{}, fmt.Errorf("Spotify is not available")
+	}
+	return a.Spotify.TrackByURI(ctx, uri)
 }
 func playPlaylist(ctx context.Context, a *App, p protocol.PlayPlaylistParams) (protocol.Null, error) {
 	shuffle := p.Shuffle != nil && *p.Shuffle

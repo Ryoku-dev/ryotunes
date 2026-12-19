@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/devgianlu/go-librespot/spclient"
 	"github.com/ryoku-dev/ryotunes/internal/model"
 )
 
@@ -516,6 +517,33 @@ func (p *Spotify) searchTracks(ctx context.Context, query string) ([]model.Track
 		}
 	}
 	return items, nil
+}
+
+// TrackByURI reads one track's full metadata. A pasted link carries only the
+// id, so playback asks for the title, artists and cover before queueing.
+func (p *Spotify) TrackByURI(ctx context.Context, uri string) (model.Track, error) {
+	sess, err := p.session(ctx)
+	if err != nil {
+		return model.Track{}, err
+	}
+	return p.trackByURI(ctx, sess.Spclient(), uri)
+}
+
+func (p *Spotify) trackByURI(ctx context.Context, sp *spclient.Spclient, uri string) (model.Track, error) {
+	bare, err := bareID(uri, "track")
+	if err != nil {
+		return model.Track{}, err
+	}
+	uri = "spotify:track:" + bare
+	known, err := p.trackMetadata(ctx, sp, []string{uri})
+	if err != nil {
+		return model.Track{}, mapProviderError(err)
+	}
+	track, ok := known[uri]
+	if !ok {
+		return model.Track{}, fmt.Errorf("Spotify returned no track for %s", uri)
+	}
+	return track, nil
 }
 
 // PlayCount fetches Spotify's reported play count for a track.

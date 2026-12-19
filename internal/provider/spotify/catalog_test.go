@@ -2,6 +2,7 @@ package spotify
 
 import (
 	"encoding/json"
+	"path/filepath"
 	"testing"
 
 	"github.com/ryoku-dev/ryotunes/internal/model"
@@ -111,6 +112,23 @@ func TestSearchDesktopTopReadsItemsV2Track(t *testing.T) {
 	row := searchTop(model.SearchAll{Artists: searchDesktopArtists(&data)}, &data)
 	if len(row) == 0 || row[0].Kind != "track" {
 		t.Fatalf("top row = %+v, want the track first", row)
+	}
+}
+
+// TrackByURI is what play calls for a pasted link: the fake spclient answers
+// extended metadata, and the bare id must come back as a titled track.
+func TestTrackByURIFillsMetadata(t *testing.T) {
+	fake := newFakeSpotify(t)
+	p, sp := fake.provider(t, filepath.Join(t.TempDir(), "library.json"))
+	track, err := p.trackByURI(t.Context(), sp, "spotify:track:4uLU6hMCjMI75M1A2tKUQC")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if track.VideoID != "spotify:track:4uLU6hMCjMI75M1A2tKUQC" || track.Title != "Track spotify:track:4uLU6hMCjMI75M1A2tKUQC" {
+		t.Fatalf("track = %+v, want the metadata answer", track)
+	}
+	if _, err := p.trackByURI(t.Context(), sp, "spotify:album:4uLU6hMCjMI75M1A2tKUQC"); err == nil {
+		t.Fatal("album uri accepted as a track")
 	}
 }
 
