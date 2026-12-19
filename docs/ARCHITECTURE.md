@@ -250,6 +250,22 @@ lightweight `player` request, so a cached stream or a downloaded file counts
 too, and an old response is never replayed under another account. Rows
 queued by hand or by autoplay carry no playlist context.
 
+### Spotify query hashes
+
+Spotify's Pathfinder API only answers a query whose persisted hash matches
+the current web player. The daemon keeps its hash table in
+`spotify/pathfinder.json` under the data directory and refreshes it from a
+hash registry: a Cloudflare worker at
+`billowing-resonance-da83.johnwatson.workers.dev/hashes`. The fetch is lazy,
+on the first Pathfinder query, when the table is older than 24 hours, and
+once more with the failing hash as `?stale=` when Spotify rejects a query.
+The request carries only that hash; no token, account data or operation name
+is sent to the registry. A failed fetch backs off for an hour. An operation
+the registry lacks keeps its cached hash, then the built-in default in
+`internal/provider/spotify/pathfinder.go`. `RYOTUNES_SPOTIFY_HASH_REGISTRY=off`
+stops all contact with the registry; the cached table and built-in hashes
+then carry Spotify until Spotify rotates them.
+
 ### Ids on the wire
 
 Every track id tells its provider: `spotify:track:…` and `spotify:…` are

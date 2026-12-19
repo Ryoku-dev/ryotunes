@@ -31,6 +31,20 @@ YouTube Music and SoundCloud sign-in can read eligible Firefox-family and Chromi
 
 The import selects only cookies for the requested service. It does not write to a browser profile.
 
+## Spotify query hash registry
+
+Spotify browse queries carry a persisted query hash. The daemon refreshes its
+hash table from a third-party Cloudflare worker,
+`billowing-resonance-da83.johnwatson.workers.dev`, when the cached table is
+older than 24 hours or a query fails. Like any HTTP request this exposes the
+user's IP address and request timing to the worker; on a retry it also
+receives the failing hash as a `?stale=` parameter. It never receives tokens,
+account data, operation names or library content. The table is cached in
+`spotify/pathfinder.json` (mode `0600`) and built-in defaults cover the common
+operations when the registry is unreachable or lacks an operation. Set
+`RYOTUNES_SPOTIFY_HASH_REGISTRY=off` to never contact the registry; Spotify
+then runs on the cached and built-in hashes until Spotify rotates them.
+
 ## Reports and logs
 
 `ryotunes-diagnostics` reports package, system, runtime and dependency state without including logs, account data, tokens, local paths, hostnames or network endpoints.

@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"strings"
 	"time"
 
 	"github.com/devgianlu/go-librespot/session"
@@ -133,8 +134,10 @@ func (p *Spotify) pathfinderHash(ctx context.Context, operation, stale string) (
 	}
 	// A failed fetch backs off for an hour: a dead registry must not be
 	// asked again on every call while cached and built-in hashes still work.
+	// RYOTUNES_SPOTIFY_HASH_REGISTRY=off never contacts it at all.
 	var fetchErr error
-	if p.hashes == nil || time.Since(time.Unix(p.hashes.Failed, 0)) >= time.Hour {
+	offline := strings.EqualFold(strings.TrimSpace(os.Getenv("RYOTUNES_SPOTIFY_HASH_REGISTRY")), "off")
+	if !offline && (p.hashes == nil || time.Since(time.Unix(p.hashes.Failed, 0)) >= time.Hour) {
 		var operations map[string]string
 		operations, fetchErr = p.fetchHashes(ctx, stale)
 		if fetchErr == nil {

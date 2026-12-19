@@ -178,6 +178,45 @@ func TestPathfinderHashSkipsMalformedEntries(t *testing.T) {
 	})
 }
 
+func TestPathfinderHashRegistryOff(t *testing.T) {
+	t.Setenv("RYOTUNES_SPOTIFY_HASH_REGISTRY", "off")
+	answer := func(*http.Request) (int, string) {
+		return 200, `{"operations":{"getAlbum":"` + pfHashB + `"}}`
+	}
+	t.Run("cached hash", func(t *testing.T) {
+		p, calls := pfRegistry(t, answer)
+		pfSeedCache(t, p, time.Now().Add(-25*time.Hour), map[string]string{"getAlbum": pfHashA})
+		hash, _, err := p.pathfinderHash(context.Background(), "getAlbum", "")
+		if err != nil || hash != pfHashA {
+			t.Fatalf("pathfinderHash = %q, %v; want the cached hash %q", hash, err, pfHashA)
+		}
+		if got := atomic.LoadInt64(calls); got != 0 {
+			t.Fatalf("registry calls = %d, want 0 while switched off", got)
+		}
+	})
+	t.Run("built-in default", func(t *testing.T) {
+		p, calls := pfRegistry(t, answer)
+		hash, _, err := p.pathfinderHash(context.Background(), "getAlbum", "")
+		if err != nil || hash != defaultPathfinderHashes["getAlbum"] {
+			t.Fatalf("pathfinderHash = %q, %v; want the built-in default", hash, err)
+		}
+		if got := atomic.LoadInt64(calls); got != 0 {
+			t.Fatalf("registry calls = %d, want 0 while switched off", got)
+		}
+	})
+	t.Run("stale retry", func(t *testing.T) {
+		p, calls := pfRegistry(t, answer)
+		pfSeedCache(t, p, time.Now(), map[string]string{"getAlbum": pfHashA})
+		hash, _, err := p.pathfinderHash(context.Background(), "getAlbum", pfHashA)
+		if err != nil || hash != pfHashA {
+			t.Fatalf("stale retry = %q, %v; want the cached hash %q without a fetch", hash, err, pfHashA)
+		}
+		if got := atomic.LoadInt64(calls); got != 0 {
+			t.Fatalf("registry calls = %d, want 0 while switched off", got)
+		}
+	})
+}
+
 func TestPathfinderHashFreshCacheSkipsRegistry(t *testing.T) {
 	p, calls := pfRegistry(t, func(*http.Request) (int, string) {
 		return 200, `{"operations":{}}`
