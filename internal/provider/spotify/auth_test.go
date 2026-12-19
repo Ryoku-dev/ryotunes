@@ -31,6 +31,7 @@ import (
 	"github.com/ryoku-dev/ryotunes/internal/model"
 	"github.com/ryoku-dev/ryotunes/internal/protocol"
 	providerapi "github.com/ryoku-dev/ryotunes/internal/provider"
+	"golang.org/x/oauth2"
 )
 
 const legacyCredentialFixture = `{"username":"fixture-user","auth_type":1,"auth_data":"AQIDBAU="}`
@@ -630,6 +631,80 @@ func TestCancelSignInStopsTheFlowAndFreesTheCallbackPort(t *testing.T) {
 		t.Fatal("sign-in after cancel never published a URL")
 	}
 	provider.CancelSignIn()
+}
+
+// The callback page claims authorization only when the code and state are
+// right; a denial or a mismatch tells the user to return to Ryotunes.
+func TestCallbackPageTellsTheTruth(t *testing.T) {
+	for _, test := range []struct {
+		name   string
+		params map[string]string
+		want   string
+	}{
+		{"denied", map[string]string{"error": "access_denied", "state": "@state"}, callbackNotCompleted},
+		{"state mismatch", map[string]string{"code": "fixture", "state": "wrong"}, callbackNotCompleted},
+		{"no code", map[string]string{"state": "@state"}, callbackNotCompleted},
+		{"success", map[string]string{"code": "fixture", "state": "@state"}, callbackMessage},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			events := make(chan model.SpotifyAuthEvent, 4)
+			provider := newTestProvider(t, Options{DataDir: t.TempDir(), Events: bus.SinkFunc(func(event string, value any) {
+				if event == protocol.EventSpotifyAuth {
+					events <- value.(model.SpotifyAuthEvent)
+				}
+			})})
+			// The token exchange, if it runs, must stay offline too.
+			ctx, cancel := context.WithCancel(context.WithValue(context.Background(), oauth2.HTTPClient, offlineClient()))
+			defer cancel()
+			done := make(chan error, 1)
+			go func() {
+				_, _, err := provider.authorize(ctx)
+				done <- err
+			}()
+			var state string
+			select {
+			case event := <-events:
+				if event.State != "url" || event.URL == nil {
+					t.Fatalf("first event = %#v, want the sign-in URL", event)
+				}
+				parsed, err := url.Parse(*event.URL)
+				if err != nil {
+					t.Fatal(err)
+				}
+				state = parsed.Query().Get("state")
+			case <-time.After(5 * time.Second):
+				t.Fatal("authorize never published its URL")
+			}
+			query := url.Values{}
+			for key, value := range test.params {
+				if value == "@state" {
+					value = state
+				}
+				query.Set(key, value)
+			}
+			response, err := http.Get("http://127.0.0.1:8989/login?" + query.Encode())
+			if err != nil {
+				t.Fatal(err)
+			}
+			body, _ := io.ReadAll(response.Body)
+			response.Body.Close()
+			if string(body) != test.want {
+				t.Fatalf("callback page = %q, want %q", body, test.want)
+			}
+			cancel()
+			<-done
+		})
+	}
+}
+
+func TestSignInWaitExpirySaysTheLinkExpired(t *testing.T) {
+	provider := newTestProvider(t, Options{DataDir: t.TempDir()})
+	ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
+	defer cancel()
+	_, _, err := provider.authorize(ctx)
+	if err == nil || !strings.Contains(err.Error(), "expired after 5 minutes") {
+		t.Fatalf("wait expiry error = %v, want the expired-link sentence", err)
+	}
 }
 
 func TestTransientFailureSeparatesLibrespotRefusalsFromNetwork(t *testing.T) {

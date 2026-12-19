@@ -34,11 +34,12 @@ import (
 )
 
 const (
-	oauthClientID     = "65b708073fc0480ea92a077233ca87bd"
-	oauthRedirect     = "http://127.0.0.1:8989/login"
-	oauthAuthorizeURL = "https://accounts.spotify.com/authorize"
-	oauthTokenURL     = "https://accounts.spotify.com/api/token"
-	callbackMessage   = "Ryotunes has your Spotify authorization. You can close this tab."
+	oauthClientID        = "65b708073fc0480ea92a077233ca87bd"
+	oauthRedirect        = "http://127.0.0.1:8989/login"
+	oauthAuthorizeURL    = "https://accounts.spotify.com/authorize"
+	oauthTokenURL        = "https://accounts.spotify.com/api/token"
+	callbackMessage      = "Ryotunes has your Spotify authorization. You can close this tab."
+	callbackNotCompleted = "Spotify sign-in was not completed. Return to Ryotunes to try again."
 )
 
 var oauthScopes = []string{
@@ -372,7 +373,6 @@ func (p *Spotify) authorize(ctx context.Context) (string, string, error) {
 
 	type callback struct {
 		code, state, oauthError string
-		err                     error
 	}
 	result := make(chan callback, 1)
 	server := &http.Server{ReadHeaderTimeout: 5 * time.Second, Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -380,10 +380,16 @@ func (p *Spotify) authorize(ctx context.Context) (string, string, error) {
 			http.NotFound(w, r)
 			return
 		}
+		query := r.URL.Query()
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
-		_, _ = io.WriteString(w, callbackMessage)
+		// The page must not claim authorization when Spotify denied it.
+		if query.Get("error") == "" && query.Get("code") != "" && query.Get("state") == state {
+			_, _ = io.WriteString(w, callbackMessage)
+		} else {
+			_, _ = io.WriteString(w, callbackNotCompleted)
+		}
 		select {
-		case result <- callback{code: r.URL.Query().Get("code"), state: r.URL.Query().Get("state"), oauthError: r.URL.Query().Get("error")}:
+		case result <- callback{code: query.Get("code"), state: query.Get("state"), oauthError: query.Get("error")}:
 		default:
 		}
 	})}
@@ -396,7 +402,7 @@ func (p *Spotify) authorize(ctx context.Context) (string, string, error) {
 	select {
 	case cb = <-result:
 	case <-wait.Done():
-		return "", "", fmt.Errorf("authorization was cancelled in the browser")
+		return "", "", fmt.Errorf("the sign-in link expired after 5 minutes; try again")
 	}
 	if cb.oauthError == "access_denied" {
 		return "", "", fmt.Errorf("authorization was cancelled in the browser")
