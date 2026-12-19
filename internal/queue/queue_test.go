@@ -795,6 +795,52 @@ func TestNetworkDropHoldsTheQueue(t *testing.T) {
 	}
 }
 
+// A Spotify recovery that failed on the network keeps its cause, so the queue
+// holds on the row it was starting instead of skipping the rest as unavailable.
+func TestSpotifyOfflineRecoveryHoldsTheQueue(t *testing.T) {
+	delay := networkRetryDelay
+	networkRetryDelay = 0
+	t.Cleanup(func() { networkRetryDelay = delay })
+	dial := &net.OpError{Op: "dial", Net: "tcp", Err: errors.New("network is unreachable")}
+	for _, test := range []struct {
+		name string
+		err  error
+	}{
+		{name: "dial cause kept", err: fmt.Errorf("%w: %w", provider.ErrUnavailable, &url.Error{Op: "Get", URL: "https://apresolve.spotify.com", Err: dial})},
+		{name: "login5 outage", err: fmt.Errorf("%w: %w", provider.ErrOffline, errors.New("Spotify could not be reached"))},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			p := &fakeProvider{id: model.ProviderSpotify, resolveErr: test.err}
+			q, transport := testQueue(t, p, &fakeHooks{})
+			q.state.items = tracks("spotify:track:a", "spotify:track:b", "spotify:track:c")
+			var message string
+			notices := 0
+			q.bus = bus.SinkFunc(func(event string, data any) {
+				switch event {
+				case protocol.EventPlaybackError:
+					message = data.(protocol.MessageEvent).Message
+				case protocol.EventPlaybackNotice:
+					notices++
+				}
+			})
+			if err := q.PlayIndex(context.Background(), 1); err == nil {
+				t.Fatal("PlayIndex succeeded")
+			}
+			snapshot := q.Snapshot()
+			if got := ids(snapshot.Items); !reflect.DeepEqual(got, []string{"spotify:track:a", "spotify:track:b", "spotify:track:c"}) || snapshot.CurrentIndex != 1 {
+				t.Fatalf("queue = %v at %d, want every row kept and b held", got, snapshot.CurrentIndex)
+			}
+			if message != offlineMessage || notices != 0 || !transport.idle {
+				t.Fatalf("message = %q, notices = %d, idle = %v", message, notices, transport.idle)
+			}
+			q.prime(context.Background(), q.generation)
+			if got := ids(q.Snapshot().Items); len(got) != 3 {
+				t.Fatalf("lookahead dropped rows: %v", got)
+			}
+		})
+	}
+}
+
 // YouTube's bot block spares some songs, so the queue skips the blocked ones and plays the rest,
 // keeps every row, and shows the notice once per block rather than once per song.
 func TestBotBlockSkipsBlockedSongsWithOneNotice(t *testing.T) {

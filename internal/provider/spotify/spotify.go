@@ -12,6 +12,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/devgianlu/go-librespot/ap"
 	"github.com/devgianlu/go-librespot/session"
 	"github.com/ryoku-dev/ryotunes/internal/bus"
 	"github.com/ryoku-dev/ryotunes/internal/model"
@@ -286,7 +287,8 @@ func (p *Spotify) recoverSession(ctx context.Context, dead *session.Session) (*s
 				p.unrecoverable = nil
 			}
 			p.mu.Unlock()
-			return nil, fmt.Errorf("%w: Spotify could not be reached", providerapi.ErrUnavailable)
+			// Keep the cause so the queue sees a network drop and holds.
+			return nil, fmt.Errorf("%w: %w", providerapi.ErrOffline, err)
 		}
 		return nil, fmt.Errorf("%w: %v", providerapi.ErrSignInRequired, err)
 	}
@@ -353,8 +355,12 @@ func fileExists(path string) bool {
 
 func mapProviderError(err error) error {
 	if err == nil || errors.Is(err, providerapi.ErrSignInRequired) || errors.Is(err, providerapi.ErrNotPremium) ||
-		errors.Is(err, providerapi.ErrUnavailable) || errors.Is(err, providerapi.ErrNotFound) {
+		errors.Is(err, providerapi.ErrUnavailable) || errors.Is(err, providerapi.ErrNotFound) || errors.Is(err, providerapi.ErrOffline) {
 		return err
+	}
+	// A closed accesspoint is a dropped connection, not the track's fault.
+	if errors.Is(err, ap.ErrAccesspointClosed) {
+		return fmt.Errorf("%w: %w", providerapi.ErrOffline, err)
 	}
 	message := err.Error()
 	switch {
@@ -366,7 +372,7 @@ func mapProviderError(err error) error {
 		if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
 			return err
 		}
-		return fmt.Errorf("%w: %v", providerapi.ErrUnavailable, err)
+		return fmt.Errorf("%w: %w", providerapi.ErrUnavailable, err)
 	}
 }
 

@@ -4,18 +4,23 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
+	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 
+	"github.com/devgianlu/go-librespot/ap"
 	collectionpb "github.com/devgianlu/go-librespot/proto/spotify/collection/v2"
 	extmetadatapb "github.com/devgianlu/go-librespot/proto/spotify/extendedmetadata"
 	audiofilespb "github.com/devgianlu/go-librespot/proto/spotify/extendedmetadata/audiofiles"
@@ -30,6 +35,24 @@ import (
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/anypb"
 )
+
+// A dial or CDN failure must stay a net.Error through the provider mapping,
+// so the queue holds the queue instead of skipping every Spotify row.
+func TestMapProviderErrorKeepsTheNetworkCause(t *testing.T) {
+	dial := &net.OpError{Op: "dial", Net: "tcp", Err: syscall.ENETUNREACH}
+	wrapped := mapProviderError(&url.Error{Op: "Get", URL: "https://cdn.spotify.example", Err: dial})
+	var netErr net.Error
+	if !errors.As(wrapped, &netErr) {
+		t.Fatalf("mapped error lost the network cause: %v", wrapped)
+	}
+	if !errors.Is(wrapped, providerapi.ErrUnavailable) {
+		t.Fatalf("mapped error is not unavailable: %v", wrapped)
+	}
+	closed := mapProviderError(fmt.Errorf("audio key: %w", ap.ErrAccesspointClosed))
+	if !errors.Is(closed, providerapi.ErrOffline) {
+		t.Fatalf("a closed accesspoint is not offline: %v", closed)
+	}
+}
 
 func TestTrackIDConversions(t *testing.T) {
 	const bare = "2FY7b99s15jUprqC0M5NCT"

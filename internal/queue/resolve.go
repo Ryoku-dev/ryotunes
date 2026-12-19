@@ -246,7 +246,7 @@ func transientNetwork(err error) bool {
 	if errors.Is(err, context.Canceled) {
 		return false
 	}
-	return errors.Is(err, context.DeadlineExceeded) || errors.As(err, &netErr)
+	return errors.Is(err, context.DeadlineExceeded) || errors.Is(err, provider.ErrOffline) || errors.As(err, &netErr)
 }
 
 // holdOn keeps a track that could not start selected and stops, so Play retries that track

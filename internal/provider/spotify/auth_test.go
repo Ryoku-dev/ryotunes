@@ -408,6 +408,10 @@ func TestTransientRecoveryFailureKeepsSessionRecoverable(t *testing.T) {
 		if errors.Is(err, providerapi.ErrSignInRequired) {
 			t.Fatalf("attempt %d: an unreachable network was reported as signed out: %v", attempt, err)
 		}
+		var netErr net.Error
+		if !errors.As(err, &netErr) {
+			t.Fatalf("attempt %d: the network cause was dropped: %v", attempt, err)
+		}
 		if got := calls.Load(); got != int32(attempt) {
 			t.Fatalf("attempt %d: recovery requests = %d, want one per attempt", attempt, got)
 		}

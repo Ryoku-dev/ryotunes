@@ -30,6 +30,9 @@ var (
 	ErrUnsupported = errors.New("unsupported by provider")
 	// ErrNotPremium means a Spotify account without Premium.
 	ErrNotPremium = errors.New("the account has no Spotify Premium")
+	// ErrOffline means the service could not be reached. The queue holds and
+	// retries on it even when the cause is not a net.Error, like a 5xx.
+	ErrOffline = errors.New("offline")
 )
 
 // Capabilities tells the client which controls a source supports.
