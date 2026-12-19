@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/ryoku-dev/ryotunes/internal/model"
@@ -165,5 +166,20 @@ func TestDiscographyAllStopsAtTheCap(t *testing.T) {
 	})
 	if len(got) != 500 {
 		t.Fatalf("walk gathered %d releases, want the 500 cap", len(got))
+	}
+}
+
+func TestDiscographyAllPagesByTotalCountWithoutNextOffset(t *testing.T) {
+	var asked []int
+	got := discographyAll(t.Context(), "spotify:artist:x", func(_ context.Context, offset int, target any) error {
+		asked = append(asked, offset)
+		items := make([]string, 0, 50)
+		for i := offset; i < min(offset+50, 120); i++ {
+			items = append(items, fmt.Sprintf(`{"uri":"spotify:album:a%d","name":"R"}`, i))
+		}
+		return json.Unmarshal([]byte(fmt.Sprintf(`{"artistUnion":{"discography":{"all":{"totalCount":120,"items":[%s]}}}}`, strings.Join(items, ","))), target)
+	})
+	if len(got) != 120 || !slices.Equal(asked, []int{0, 50, 100}) {
+		t.Fatalf("got %d releases, asked %v", len(got), asked)
 	}
 }

@@ -176,6 +176,7 @@ func discographyAll(ctx context.Context, uri string, fetch func(context.Context,
 				Discography struct {
 					All struct {
 						Items      []pfRelease `json:"items"`
+						TotalCount int         `json:"totalCount"`
 						PagingInfo struct {
 							NextOffset *int `json:"nextOffset"`
 						} `json:"pagingInfo"`
@@ -188,10 +189,17 @@ func discographyAll(ctx context.Context, uri string, fetch func(context.Context,
 		}
 		all := data.Artist.Discography.All
 		out = append(out, all.Items...)
-		if all.PagingInfo.NextOffset == nil || *all.PagingInfo.NextOffset <= offset {
+		// Some answers carry only totalCount; page on by what arrived then.
+		next := offset + len(all.Items)
+		if all.PagingInfo.NextOffset != nil {
+			next = *all.PagingInfo.NextOffset
+		} else if next >= all.TotalCount {
 			break
 		}
-		offset = *all.PagingInfo.NextOffset
+		if next <= offset {
+			break
+		}
+		offset = next
 	}
 	return out
 }
