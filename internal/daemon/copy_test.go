@@ -12,7 +12,14 @@ import (
 	"testing"
 
 	"github.com/ryoku-dev/ryotunes/internal/protocol"
+	"github.com/ryoku-dev/ryotunes/internal/provider"
 )
+
+func TestUserMessageSaysPremiumIsNeededToPlay(t *testing.T) {
+	if got := userMessage(provider.ErrNotPremium); got != "Spotify Premium is needed to play." {
+		t.Fatalf("message = %q, want the Premium sentence", got)
+	}
+}
 
 func TestUserMessageMapsURLErrorsByService(t *testing.T) {
 	tests := []struct {

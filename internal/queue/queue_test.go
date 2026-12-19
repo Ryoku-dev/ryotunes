@@ -841,6 +841,61 @@ func TestSpotifyOfflineRecoveryHoldsTheQueue(t *testing.T) {
 	}
 }
 
+// A Free Spotify account pauses on the first row with the Premium message;
+// the queue never walks the rest as unavailable, and lookahead keeps its rows.
+func TestNotPremiumPausesOnceWithoutSkipping(t *testing.T) {
+	p := &fakeProvider{id: model.ProviderSpotify, resolveErr: provider.ErrNotPremium}
+	q, transport := testQueue(t, p, &fakeHooks{})
+	q.state.items = tracks("spotify:track:a", "spotify:track:b", "spotify:track:c")
+	errs, notices := 0, 0
+	var message string
+	q.bus = bus.SinkFunc(func(event string, data any) {
+		switch event {
+		case protocol.EventPlaybackError:
+			errs++
+			message = data.(protocol.MessageEvent).Message
+		case protocol.EventPlaybackNotice:
+			notices++
+		}
+	})
+	if err := q.PlayIndex(context.Background(), 0); err == nil {
+		t.Fatal("PlayIndex succeeded")
+	}
+	if snapshot := q.Snapshot(); snapshot.CurrentIndex != 0 || len(snapshot.Items) != 3 {
+		t.Fatalf("current = %d, rows = %d, want the first row held and every row kept", snapshot.CurrentIndex, len(snapshot.Items))
+	}
+	if errs != 1 || notices != 0 || message != "Spotify Premium is needed to play this" || !transport.paused {
+		t.Fatalf("errs = %d, notices = %d, message = %q, paused = %v", errs, notices, message, transport.paused)
+	}
+	q.recoverPlayerFailure(context.Background(), "mpv reported a failure")
+	if snapshot := q.Snapshot(); snapshot.CurrentIndex != 0 || len(snapshot.Items) != 3 {
+		t.Fatalf("after a player failure: current = %d, rows = %d, want no advance", snapshot.CurrentIndex, len(snapshot.Items))
+	}
+	if errs != 2 || notices != 0 {
+		t.Fatalf("after a player failure: errs = %d, notices = %d, want one more error and no skip", errs, notices)
+	}
+}
+
+func TestNotPremiumLookaheadKeepsTheNextRow(t *testing.T) {
+	p := &fakeProvider{}
+	q, _ := testQueue(t, p, &fakeHooks{})
+	q.state.items = tracks("a", "b")
+	if err := q.PlayIndex(context.Background(), 0); err != nil {
+		t.Fatal(err)
+	}
+	p.resolveErr = provider.ErrNotPremium
+	notices := 0
+	q.bus = bus.SinkFunc(func(event string, _ any) {
+		if event == protocol.EventPlaybackNotice {
+			notices++
+		}
+	})
+	q.prime(context.Background(), q.generation)
+	if got := ids(q.Snapshot().Items); len(got) != 2 || notices != 0 {
+		t.Fatalf("rows = %v, notices = %d, want the next row kept without a skip notice", got, notices)
+	}
+}
+
 // YouTube's bot block spares some songs, so the queue skips the blocked ones and plays the rest,
 // keeps every row, and shows the notice once per block rather than once per song.
 func TestBotBlockSkipsBlockedSongsWithOneNotice(t *testing.T) {

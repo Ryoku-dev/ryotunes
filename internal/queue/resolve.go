@@ -26,6 +26,7 @@ const botBlockQuiet = 10 * time.Minute
 const (
 	botBlockedMessage = "YouTube is refusing playback from this connection for now. Songs it blocks are skipped."
 	offlineMessage    = "Network interrupted playback. Press play to try again once you're back online."
+	notPremiumMessage = "Spotify Premium is needed to play this"
 )
 
 func (q *Queue) playIndex(ctx context.Context, index int, paused bool) error {
@@ -49,6 +50,12 @@ func (q *Queue) playIndexAt(ctx context.Context, index int, paused bool, positio
 			q.log.Info("track resolve failed", "track_id", item.VideoID, "title", item.Title, "error", err)
 			if errors.Is(err, provider.ErrSignInRequired) {
 				q.bus.Emit(protocol.EventPlaybackError, protocol.MessageEvent{Message: signInMessage(model.ProviderOf(item.VideoID))})
+				_ = q.player.Pause()
+				return err
+			}
+			// A Free account cannot play any row; pausing keeps the queue intact.
+			if errors.Is(err, provider.ErrNotPremium) {
+				q.bus.Emit(protocol.EventPlaybackError, protocol.MessageEvent{Message: notPremiumMessage})
 				_ = q.player.Pause()
 				return err
 			}
@@ -349,7 +356,7 @@ func (q *Queue) prime(ctx context.Context, generation uint64) {
 			return
 		}
 		// Only an unplayable row leaves the queue; a bot block or a network drop is not the track's fault.
-		if errors.Is(err, provider.ErrSignInRequired) || errors.Is(err, provider.ErrBotGated) || transientNetwork(err) {
+		if errors.Is(err, provider.ErrSignInRequired) || errors.Is(err, provider.ErrNotPremium) || errors.Is(err, provider.ErrBotGated) || transientNetwork(err) {
 			return
 		}
 		q.bus.Emit(protocol.EventPlaybackNotice, protocol.MessageEvent{Message: "Skipped (unavailable): " + item.Title})

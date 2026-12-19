@@ -21,7 +21,7 @@ func userMessageMapping(err error) (string, bool) {
 	}
 	switch {
 	case errors.Is(err, provider.ErrNotPremium):
-		return "the account has no Spotify Premium", false
+		return "Spotify Premium is needed to play.", false
 	case errors.Is(err, provider.ErrSignInRequired):
 		message := strings.ToLower(err.Error())
 		switch {

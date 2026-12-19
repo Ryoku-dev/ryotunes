@@ -192,6 +192,11 @@ func (q *Queue) recoverPlayerFailure(ctx context.Context, message string) {
 			q.bus.Emit(protocol.EventPlaybackError, protocol.MessageEvent{Message: signInMessage(model.ProviderOf(track.VideoID))})
 			return
 		}
+		if errors.Is(err, provider.ErrNotPremium) {
+			_ = q.player.Pause()
+			q.bus.Emit(protocol.EventPlaybackError, protocol.MessageEvent{Message: notPremiumMessage})
+			return
+		}
 		botBlocked = errors.Is(err, provider.ErrBotGated)
 		if botBlocked {
 			q.noteBotBlock()
