@@ -770,7 +770,8 @@ func classifySignIn(err error) error {
 }
 
 // transientFailure reports whether a failure says nothing about the
-// credentials: a dial, DNS or TLS error, a timeout, or a 5xx from login5.
+// credentials: a dial, DNS or TLS error, a timeout, or a 5xx from login5
+// or the client-token endpoint.
 // go-librespot wraps those with %w; its refusals are
 // *ap.AccesspointLoginError and *login5.LoginError, which are not network
 // errors.
@@ -778,7 +779,7 @@ func transientFailure(err error) bool {
 	var netErr net.Error
 	var login5HTTP *login5.HTTPError
 	switch {
-	case errors.Is(err, context.DeadlineExceeded), errors.As(err, &netErr):
+	case errors.Is(err, context.DeadlineExceeded), errors.Is(err, errClientTokenOutage), errors.As(err, &netErr):
 		return true
 	case errors.As(err, &login5HTTP):
 		return login5HTTP.StatusCode >= 500
@@ -786,6 +787,10 @@ func transientFailure(err error) bool {
 		return false
 	}
 }
+
+// errClientTokenOutage marks a 5xx from the client-token endpoint: an
+// outage says nothing about the credentials, so recovery keeps the session.
+var errClientTokenOutage = errors.New("client token outage")
 
 func requestClientToken(ctx context.Context, client *http.Client, deviceID string) (string, error) {
 	body, err := proto.Marshal(&pbhttp.ClientTokenRequest{
@@ -807,6 +812,9 @@ func requestClientToken(ctx context.Context, client *http.Client, deviceID strin
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
+		if resp.StatusCode >= 500 {
+			return "", fmt.Errorf("%w: status %d", errClientTokenOutage, resp.StatusCode)
+		}
 		return "", fmt.Errorf("client token status %d", resp.StatusCode)
 	}
 	data, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))

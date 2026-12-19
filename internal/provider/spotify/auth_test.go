@@ -749,6 +749,83 @@ func TestTransientRecoveryFailureKeepsSessionRecoverable(t *testing.T) {
 	}
 }
 
+// A client-token 5xx is an outage, not a refusal: it must classify as
+// transient so recovery keeps the live session.
+func TestClientTokenOutageIsTransient(t *testing.T) {
+	for _, test := range []struct {
+		status    int
+		transient bool
+	}{
+		{status: http.StatusBadGateway, transient: true},
+		{status: http.StatusServiceUnavailable, transient: true},
+		{status: http.StatusBadRequest},
+	} {
+		client := &http.Client{Transport: roundTripFunc(func(request *http.Request) (*http.Response, error) {
+			return &http.Response{StatusCode: test.status, Body: io.NopCloser(strings.NewReader("")), Request: request}, nil
+		})}
+		_, err := requestClientToken(context.Background(), client, strings.Repeat("0", 40))
+		if err == nil {
+			t.Fatalf("client token %d unexpectedly succeeded", test.status)
+		}
+		if got := transientFailure(err); got != test.transient {
+			t.Fatalf("client token %d transient = %v, want %v (%v)", test.status, got, test.transient, err)
+		}
+	}
+}
+
+// A client-token outage during recovery holds for the network and keeps
+// the live session, instead of signing the account out.
+func TestRecoveryClientTokenOutageKeepsTheSession(t *testing.T) {
+	var calls atomic.Int32
+	outage := &http.Client{Transport: roundTripFunc(func(request *http.Request) (*http.Response, error) {
+		calls.Add(1)
+		return &http.Response{StatusCode: http.StatusServiceUnavailable, Body: io.NopCloser(strings.NewReader("")), Request: request}, nil
+	})}
+	provider := newTestProvider(t, Options{DataDir: t.TempDir(), HTTPClient: outage})
+	provider.closeSession = func(*session.Session) {}
+	writeStoredCredentials(t, provider)
+	dead := new(session.Session)
+	provider.mu.Lock()
+	provider.sess = dead
+	provider.mu.Unlock()
+	for attempt := 1; attempt <= 2; attempt++ {
+		_, err := provider.recoverSession(context.Background(), dead)
+		if !errors.Is(err, providerapi.ErrOffline) {
+			t.Fatalf("attempt %d: a client-token outage says %v, want a network hold", attempt, err)
+		}
+		if !provider.Status().SignedIn {
+			t.Fatalf("attempt %d: a client-token outage cleared the live session", attempt)
+		}
+	}
+	if got := calls.Load(); got != 2 {
+		t.Fatalf("recovery attempts = %d, want one per call", got)
+	}
+}
+
+// A cancelled caller during recovery says nothing about the credentials:
+// the session stays installed and the next request tries again.
+func TestRecoveryWithACancelledCallerKeepsTheSession(t *testing.T) {
+	refusing := &http.Client{Transport: roundTripFunc(func(request *http.Request) (*http.Response, error) {
+		return &http.Response{StatusCode: http.StatusBadRequest, Body: io.NopCloser(strings.NewReader("")), Request: request}, nil
+	})}
+	provider := newTestProvider(t, Options{DataDir: t.TempDir(), HTTPClient: refusing})
+	provider.closeSession = func(*session.Session) {}
+	writeStoredCredentials(t, provider)
+	dead := new(session.Session)
+	provider.mu.Lock()
+	provider.sess = dead
+	provider.mu.Unlock()
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	_, err := provider.recoverSession(ctx, dead)
+	if !errors.Is(err, providerapi.ErrOffline) {
+		t.Fatalf("a cancelled recovery says %v, want a network hold", err)
+	}
+	if !provider.Status().SignedIn {
+		t.Fatal("a cancelled recovery cleared the live session")
+	}
+}
+
 // Cancel stops the daemon's flow: no late error toast, the callback port is
 // free, and a new Sign in starts a fresh flow instead of re-sending the URL.
 func TestCancelSignInStopsTheFlowAndFreesTheCallbackPort(t *testing.T) {

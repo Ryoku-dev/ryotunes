@@ -295,7 +295,8 @@ func (p *Spotify) recoverSession(ctx context.Context, dead *session.Session) (*s
 	p.authMu.Unlock()
 	fresh, profile, err := p.openStoredSession(ctx)
 	if err != nil {
-		if transientFailure(err) {
+		// A cancelled caller says nothing about the credentials either.
+		if transientFailure(err) || ctx.Err() != nil {
 			// After a resume the network is often not up yet; the next
 			// request tries again instead of signing the session out.
 			p.mu.Lock()
