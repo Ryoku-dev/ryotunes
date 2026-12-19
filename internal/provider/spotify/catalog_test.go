@@ -72,8 +72,8 @@ func TestHomeShelvesMapPersonalSections(t *testing.T) {
 func TestSearchDesktopArtistsHavePortraits(t *testing.T) {
 	body := `{"searchV2":{"artists":{"items":[
 		{"data":{"uri":"spotify:artist:a1","profile":{"name":"Kite Assembly"},"visuals":{"avatarImage":{"sources":[{"url":"https://img/p","height":300}]}}}}
-	]},"topResultsV2":{"items":[
-		{"data":{"uri":"spotify:artist:a1","profile":{"name":"Kite Assembly"},"visuals":{"avatarImage":{"sources":[{"url":"https://img/p","height":300}]}}}}
+	]},"topResultsV2":{"itemsV2":[
+		{"item":{"data":{"uri":"spotify:artist:a1","profile":{"name":"Kite Assembly"},"visuals":{"avatarImage":{"sources":[{"url":"https://img/p","height":300}]}}}}}
 	]}}}`
 	var data pfSearchDesktop
 	if err := json.Unmarshal([]byte(body), &data); err != nil {
@@ -86,6 +86,31 @@ func TestSearchDesktopArtistsHavePortraits(t *testing.T) {
 	top, ok := searchDesktopTop(&data)
 	if !ok || top.Kind != "artist" || top.ID != "spotify:artist:a1" {
 		t.Fatalf("top = %+v ok=%v, want the artist", top, ok)
+	}
+}
+
+// The live searchDesktop wraps top hits as itemsV2/item/data. A song-title
+// query must surface the track as the top result, not the first artist.
+func TestSearchDesktopTopReadsItemsV2Track(t *testing.T) {
+	body := `{"searchV2":{"artists":{"items":[
+		{"data":{"uri":"spotify:artist:a1","profile":{"name":"Kite Assembly"}}}
+	]},"topResultsV2":{"itemsV2":[
+		{"item":{"__typename":"Track","data":{"uri":"spotify:track:t1","name":"Stone in the water","artists":{"items":[{"uri":"spotify:artist:a1","profile":{"name":"Kite Assembly"}}]},"albumOfTrack":{"coverArt":{"sources":[{"url":"https://img/c","height":300}]}},"duration":{"totalMilliseconds":198000}}}}
+	]}}}`
+	var data pfSearchDesktop
+	if err := json.Unmarshal([]byte(body), &data); err != nil {
+		t.Fatal(err)
+	}
+	top, ok := searchDesktopTop(&data)
+	if !ok || top.Kind != "track" || top.ID != "spotify:track:t1" || top.Title != "Stone in the water" {
+		t.Fatalf("top = %+v ok=%v, want the track hit", top, ok)
+	}
+	if top.Thumbnail == nil || top.Duration == nil {
+		t.Fatalf("top = %+v, want cover and duration", top)
+	}
+	row := searchTop(model.SearchAll{Artists: searchDesktopArtists(&data)}, &data)
+	if len(row) == 0 || row[0].Kind != "track" {
+		t.Fatalf("top row = %+v, want the track first", row)
 	}
 }
 

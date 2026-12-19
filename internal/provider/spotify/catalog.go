@@ -186,8 +186,15 @@ type pfSearchHits struct {
 }
 type pfSearchDesktop struct {
 	Search *struct {
-		Artists    pfSearchHits `json:"artists"`
-		TopResults pfSearchHits `json:"topResultsV2"`
+		Artists pfSearchHits `json:"artists"`
+		// topResultsV2 wraps each hit in item, unlike the artists section.
+		TopResults struct {
+			ItemsV2 []struct {
+				Item struct {
+					Data *pfSearchEntity `json:"data"`
+				} `json:"item"`
+			} `json:"itemsV2"`
+		} `json:"topResultsV2"`
 	} `json:"searchV2"`
 }
 
@@ -627,8 +634,8 @@ func searchDesktopTop(data *pfSearchDesktop) (model.BrowseItem, bool) {
 	if data == nil || data.Search == nil {
 		return model.BrowseItem{}, false
 	}
-	for _, hit := range data.Search.TopResults.Items {
-		if card, ok := searchEntityCard(hit.Data); ok {
+	for _, hit := range data.Search.TopResults.ItemsV2 {
+		if card, ok := searchEntityCard(hit.Item.Data); ok {
 			return card, true
 		}
 	}
