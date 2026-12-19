@@ -228,15 +228,6 @@ func (q *Queue) resolveFresh(ctx context.Context, track model.Track) (model.Stre
 	if !ok {
 		return model.Stream{}, false, fmt.Errorf("%w: provider for %s", provider.ErrNotFound, track.VideoID)
 	}
-	// A Free Spotify account browses but cannot play; refuse before the audio
-	// key request so the queue pauses with the Premium message.
-	if model.ProviderOf(track.VideoID) == model.ProviderSpotify {
-		if status, ok := p.(interface{ Status() model.SpotifyStatus }); ok {
-			if account := status.Status(); account.Premium != nil && !*account.Premium {
-				return model.Stream{}, false, provider.ErrNotPremium
-			}
-		}
-	}
 	quality := model.QualityAuto
 	if q.hooks != nil {
 		quality = q.hooks.Quality()

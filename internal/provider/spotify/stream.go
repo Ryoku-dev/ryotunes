@@ -37,6 +37,15 @@ func (p *Spotify) Resolve(ctx context.Context, track model.Track, quality model.
 	if err != nil {
 		return model.Stream{}, err
 	}
+	// session() may have just learned the account is Free (a profile
+	// re-check or a recovery); refuse here so no caller reaches the audio
+	// key with a Free session.
+	p.mu.RLock()
+	premium := p.premium
+	p.mu.RUnlock()
+	if !premium {
+		return model.Stream{}, providerapi.ErrNotPremium
+	}
 	id, bare, err := trackID(track.VideoID)
 	if err != nil {
 		return model.Stream{}, fmt.Errorf("%w: %v", providerapi.ErrUnavailable, err)

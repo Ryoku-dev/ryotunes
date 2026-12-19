@@ -73,6 +73,29 @@ func TestFreeAccountKeepsBrowsingSession(t *testing.T) {
 	}
 }
 
+// A profile re-check can learn the account is Free after the session was
+// installed; Resolve must refuse before any audio key request.
+func TestResolveRefusesFreeAfterProfileRecheck(t *testing.T) {
+	client, _ := profileServer(t, func(response http.ResponseWriter, _ *http.Request) {
+		fmt.Fprint(response, `{"display_name":"Fixture","product":"free"}`)
+	})
+	provider := newTestProvider(t, Options{DataDir: t.TempDir(), HTTPClient: client})
+	sess := new(session.Session)
+	provider.installSession(sess, accountProfile{DisplayName: "Fixture", recheckAt: time.Now()})
+	if provider.recheckProfile(context.Background(), sess, fixtureToken) {
+		t.Fatal("the re-check still reports Premium for a Free account")
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			t.Fatalf("Resolve touched a Free session instead of refusing: %v", r)
+		}
+	}()
+	_, err := provider.Resolve(context.Background(), model.Track{VideoID: "spotify:track:2FY7b99s15jUprqC0M5NCT"}, model.QualityAuto)
+	if !errors.Is(err, providerapi.ErrNotPremium) {
+		t.Fatalf("Resolve for a Free account = %v, want ErrNotPremium", err)
+	}
+}
+
 func TestTrackIDConversions(t *testing.T) {
 	const bare = "2FY7b99s15jUprqC0M5NCT"
 	for _, input := range []string{bare, "spotify:track:" + bare} {

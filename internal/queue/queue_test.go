@@ -1045,11 +1045,11 @@ func TestNotPremiumLookaheadKeepsTheNextRow(t *testing.T) {
 	}
 }
 
-// A known-Free Spotify account is refused before any resolve, so the queue
-// pauses with the Premium message and never asks for an audio key.
-func TestFreeSpotifyPlaybackRefusedBeforeResolve(t *testing.T) {
+// The provider owns the Free refusal: Resolve is asked and refuses itself,
+// and the queue pauses with the Premium message without walking the rows.
+func TestFreeSpotifyRefusalComesFromResolve(t *testing.T) {
 	free := false
-	p := &fakeProvider{id: model.ProviderSpotify, spotifyStatus: &model.SpotifyStatus{SignedIn: true, Premium: &free}}
+	p := &fakeProvider{id: model.ProviderSpotify, spotifyStatus: &model.SpotifyStatus{SignedIn: true, Premium: &free}, resolveErr: provider.ErrNotPremium}
 	q, transport := testQueue(t, p, &fakeHooks{})
 	q.state.items = tracks("spotify:track:a", "spotify:track:b")
 	var message string
@@ -1061,8 +1061,8 @@ func TestFreeSpotifyPlaybackRefusedBeforeResolve(t *testing.T) {
 	if err := q.PlayIndex(context.Background(), 0); err == nil {
 		t.Fatal("PlayIndex succeeded")
 	}
-	if p.resolveCalls.Load() != 0 {
-		t.Fatal("a Free account was asked for an audio key")
+	if p.resolveCalls.Load() != 1 {
+		t.Fatalf("resolve calls = %d, want the provider asked once", p.resolveCalls.Load())
 	}
 	if snapshot := q.Snapshot(); snapshot.CurrentIndex != 0 || len(snapshot.Items) != 2 {
 		t.Fatalf("current = %d, rows = %d, want the first row held and every row kept", snapshot.CurrentIndex, len(snapshot.Items))
