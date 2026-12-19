@@ -156,11 +156,32 @@ func (p *Player) Prefetch(s model.Stream) {
 		if err := p.setPropertyAsync(m, "prefetch-playlist", mpv.FormatString, "yes"); err != nil {
 			return err
 		}
-		return m.CommandAsync(p.nextAsyncID(), []string{"loadfile", s.URL, "append", "-1"})
+		for _, args := range prefetchCommands(s.URL) {
+			if err := m.CommandAsync(p.nextAsyncID(), args); err != nil {
+				return err
+			}
+		}
+		return nil
 	})
 	if err != nil {
 		p.log.Debug("mpv lookahead prefetch failed", "error", err)
 	}
+}
+
+// ClearLookahead drops every lookahead entry, keeping the one playing.
+func (p *Player) ClearLookahead() {
+	err := p.call(context.Background(), func(m *mpv.Mpv) error {
+		return m.CommandAsync(p.nextAsyncID(), []string{"playlist-clear"})
+	})
+	if err != nil {
+		p.log.Debug("mpv lookahead clear failed", "error", err)
+	}
+}
+
+// prefetchCommands keeps at most one lookahead entry: playlist-clear drops
+// older appends, so a reorder or removal cannot leave a stale song next.
+func prefetchCommands(url string) [][]string {
+	return [][]string{{"playlist-clear"}, {"loadfile", url, "append", "-1"}}
 }
 
 // Play resumes playback.

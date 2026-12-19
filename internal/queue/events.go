@@ -156,7 +156,12 @@ func (q *Queue) handleEOF() {
 		return
 	}
 	index, ok := q.nextIndexLocked(false)
+	primed := q.primed
+	gen := q.generation
 	q.mu.Unlock()
+	if ok && primed != nil && primed.generation == gen && primed.index == index && q.adoptPrimed(index, gen) {
+		return
+	}
 	if ok {
 		_ = q.playIndex(q.ctx, index, false)
 		return
@@ -173,6 +178,42 @@ func (q *Queue) handleEOF() {
 	q.playing = false
 	q.mu.Unlock()
 	q.bus.Emit(protocol.EventPlaybackState, protocol.PlaybackStatePaused)
+}
+
+// adoptPrimed follows the lookahead entry mpv already started gaplessly, so
+// the song is not reopened from zero. It reports false when the queue moved
+// since the EOF was read and the caller must load the row instead.
+func (q *Queue) adoptPrimed(index int, generation uint64) bool {
+	q.mu.Lock()
+	if generation != q.generation || index < 0 || index >= len(q.state.items) || q.primed == nil || q.primed.index != index {
+		q.mu.Unlock()
+		return false
+	}
+	item := q.state.items[index]
+	start := &playbackStart{track: item}
+	if q.state.sourceID != nil && !item.Queued && !item.QueuedEnd && !item.Autoplay {
+		start.playlistID = *q.state.sourceID
+	}
+	// armed before the file-loaded event, like playIndexAt does for a Load
+	q.pendingStart = start
+	q.state.current = index
+	q.state.playedFrom = min(q.state.playedFrom, index)
+	q.position = 0
+	q.duration = 0
+	q.playedRecorded = false
+	q.retriedTrackID = ""
+	q.primed = nil
+	q.streamClient = string(model.ProviderOf(item.VideoID))
+	now := q.nowPlayingLocked()
+	queueIndex := q.indexLocked()
+	q.mu.Unlock()
+	q.persistPosition(true)
+	q.bus.Emit(protocol.EventNowPlaying, now)
+	q.bus.Emit(protocol.EventQueueIndex, queueIndex)
+	q.persistState()
+	q.start(func(ctx context.Context) { q.prime(ctx, generation) })
+	q.start(func(ctx context.Context) { q.extendAutoplay(ctx) })
+	return true
 }
 
 func playedThreshold(duration float64) float64 {

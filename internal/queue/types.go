@@ -45,6 +45,7 @@ type Hooks interface {
 type Transport interface {
 	Load(ctx context.Context, stream model.Stream, startAt float64, paused bool) error
 	Prefetch(stream model.Stream)
+	ClearLookahead()
 	Play() error
 	Pause() error
 	TogglePause() error
@@ -57,6 +58,13 @@ type Transport interface {
 	Paused() bool
 	Idle() bool
 	Events() <-chan player.Event
+}
+
+// primedLookahead is the one lookahead entry mpv holds for the queue, recorded
+// so handleEOF can follow a gapless start instead of reloading the song.
+type primedLookahead struct {
+	index      int
+	generation uint64
 }
 
 // Ratings knows the rating of a track whose provider sent none, such as the

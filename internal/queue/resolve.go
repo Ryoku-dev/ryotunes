@@ -186,6 +186,7 @@ func (q *Queue) playIndexAt(ctx context.Context, index int, paused bool, positio
 		q.duration = 0
 		q.playedRecorded = false
 		q.retriedTrackID = ""
+		q.primed = nil
 		q.streamClient = string(model.ProviderOf(item.VideoID))
 		if stream.IsLive {
 			q.streamClient = "radio"
@@ -333,16 +334,20 @@ func (q *Queue) removeUnavailable(index int) {
 
 func (q *Queue) prime(ctx context.Context, generation uint64) {
 	q.mu.Lock()
-	if q.stopAfterCurrent || generation != q.generation {
+	if generation != q.generation {
 		q.mu.Unlock()
 		return
 	}
+	// one lookahead at most: drop any stale entry before picking the next row
+	q.primed = nil
+	stop := q.stopAfterCurrent
 	index, ok := q.nextIndexLocked(false)
-	if !ok || index == q.state.current {
-		q.mu.Unlock()
+	current := q.state.current
+	q.mu.Unlock()
+	q.player.ClearLookahead()
+	if stop || !ok || index == current {
 		return
 	}
-	q.mu.Unlock()
 	for attempts := 0; attempts < 3; attempts++ {
 		q.mu.Lock()
 		if generation != q.generation || index < 0 || index >= len(q.state.items) {
@@ -361,6 +366,11 @@ func (q *Queue) prime(ctx context.Context, generation uint64) {
 			q.mu.Unlock()
 			if valid {
 				q.player.Prefetch(stream)
+				q.mu.Lock()
+				if generation == q.generation {
+					q.primed = &primedLookahead{index: index, generation: generation}
+				}
+				q.mu.Unlock()
 			}
 			return
 		}

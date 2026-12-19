@@ -43,6 +43,7 @@ type Queue struct {
 	pendingSeekID    string
 	playedRecorded   bool
 	retriedTrackID   string
+	primed           *primedLookahead
 	lastBotBlock     time.Time
 	lastPositionSave time.Time
 	lastBlobFP       string
@@ -162,7 +163,9 @@ func (q *Queue) play(ctx context.Context, item model.Track, paused bool, positio
 	q.generation++
 	q.state = state{items: append([]model.Track{cleanQueueFlags(item)}, manual...), repeat: q.state.repeat, radioSeed: item.VideoID, radio: model.ProviderOf(item.VideoID) == model.ProviderRadio}
 	q.stopAfterCurrent = false
+	q.primed = nil
 	q.mu.Unlock()
+	q.player.ClearLookahead()
 	q.changed()
 	if err := q.playIndexAt(ctx, 0, paused, position); err != nil {
 		return err
@@ -221,7 +224,9 @@ func (q *Queue) PlayPlaylist(ctx context.Context, items []model.Track, start *in
 		q.shuffleUpcomingLocked()
 	}
 	q.stopAfterCurrent = false
+	q.primed = nil
 	q.mu.Unlock()
+	q.player.ClearLookahead()
 	q.changed()
 	if continuation != nil && *continuation != "" {
 		q.start(func(ctx context.Context) { q.fillContinuation(ctx, gen, *continuation, false, nil) })
@@ -273,9 +278,9 @@ func (q *Queue) enqueue(items []model.Track, from *model.QueueContext, next bool
 		return nil
 	}
 	q.mu.Lock()
-	defer q.mu.Unlock()
 	items = q.prepareManualLocked(items, from, next)
 	if len(items) == 0 {
+		q.mu.Unlock()
 		return nil
 	}
 	at := manualBoundary(q.state.items, q.state.current, next)
@@ -286,9 +291,20 @@ func (q *Queue) enqueue(items []model.Track, from *model.QueueContext, next bool
 	}
 	q.generation++
 	gen := q.generation
+	q.mu.Unlock()
 	q.start(func(context.Context) { q.changed() })
-	q.start(func(ctx context.Context) { q.prime(ctx, gen) })
+	q.reprime(gen)
 	return nil
+}
+
+// reprime drops the stale lookahead at once, then primes the new next row, so
+// mpv cannot start a song the queue just moved, removed or shuffled away.
+func (q *Queue) reprime(generation uint64) {
+	q.mu.Lock()
+	q.primed = nil
+	q.mu.Unlock()
+	q.player.ClearLookahead()
+	q.start(func(ctx context.Context) { q.prime(ctx, generation) })
 }
 
 // MoveInQueue moves one upcoming row without moving history or the current row.
@@ -305,7 +321,7 @@ func (q *Queue) MoveInQueue(from, to int) error {
 	gen := q.generation
 	q.mu.Unlock()
 	q.changed()
-	q.start(func(ctx context.Context) { q.prime(ctx, gen) })
+	q.reprime(gen)
 	return nil
 }
 
@@ -327,7 +343,7 @@ func (q *Queue) RemoveFromQueue(index int) error {
 	gen := q.generation
 	q.mu.Unlock()
 	q.changed()
-	q.start(func(ctx context.Context) { q.prime(ctx, gen) })
+	q.reprime(gen)
 	return nil
 }
 
@@ -346,7 +362,7 @@ func (q *Queue) ClearQueued() {
 	gen := q.generation
 	q.mu.Unlock()
 	q.changed()
-	q.start(func(ctx context.Context) { q.prime(ctx, gen) })
+	q.reprime(gen)
 }
 
 // Next advances manually, treating repeat-one as repeat-all so the user can leave the loop.
@@ -395,7 +411,7 @@ func (q *Queue) ToggleShuffle() bool {
 	enabled := q.state.shuffleOrig != nil
 	q.mu.Unlock()
 	q.changed()
-	q.start(func(ctx context.Context) { q.prime(ctx, gen) })
+	q.reprime(gen)
 	return enabled
 }
 
@@ -410,11 +426,14 @@ func (q *Queue) SetRepeat(mode model.RepeatMode) error {
 	if disarmed {
 		q.stopAfterCurrent = false
 	}
+	gen := q.generation
 	q.mu.Unlock()
 	if disarmed {
 		q.bus.Emit(protocol.EventStopAfterCurrent, false)
 	}
 	q.changed()
+	// repeat-one loops the current row, so its lookahead must not play on
+	q.reprime(gen)
 	return nil
 }
 

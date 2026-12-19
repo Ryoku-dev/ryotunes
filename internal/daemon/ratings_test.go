@@ -145,6 +145,7 @@ func (t *ratingsTransport) Load(_ context.Context, _ model.Stream, _ float64, pa
 	return nil
 }
 func (t *ratingsTransport) Prefetch(model.Stream) {}
+func (t *ratingsTransport) ClearLookahead()       {}
 func (t *ratingsTransport) Play() error           { return nil }
 func (t *ratingsTransport) Pause() error          { return nil }
 func (t *ratingsTransport) TogglePause() error    { return nil }

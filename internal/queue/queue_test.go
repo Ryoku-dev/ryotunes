@@ -12,6 +12,7 @@ import (
 	"reflect"
 	"slices"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -33,6 +34,11 @@ type fakeTransport struct {
 	idle     bool
 	stopped  bool
 	loudness *float64
+	// prefetched and clears record the lookahead commands prime sends; prime
+	// runs on its own goroutine, so they are read through lookahead()
+	lookaheadMu sync.Mutex
+	prefetched  []model.Stream
+	clears      int
 	// onLoad runs inside Load, like mpv opening the file before the next command lands
 	onLoad func()
 }
@@ -49,7 +55,21 @@ func (f *fakeTransport) Load(_ context.Context, stream model.Stream, startAt flo
 	}
 	return nil
 }
-func (f *fakeTransport) Prefetch(model.Stream)       {}
+func (f *fakeTransport) Prefetch(s model.Stream) {
+	f.lookaheadMu.Lock()
+	f.prefetched = append(f.prefetched, s)
+	f.lookaheadMu.Unlock()
+}
+func (f *fakeTransport) ClearLookahead() {
+	f.lookaheadMu.Lock()
+	f.clears++
+	f.lookaheadMu.Unlock()
+}
+func (f *fakeTransport) lookahead() ([]model.Stream, int) {
+	f.lookaheadMu.Lock()
+	defer f.lookaheadMu.Unlock()
+	return append([]model.Stream(nil), f.prefetched...), f.clears
+}
 func (f *fakeTransport) Play() error                 { f.paused = false; return nil }
 func (f *fakeTransport) Pause() error                { f.paused = true; return nil }
 func (f *fakeTransport) TogglePause() error          { f.paused = !f.paused; return nil }
@@ -371,6 +391,90 @@ func TestSpotifyFullEOFAdvances(t *testing.T) {
 	q.wg.Wait()
 	if q.state.current != 1 || len(transport.loaded) != 1 || transport.loaded[0].URL != "https://stream/b" {
 		t.Fatalf("current=%d loads=%v, want the next row", q.state.current, transport.loaded)
+	}
+}
+
+// mpv starts the primed lookahead itself at EOF; the queue must follow it
+// without a second Load, which would reopen the song from zero.
+func TestGaplessEOFAdoptsPrimedWithoutReload(t *testing.T) {
+	hooks := &fakeHooks{playbackStarts: make(chan playbackStartCall, 4)}
+	q, transport := testQueue(t, &fakeProvider{}, hooks)
+	q.state.items = tracks("a", "b", "c")
+	if err := q.PlayIndex(context.Background(), 0); err != nil {
+		t.Fatal(err)
+	}
+	q.wg.Wait()
+	prefetched, _ := transport.lookahead()
+	if len(prefetched) != 1 || prefetched[0].URL != "https://stream/b" {
+		t.Fatalf("prefetched=%v, want b primed", prefetched)
+	}
+	q.handlePlayerEvent(player.Event{Kind: player.EndOfFile})
+	q.wg.Wait()
+	if len(transport.loaded) != 1 {
+		t.Fatalf("loads=%v, want no reload of the gapless start", transport.loaded)
+	}
+	if q.state.current != 1 || q.position != 0 {
+		t.Fatalf("current=%d position=%v, want b at 0", q.state.current, q.position)
+	}
+	if now := q.Playback().Now; now == nil || now.VideoID != "b" {
+		t.Fatalf("now playing = %v, want b", now)
+	}
+	prefetched, _ = transport.lookahead()
+	if len(prefetched) != 2 || prefetched[1].URL != "https://stream/c" {
+		t.Fatalf("prefetched=%v, want c primed after the handover", prefetched)
+	}
+	q.handlePlayerEvent(player.Event{Kind: player.FileLoaded})
+	q.wg.Wait()
+	select {
+	case call := <-hooks.playbackStarts:
+		if call.track.VideoID != "b" {
+			t.Fatalf("reported %q, want b", call.track.VideoID)
+		}
+	default:
+		t.Fatal("the adopted track was never reported")
+	}
+}
+
+func TestPrimeClearsLookaheadBeforeAppend(t *testing.T) {
+	q, transport := testQueue(t, &fakeProvider{}, &fakeHooks{})
+	q.state.items = tracks("a", "b")
+	q.state.current = 0
+	q.prime(context.Background(), q.generation)
+	q.prime(context.Background(), q.generation)
+	prefetched, clears := transport.lookahead()
+	if clears != 2 || len(prefetched) != 2 {
+		t.Fatalf("clears=%d prefetched=%d, want one clear before each append", clears, len(prefetched))
+	}
+}
+
+func TestSpotifyNextClearsLookahead(t *testing.T) {
+	q, transport := testQueue(t, &fakeProvider{}, &fakeHooks{})
+	q.state.items = tracks("a", "spotify:track:x")
+	q.state.current = 0
+	q.prime(context.Background(), q.generation)
+	prefetched, clears := transport.lookahead()
+	if clears != 1 || len(prefetched) != 0 || q.primed != nil {
+		t.Fatalf("clears=%d prefetched=%d primed=%v, want the stale lookahead dropped", clears, len(prefetched), q.primed)
+	}
+}
+
+func TestQueueChangeDropsStaleLookahead(t *testing.T) {
+	q, transport := testQueue(t, &fakeProvider{}, &fakeHooks{})
+	q.state.items = tracks("a", "b", "c")
+	q.state.current = 0
+	q.prime(context.Background(), q.generation)
+	if q.primed == nil {
+		t.Fatal("b was not primed")
+	}
+	if err := q.RemoveFromQueue(2); err != nil {
+		t.Fatal(err)
+	}
+	q.wg.Wait()
+	if _, clears := transport.lookahead(); clears < 2 {
+		t.Fatalf("clears=%d, want the removal and the re-prime to clear", clears)
+	}
+	if q.primed == nil || q.primed.index != 1 {
+		t.Fatalf("primed=%v, want b primed again", q.primed)
 	}
 }
 

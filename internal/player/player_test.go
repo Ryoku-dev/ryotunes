@@ -3,6 +3,7 @@ package player
 import (
 	"errors"
 	"math"
+	"reflect"
 	"testing"
 	"time"
 
@@ -29,6 +30,15 @@ func TestPlayerOptions(t *testing.T) {
 	}
 	if normal["cache-secs"] != "120" || low["cache-secs"] != "30" {
 		t.Errorf("unexpected normal/low cache seconds: %q / %q", normal["cache-secs"], low["cache-secs"])
+	}
+}
+
+// Prefetch must clear older lookahead entries before appending, or every
+// queue change leaves another stale song in mpv's playlist.
+func TestPrefetchKeepsOneLookaheadEntry(t *testing.T) {
+	want := [][]string{{"playlist-clear"}, {"loadfile", "https://stream/next", "append", "-1"}}
+	if got := prefetchCommands("https://stream/next"); !reflect.DeepEqual(got, want) {
+		t.Fatalf("prefetch commands = %v, want %v", got, want)
 	}
 }
 
