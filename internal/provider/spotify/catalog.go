@@ -84,7 +84,19 @@ type pfBrowseEntity struct {
 	} `json:"images"`
 	Cover   pfArtwork `json:"coverArt"`
 	Artists pfArtists `json:"artists"`
-	Owner   struct {
+	Profile struct {
+		Name string `json:"name"`
+	} `json:"profile"`
+	Visuals struct {
+		AvatarImage pfArtwork `json:"avatarImage"`
+	} `json:"visuals"`
+	AlbumOfTrack struct {
+		Cover pfArtwork `json:"coverArt"`
+	} `json:"albumOfTrack"`
+	Duration struct {
+		Milliseconds uint64 `json:"totalMilliseconds"`
+	} `json:"duration"`
+	Owner struct {
 		Data *struct {
 			Name     string `json:"name"`
 			Username string `json:"username"`
@@ -139,6 +151,46 @@ type pfSearchData struct {
 	} `json:"searchV2"`
 }
 
+// pfSearchEntity is one combined-search hit: an artist, album, playlist or track,
+// told apart by its URI. Only the fields a card needs are read.
+type pfSearchEntity struct {
+	URI     string `json:"uri"`
+	Name    string `json:"name"`
+	Profile struct {
+		Name string `json:"name"`
+	} `json:"profile"`
+	Visuals struct {
+		AvatarImage pfArtwork `json:"avatarImage"`
+	} `json:"visuals"`
+	Cover   pfArtwork `json:"coverArt"`
+	Artists pfArtists `json:"artists"`
+	Images  struct {
+		Items []pfArtwork `json:"items"`
+	} `json:"images"`
+	Owner struct {
+		Data *struct {
+			Name string `json:"name"`
+		} `json:"data"`
+	} `json:"ownerV2"`
+	AlbumOfTrack struct {
+		Cover pfArtwork `json:"coverArt"`
+	} `json:"albumOfTrack"`
+	Duration struct {
+		Milliseconds uint64 `json:"totalMilliseconds"`
+	} `json:"duration"`
+}
+type pfSearchHits struct {
+	Items []struct {
+		Data *pfSearchEntity `json:"data"`
+	} `json:"items"`
+}
+type pfSearchDesktop struct {
+	Search *struct {
+		Artists    pfSearchHits `json:"artists"`
+		TopResults pfSearchHits `json:"topResultsV2"`
+	} `json:"searchV2"`
+}
+
 // Genres returns Spotify's top-level browse cards.
 func (p *Spotify) Genres(ctx context.Context) ([]model.BrowseItem, error) {
 	sess, err := p.session(ctx)
@@ -170,13 +222,20 @@ func (p *Spotify) Genres(ctx context.Context) ([]model.BrowseItem, error) {
 	return cards, nil
 }
 
-// Home implements provider.Provider.
+// Home implements provider.Provider. Empty params read the personalised home; a page
+// id opens that browse page. The Made For You hub is the fallback when the personal
+// home query is unavailable.
 func (p *Spotify) Home(ctx context.Context, params string) (model.Feed, error) {
-	id := madeForYouPage
-	if strings.TrimSpace(params) != "" {
-		id = strings.TrimSpace(params)
+	if id := strings.TrimSpace(params); id != "" {
+		return p.browsePage(ctx, strings.TrimPrefix(id, "spotify:page:"))
 	}
-	return p.browsePage(ctx, id)
+	feed, err := p.personalHome(ctx)
+	if err != nil {
+		p.log.Warn("Spotify personal home failed, using Made For You", "error", err)
+	} else if len(feed.Sections) > 0 {
+		return feed, nil
+	}
+	return p.browsePage(ctx, madeForYouPage)
 }
 
 // HomeMore implements provider.Provider; Spotify browse pages are fetched in full.
@@ -184,7 +243,7 @@ func (p *Spotify) HomeMore(context.Context, string) (model.Feed, error) { return
 
 // BrowseGrid implements provider.Grid.
 func (p *Spotify) BrowseGrid(ctx context.Context, id, _ string) (model.CardsPage, error) {
-	feed, err := p.browsePage(ctx, id)
+	feed, err := p.browsePage(ctx, strings.TrimPrefix(id, "spotify:page:"))
 	if err != nil {
 		return model.CardsPage{}, err
 	}
@@ -210,8 +269,13 @@ func (p *Spotify) browsePage(ctx context.Context, id string) (model.Feed, error)
 	if data.Browse == nil {
 		return model.Feed{}, fmt.Errorf("browsePage Pathfinder response has no browse")
 	}
-	feed := model.Feed{}
-	for _, section := range data.Browse.Sections.Items {
+	return model.Feed{Sections: browseShelves(data.Browse.Sections.Items)}, nil
+}
+
+// browseShelves maps browse sections to titled shelves, dropping empty ones.
+func browseShelves(sections []pfBrowseSection) []model.Shelf {
+	var shelves []model.Shelf
+	for _, section := range sections {
 		shelf := model.Shelf{}
 		if section.Data.Title != nil {
 			shelf.Title = section.Data.Title.Label
@@ -222,10 +286,45 @@ func (p *Spotify) browsePage(ctx context.Context, id string) (model.Feed, error)
 			}
 		}
 		if len(shelf.Items) > 0 {
-			feed.Sections = append(feed.Sections, shelf)
+			shelves = append(shelves, shelf)
 		}
 	}
-	return feed, nil
+	return shelves
+}
+
+// personalHome reads the personalised home shelves (recently played, jump back in,
+// made for you) through the home Pathfinder operation.
+func (p *Spotify) personalHome(ctx context.Context) (model.Feed, error) {
+	sess, err := p.session(ctx)
+	if err != nil {
+		return model.Feed{}, err
+	}
+	var data struct {
+		Home *struct {
+			SectionContainer pfBrowseContainer `json:"sectionContainer"`
+		} `json:"home"`
+	}
+	variables := map[string]any{
+		"timeZone":               homeTimeZone(),
+		"facet":                  "",
+		"sectionItemsLimit":      20,
+		"homeEndUserIntegration": "INTEGRATION_WEB_PLAYER",
+	}
+	if err := p.pathfinderQuery(ctx, sess, "home", variables, &data); err != nil {
+		return model.Feed{}, mapProviderError(err)
+	}
+	if data.Home == nil {
+		return model.Feed{}, fmt.Errorf("home Pathfinder response has no home")
+	}
+	return model.Feed{Sections: browseShelves(data.Home.SectionContainer.Sections.Items)}, nil
+}
+
+// homeTimeZone is the local IANA zone for the home greeting; Etc/UTC when unnamed.
+func homeTimeZone() string {
+	if zone := time.Now().Location().String(); zone != "" && zone != "Local" {
+		return zone
+	}
+	return "Etc/UTC"
 }
 
 func browseCard(item pfBrowseItem) (model.BrowseItem, bool) {
@@ -263,12 +362,32 @@ func browseCard(item pfBrowseItem) (model.BrowseItem, bool) {
 		if entity.Data == nil || entity.Data.Card == nil || id == item.URI || id == "" {
 			return model.BrowseItem{}, false
 		}
-		card := model.BrowseItem{Kind: "browse", ID: id}
+		card := model.BrowseItem{Kind: "browse", ID: "spotify:page:" + id}
 		if entity.Data.Card.Title != nil {
 			card.Title = entity.Data.Card.Title.Label
 		}
 		card.Thumbnail = imageFrom(entity.Data.Card.Artwork.Sources, false)
 		return card, card.Title != ""
+	case "Artist":
+		id := strings.TrimPrefix(item.URI, "spotify:artist:")
+		if id == item.URI || id == "" {
+			id = strings.TrimPrefix(entity.URI, "spotify:artist:")
+		}
+		card := model.BrowseItem{Kind: "artist", ID: "spotify:artist:" + id, Title: entity.Profile.Name, Thumbnail: imageFrom(entity.Visuals.AvatarImage.Sources, true)}
+		return card, id != "" && card.Title != ""
+	case "Track":
+		id := strings.TrimPrefix(item.URI, "spotify:track:")
+		if id == item.URI || id == "" {
+			id = strings.TrimPrefix(entity.URI, "spotify:track:")
+		}
+		card := model.BrowseItem{Kind: "track", ID: "spotify:track:" + id, Title: entity.Name, ArtistRuns: mapArtists(entity.Artists), Thumbnail: imageFrom(entity.AlbumOfTrack.Cover.Sources, false)}
+		if names := artistNames(card.ArtistRuns); names != "" {
+			card.Subtitle = new(names)
+		}
+		if entity.Duration.Milliseconds > 0 {
+			card.Duration = new(durationLabel(time.Duration(entity.Duration.Milliseconds) * time.Millisecond))
+		}
+		return card, id != "" && card.Title != ""
 	default:
 		return model.BrowseItem{}, false
 	}
@@ -288,36 +407,33 @@ func (p *Spotify) SearchMore(context.Context, string) (model.SearchPage, error) 
 	return model.SearchPage{}, nil
 }
 
-// SearchAll implements provider.Provider.
+// SearchAll implements provider.Provider. Each result family is fetched on its own;
+// one failing does not sink the others, and only a total failure is an error.
 func (p *Spotify) SearchAll(ctx context.Context, query string) (model.SearchAll, error) {
-	tracks, err := p.searchTracks(ctx, query)
-	if err != nil {
-		return model.SearchAll{}, err
-	}
+	tracks, trackErr := p.searchTracks(ctx, query)
 	albums, albumErr := p.searchPathfinderCards(ctx, query, "searchAlbums")
 	playlists, playlistErr := p.searchPathfinderCards(ctx, query, "searchPlaylists")
-	if albumErr != nil {
-		p.log.Warn("Spotify album search failed", "error", albumErr)
-	}
-	if playlistErr != nil {
-		p.log.Warn("Spotify playlist search failed", "error", playlistErr)
-	}
-	result := model.SearchAll{Albums: albums, Playlists: playlists}
-	seen := map[string]bool{}
-	for _, track := range tracks {
-		card := trackCard(track)
-		result.Songs = append(result.Songs, card)
-		for _, artist := range track.ArtistRuns {
-			if artist.ID != nil && !seen[*artist.ID] {
-				seen[*artist.ID] = true
-				result.Artists = append(result.Artists, model.BrowseItem{Kind: "artist", ID: *artist.ID, Title: artist.Text})
-			}
+	desktop, desktopErr := p.searchDesktop(ctx, query)
+	for _, failure := range []struct {
+		what string
+		err  error
+	}{{"track", trackErr}, {"album", albumErr}, {"playlist", playlistErr}, {"artist", desktopErr}} {
+		if failure.err != nil {
+			p.log.Warn("Spotify "+failure.what+" search failed", "error", failure.err)
 		}
 	}
-	result.Top = append(result.Top, result.Songs...)
-	if len(result.Top) > 5 {
-		result.Top = result.Top[:5]
+	if trackErr != nil && albumErr != nil && playlistErr != nil && desktopErr != nil {
+		return model.SearchAll{}, trackErr
 	}
+	result := model.SearchAll{Albums: albums, Playlists: playlists}
+	for _, track := range tracks {
+		result.Songs = append(result.Songs, trackCard(track))
+	}
+	result.Artists = searchDesktopArtists(desktop)
+	if len(result.Artists) == 0 {
+		result.Artists = artistsFromTracks(tracks)
+	}
+	result.Top = searchTop(result, desktop)
 	return result, nil
 }
 
@@ -336,8 +452,18 @@ func (p *Spotify) SearchCards(ctx context.Context, query, category string) (mode
 		items, err := p.searchPathfinderCards(ctx, query, "searchPlaylists")
 		return model.CardsPage{Items: items}, err
 	case "artist", "artists":
-		all, err := p.SearchAll(ctx, query)
-		return model.CardsPage{Items: all.Artists}, err
+		desktop, desktopErr := p.searchDesktop(ctx, query)
+		if artists := searchDesktopArtists(desktop); len(artists) > 0 {
+			return model.CardsPage{Items: artists}, nil
+		}
+		tracks, trackErr := p.searchTracks(ctx, query)
+		if trackErr != nil {
+			if desktopErr != nil {
+				return model.CardsPage{}, desktopErr
+			}
+			return model.CardsPage{}, trackErr
+		}
+		return model.CardsPage{Items: artistsFromTracks(tracks)}, nil
 	default:
 		return model.CardsPage{}, nil
 	}
@@ -458,6 +584,137 @@ func (p *Spotify) searchPathfinderCards(ctx context.Context, query, operation st
 		out = append(out, card)
 	}
 	return out, nil
+}
+
+// searchDesktop reads the combined search: artist portraits and the top result.
+func (p *Spotify) searchDesktop(ctx context.Context, query string) (*pfSearchDesktop, error) {
+	query = strings.TrimSpace(query)
+	if query == "" {
+		return &pfSearchDesktop{}, nil
+	}
+	sess, err := p.session(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var data pfSearchDesktop
+	variables := map[string]any{
+		"searchTerm": query, "offset": 0, "limit": 20, "numberOfTopResults": 5,
+		"includeAudiobooks": true, "includeAuthors": true, "includePreReleases": false,
+		"includeAlbumPreReleases": false, "includeEpisodeContentRatingsV2": true,
+	}
+	if err := p.pathfinderQuery(ctx, sess, "searchDesktop", variables, &data); err != nil {
+		return nil, mapProviderError(err)
+	}
+	return &data, nil
+}
+
+// searchDesktopArtists maps the combined search's artist hits to cards with portraits.
+func searchDesktopArtists(data *pfSearchDesktop) []model.BrowseItem {
+	if data == nil || data.Search == nil {
+		return nil
+	}
+	var out []model.BrowseItem
+	for _, hit := range data.Search.Artists.Items {
+		if card, ok := searchArtistCard(hit.Data); ok {
+			out = append(out, card)
+		}
+	}
+	return out
+}
+
+// searchDesktopTop is the combined search's own top hit, when it names one.
+func searchDesktopTop(data *pfSearchDesktop) (model.BrowseItem, bool) {
+	if data == nil || data.Search == nil {
+		return model.BrowseItem{}, false
+	}
+	for _, hit := range data.Search.TopResults.Items {
+		if card, ok := searchEntityCard(hit.Data); ok {
+			return card, true
+		}
+	}
+	return model.BrowseItem{}, false
+}
+
+// searchArtistCard maps a search artist hit to a card with its portrait.
+func searchArtistCard(entity *pfSearchEntity) (model.BrowseItem, bool) {
+	if entity == nil || !strings.HasPrefix(entity.URI, "spotify:artist:") || entity.Profile.Name == "" {
+		return model.BrowseItem{}, false
+	}
+	return model.BrowseItem{Kind: "artist", ID: entity.URI, Title: entity.Profile.Name, Thumbnail: imageFrom(entity.Visuals.AvatarImage.Sources, true)}, true
+}
+
+// searchEntityCard maps any search hit (artist, album, playlist or track) to a card.
+func searchEntityCard(entity *pfSearchEntity) (model.BrowseItem, bool) {
+	if entity == nil || entity.Name == "" && !strings.HasPrefix(entity.URI, "spotify:artist:") {
+		return model.BrowseItem{}, false
+	}
+	switch {
+	case strings.HasPrefix(entity.URI, "spotify:artist:"):
+		return searchArtistCard(entity)
+	case strings.HasPrefix(entity.URI, "spotify:album:"):
+		card := model.BrowseItem{Kind: "album", ID: entity.URI, Title: entity.Name, ArtistRuns: mapArtists(entity.Artists), Thumbnail: imageFrom(entity.Cover.Sources, false)}
+		if names := artistNames(card.ArtistRuns); names != "" {
+			card.Subtitle = new(names)
+		}
+		return card, true
+	case strings.HasPrefix(entity.URI, "spotify:playlist:"):
+		card := model.BrowseItem{Kind: "playlist", ID: entity.URI, Title: entity.Name}
+		if entity.Owner.Data != nil && entity.Owner.Data.Name != "" {
+			card.Subtitle = new(entity.Owner.Data.Name)
+		}
+		if len(entity.Images.Items) > 0 {
+			card.Thumbnail = imageFrom(entity.Images.Items[0].Sources, false)
+		}
+		return card, true
+	case strings.HasPrefix(entity.URI, "spotify:track:"):
+		artists := mapArtists(entity.Artists)
+		card := model.BrowseItem{Kind: "track", ID: entity.URI, Title: entity.Name, ArtistRuns: artists, Thumbnail: imageFrom(entity.AlbumOfTrack.Cover.Sources, false)}
+		if names := artistNames(artists); names != "" {
+			card.Subtitle = new(names)
+		}
+		if entity.Duration.Milliseconds > 0 {
+			card.Duration = new(durationLabel(time.Duration(entity.Duration.Milliseconds) * time.Millisecond))
+		}
+		return card, true
+	default:
+		return model.BrowseItem{}, false
+	}
+}
+
+// artistsFromTracks derives artist cards from the credits of matching songs, the
+// fallback when the combined search has no artist section.
+func artistsFromTracks(tracks []model.Track) []model.BrowseItem {
+	var out []model.BrowseItem
+	seen := map[string]bool{}
+	for _, track := range tracks {
+		for _, artist := range track.ArtistRuns {
+			if artist.ID != nil && !seen[*artist.ID] {
+				seen[*artist.ID] = true
+				out = append(out, model.BrowseItem{Kind: "artist", ID: *artist.ID, Title: artist.Text})
+			}
+		}
+	}
+	return out
+}
+
+// searchTop builds the Top row: the combined search's top hit when it has one, else
+// the best artist or album, then songs to fill the row.
+func searchTop(result model.SearchAll, desktop *pfSearchDesktop) []model.BrowseItem {
+	var top []model.BrowseItem
+	if card, ok := searchDesktopTop(desktop); ok {
+		top = append(top, card)
+	} else if len(result.Artists) > 0 {
+		top = append(top, result.Artists[0])
+	} else if len(result.Albums) > 0 {
+		top = append(top, result.Albums[0])
+	}
+	for _, song := range result.Songs {
+		if len(top) >= 5 {
+			break
+		}
+		top = append(top, song)
+	}
+	return top
 }
 
 // Album implements provider.Provider.

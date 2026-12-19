@@ -1,0 +1,141 @@
+package spotify
+
+import (
+	"encoding/json"
+	"testing"
+
+	"github.com/ryoku-dev/ryotunes/internal/model"
+)
+
+// SP-2: a browse/category card keeps its spotify:page: id so the grid it opens
+// routes to Spotify, not to YouTube's browse endpoint.
+func TestBrowseCardKeepsSpotifyPagePrefix(t *testing.T) {
+	body := `{"uri":"spotify:page:abc123","content":{"data":{"__typename":"BrowseSectionContainer","uri":"spotify:page:abc123","data":{"cardRepresentation":{"title":{"transformedLabel":"Pop"},"artwork":{"sources":[{"url":"https://img/x","height":64}]}}}}}}`
+	var item pfBrowseItem
+	if err := json.Unmarshal([]byte(body), &item); err != nil {
+		t.Fatal(err)
+	}
+	card, ok := browseCard(item)
+	if !ok {
+		t.Fatal("browseCard dropped a BrowseSectionContainer")
+	}
+	if card.Kind != "browse" || card.ID != "spotify:page:abc123" {
+		t.Fatalf("card = %+v, want browse spotify:page:abc123", card)
+	}
+	if got := model.ProviderOf(card.ID); got != model.ProviderSpotify {
+		t.Fatalf("ProviderOf(%q) = %q, want spotify", card.ID, got)
+	}
+}
+
+// The personal home maps its sections through the browse card mapper, including
+// the tracks and artists a "Recently played" shelf holds.
+func TestHomeShelvesMapPersonalSections(t *testing.T) {
+	body := `{"home":{"sectionContainer":{"sections":{"items":[
+		{"data":{"title":{"transformedLabel":"Recently played"}},"sectionItems":{"items":[
+			{"uri":"spotify:track:t1","content":{"data":{"__typename":"Track","uri":"spotify:track:t1","name":"Stone in the water","artists":{"items":[{"uri":"spotify:artist:a1","profile":{"name":"Kite Assembly"}}]},"albumOfTrack":{"coverArt":{"sources":[{"url":"https://img/c","height":300}]}},"duration":{"totalMilliseconds":198000}}}},
+			{"uri":"spotify:album:al1","content":{"data":{"__typename":"Album","uri":"spotify:album:al1","name":"Mineral lines","coverArt":{"sources":[{"url":"https://img/a","height":300}]},"artists":{"items":[{"uri":"spotify:artist:a1","profile":{"name":"Kite Assembly"}}]}}}}
+		]}},
+		{"data":{"title":{"transformedLabel":"Jump back in"}},"sectionItems":{"items":[
+			{"uri":"spotify:artist:a1","content":{"data":{"__typename":"Artist","uri":"spotify:artist:a1","profile":{"name":"Kite Assembly"},"visuals":{"avatarImage":{"sources":[{"url":"https://img/p","height":300}]}}}}}
+		]}}
+	]}}}}`
+	var data struct {
+		Home *struct {
+			SectionContainer pfBrowseContainer `json:"sectionContainer"`
+		} `json:"home"`
+	}
+	if err := json.Unmarshal([]byte(body), &data); err != nil {
+		t.Fatal(err)
+	}
+	if data.Home == nil {
+		t.Fatal("home response has no home")
+	}
+	shelves := browseShelves(data.Home.SectionContainer.Sections.Items)
+	if len(shelves) != 2 {
+		t.Fatalf("shelves = %d, want 2", len(shelves))
+	}
+	if shelves[0].Title != "Recently played" || len(shelves[0].Items) != 2 {
+		t.Fatalf("recently played = %+v", shelves[0])
+	}
+	track := shelves[0].Items[0]
+	if track.Kind != "track" || track.ID != "spotify:track:t1" || track.Thumbnail == nil || track.Duration == nil {
+		t.Fatalf("track card = %+v, want a covered, timed track", track)
+	}
+	artist := shelves[1].Items[0]
+	if artist.Kind != "artist" || artist.ID != "spotify:artist:a1" || artist.Thumbnail == nil {
+		t.Fatalf("artist card = %+v, want a portrait", artist)
+	}
+}
+
+// Search artist results carry their portrait, and the combined search's top hit
+// can be an artist.
+func TestSearchDesktopArtistsHavePortraits(t *testing.T) {
+	body := `{"searchV2":{"artists":{"items":[
+		{"data":{"uri":"spotify:artist:a1","profile":{"name":"Kite Assembly"},"visuals":{"avatarImage":{"sources":[{"url":"https://img/p","height":300}]}}}}
+	]},"topResultsV2":{"items":[
+		{"data":{"uri":"spotify:artist:a1","profile":{"name":"Kite Assembly"},"visuals":{"avatarImage":{"sources":[{"url":"https://img/p","height":300}]}}}}
+	]}}}`
+	var data pfSearchDesktop
+	if err := json.Unmarshal([]byte(body), &data); err != nil {
+		t.Fatal(err)
+	}
+	artists := searchDesktopArtists(&data)
+	if len(artists) != 1 || artists[0].Kind != "artist" || artists[0].Title != "Kite Assembly" || artists[0].Thumbnail == nil {
+		t.Fatalf("artists = %+v, want one pictured artist", artists)
+	}
+	top, ok := searchDesktopTop(&data)
+	if !ok || top.Kind != "artist" || top.ID != "spotify:artist:a1" {
+		t.Fatalf("top = %+v ok=%v, want the artist", top, ok)
+	}
+}
+
+func TestSearchEntityCardKinds(t *testing.T) {
+	for _, c := range []struct{ uri, kind string }{
+		{"spotify:track:t1", "track"},
+		{"spotify:album:al1", "album"},
+		{"spotify:playlist:p1", "playlist"},
+		{"spotify:artist:a1", "artist"},
+	} {
+		entity := &pfSearchEntity{URI: c.uri, Name: "X"}
+		if c.kind == "artist" {
+			entity.Profile.Name = "X"
+		}
+		card, ok := searchEntityCard(entity)
+		if !ok || card.Kind != c.kind || card.ID != c.uri {
+			t.Fatalf("%s -> %+v ok=%v, want kind %s", c.uri, card, ok, c.kind)
+		}
+	}
+}
+
+func TestArtistsFromTracksDedupes(t *testing.T) {
+	id := "spotify:artist:a1"
+	tracks := []model.Track{
+		{ArtistRuns: []model.Artist{{Text: "Kite Assembly", ID: &id}}},
+		{ArtistRuns: []model.Artist{{Text: "Kite Assembly", ID: &id}}},
+	}
+	artists := artistsFromTracks(tracks)
+	if len(artists) != 1 || artists[0].ID != id {
+		t.Fatalf("artists = %+v, want one deduped artist", artists)
+	}
+}
+
+// The Top row leads with an artist or album when there is one, else a song.
+func TestSearchTopLeadsWithArtistOrAlbum(t *testing.T) {
+	song := model.BrowseItem{Kind: "track", ID: "spotify:track:t1", Title: "Song"}
+	artist := model.BrowseItem{Kind: "artist", ID: "spotify:artist:a1", Title: "Artist"}
+	album := model.BrowseItem{Kind: "album", ID: "spotify:album:al1", Title: "Album"}
+	for _, c := range []struct {
+		name   string
+		result model.SearchAll
+		want   string
+	}{
+		{"artist", model.SearchAll{Artists: []model.BrowseItem{artist}, Songs: []model.BrowseItem{song}}, "artist"},
+		{"album", model.SearchAll{Albums: []model.BrowseItem{album}, Songs: []model.BrowseItem{song}}, "album"},
+		{"song", model.SearchAll{Songs: []model.BrowseItem{song}}, "track"},
+	} {
+		top := searchTop(c.result, nil)
+		if len(top) == 0 || top[0].Kind != c.want {
+			t.Fatalf("%s: top = %+v, want %s first", c.name, top, c.want)
+		}
+	}
+}
