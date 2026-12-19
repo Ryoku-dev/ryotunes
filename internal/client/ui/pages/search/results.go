@@ -237,7 +237,8 @@ func appendShelf(children []layout.FlexChild, p *page, e *env.Env, title string,
 func mixedSongs(items []model.BrowseItem, limit int) []model.Track {
 	tracks := make([]model.Track, 0, min(limit, len(items)))
 	for _, item := range items {
-		if item.IsVideo || strings.ToLower(item.Kind) != "song" {
+		kind := strings.ToLower(item.Kind)
+		if item.IsVideo || (kind != "song" && kind != "track") {
 			continue
 		}
 		track := act.TrackFromCard(item)
@@ -271,7 +272,8 @@ func mixedCount(result model.SearchAll) int {
 func countSongs(items []model.BrowseItem) int {
 	count := 0
 	for _, item := range items {
-		if strings.ToLower(item.Kind) == "song" && !item.IsVideo {
+		kind := strings.ToLower(item.Kind)
+		if (kind == "song" || kind == "track") && !item.IsVideo {
 			count++
 		}
 	}
