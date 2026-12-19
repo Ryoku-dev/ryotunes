@@ -256,6 +256,8 @@ const (
 	MethodSoundCloudSignOut = "soundcloud_sign_out"
 	// MethodSoundCloudStatus returns SoundCloud account state.
 	MethodSoundCloudStatus = "soundcloud_status"
+	// MethodSpotifyCancelSignIn stops a running Spotify authorization.
+	MethodSpotifyCancelSignIn = "spotify_cancel_sign_in"
 	// MethodSpotifySignIn begins Spotify authorization.
 	MethodSpotifySignIn = "spotify_sign_in"
 	// MethodSpotifySignOut clears Spotify authorization.
@@ -418,6 +420,7 @@ var Methods = []Method{
 	def[Null, AuthFlowResult](MethodSoundCloudSignIn, "Begin SoundCloud authorization and return its browser URL."),
 	def[Null, SignedOutResult](MethodSoundCloudSignOut, "Clear SoundCloud authorization."),
 	def[Null, model.SoundCloudStatus](MethodSoundCloudStatus, "Return SoundCloud account state."),
+	def[Null, Null](MethodSpotifyCancelSignIn, "Stop a running Spotify authorization."),
 	def[Null, StartedResult](MethodSpotifySignIn, "Begin Spotify authorization."),
 	def[Null, SignedOutResult](MethodSpotifySignOut, "Clear Spotify authorization."),
 	def[Null, model.SpotifyStatus](MethodSpotifyStatus, "Return Spotify account state."),

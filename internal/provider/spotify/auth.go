@@ -203,6 +203,16 @@ func (p *Spotify) SignIn(_ context.Context) (bool, error) {
 	return true, nil
 }
 
+// CancelSignIn stops a running browser sign-in without touching the session.
+func (p *Spotify) CancelSignIn() {
+	p.authMu.Lock()
+	if p.authCancel != nil {
+		p.authCancel()
+	}
+	p.authGeneration++
+	p.authMu.Unlock()
+}
+
 // SignOut closes the session, removes account credentials, and emits signed_out.
 func (p *Spotify) SignOut() error {
 	p.authMu.Lock()

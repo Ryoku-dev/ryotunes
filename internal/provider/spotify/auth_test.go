@@ -578,6 +578,60 @@ func TestTransientRecoveryFailureKeepsSessionRecoverable(t *testing.T) {
 	}
 }
 
+// Cancel stops the daemon's flow: no late error toast, the callback port is
+// free, and a new Sign in starts a fresh flow instead of re-sending the URL.
+func TestCancelSignInStopsTheFlowAndFreesTheCallbackPort(t *testing.T) {
+	events := make(chan model.SpotifyAuthEvent, 8)
+	provider := newTestProvider(t, Options{DataDir: t.TempDir(), Events: bus.SinkFunc(func(event string, value any) {
+		if event == protocol.EventSpotifyAuth {
+			events <- value.(model.SpotifyAuthEvent)
+		}
+	})})
+	if _, err := provider.SignIn(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	var firstURL string
+	select {
+	case event := <-events:
+		if event.State != "url" || event.URL == nil {
+			t.Fatalf("first event = %#v, want the sign-in URL", event)
+		}
+		firstURL = *event.URL
+	case <-time.After(5 * time.Second):
+		t.Fatal("sign-in never published its URL")
+	}
+	provider.CancelSignIn()
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		listener, err := net.Listen("tcp", "127.0.0.1:8989")
+		if err == nil {
+			listener.Close()
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the callback port is still held after cancel")
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	select {
+	case event := <-events:
+		t.Fatalf("cancel produced a %q event", event.State)
+	case <-time.After(300 * time.Millisecond):
+	}
+	if _, err := provider.SignIn(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case event := <-events:
+		if event.State != "url" || event.URL == nil || *event.URL == firstURL {
+			t.Fatalf("second sign-in event = %#v, want a fresh URL", event)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("sign-in after cancel never published a URL")
+	}
+	provider.CancelSignIn()
+}
+
 func TestTransientFailureSeparatesLibrespotRefusalsFromNetwork(t *testing.T) {
 	for _, test := range []struct {
 		name      string

@@ -19,6 +19,7 @@ func init() {
 	register(protocol.MethodGetAccountIdentities, typed(getAccountIdentities))
 	register(protocol.MethodSwitchAccount, typed(switchAccount))
 	register(protocol.MethodSpotifyStatus, typed(spotifyStatus))
+	register(protocol.MethodSpotifyCancelSignIn, typed(spotifyCancelSignIn))
 	register(protocol.MethodSpotifySignIn, typed(spotifySignIn))
 	register(protocol.MethodSpotifySignOut, typed(spotifySignOut))
 	register(protocol.MethodSoundCloudStatus, typed(soundCloudStatus))
@@ -109,6 +110,10 @@ func spotifyStatus(_ context.Context, a *App, _ protocol.Null) (model.SpotifySta
 func spotifySignIn(ctx context.Context, a *App, _ protocol.Null) (protocol.StartedResult, error) {
 	_, err := a.Spotify.SignIn(ctx)
 	return protocol.StartedResult{Started: true}, providerError(model.ProviderSpotify, err)
+}
+func spotifyCancelSignIn(_ context.Context, a *App, _ protocol.Null) (protocol.Null, error) {
+	a.Spotify.CancelSignIn()
+	return protocol.Null{}, nil
 }
 func spotifySignOut(_ context.Context, a *App, _ protocol.Null) (protocol.SignedOutResult, error) {
 	return protocol.SignedOutResult{SignedIn: false}, providerError(model.ProviderSpotify, a.Spotify.SignOut())

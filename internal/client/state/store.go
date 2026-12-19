@@ -504,6 +504,8 @@ func (s *Store) CancelAuthFlow(provider model.Provider) {
 	flows := cloneAuthFlows(s.state.AuthFlows)
 	delete(flows, provider)
 	s.state.AuthFlows = flows
+	// The next Sign in is a new handoff, even when the daemon re-sends the URL.
+	delete(s.lastOpenedAuthURL, provider)
 	s.publishLocked()
 	callbacks := s.callbacksLocked()
 	s.mu.Unlock()

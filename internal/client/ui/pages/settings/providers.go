@@ -272,7 +272,7 @@ func (p *page) layoutAuthFlow(gtx layout.Context, e *env.Env, provider model.Pro
 		act.CopyText(e, flow.URL, "Link copied")
 	}
 	if controls.cancel.Clicked(gtx) {
-		e.Store.CancelAuthFlow(provider)
+		act.Cancel(e, provider)
 	}
 	buttons := func(gtx layout.Context) layout.Dimensions {
 		return layout.Flex{Axis: layout.Horizontal}.Layout(gtx,

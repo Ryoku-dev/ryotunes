@@ -137,6 +137,17 @@ func SignIn(e *env.Env, provider model.Provider) {
 	}
 }
 
+// Cancel ends one provider's browser handoff, in the daemon too when it owns
+// the flow, so a cancelled Spotify sign-in cannot sign the user in later.
+func Cancel(e *env.Env, provider model.Provider) {
+	if provider == model.ProviderSpotify {
+		Call[protocol.Null](e, protocol.MethodSpotifyCancelSignIn, protocol.Null{}, nil)
+	}
+	if e != nil && e.Store != nil {
+		e.Store.CancelAuthFlow(provider)
+	}
+}
+
 func finishAuthStart(e *env.Env, provider model.Provider, url string, err error) {
 	if err != nil {
 		e.Store.SetAuthFlowError(provider, err.Error())

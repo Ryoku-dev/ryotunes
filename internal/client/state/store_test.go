@@ -140,8 +140,8 @@ func TestAuthFlowURLClaimedOncePerProvider(t *testing.T) {
 		t.Fatal("repeated URL claim was accepted")
 	}
 	store.CancelAuthFlow(model.ProviderSpotify)
-	if store.ClaimAuthURL(model.ProviderSpotify, url) {
-		t.Fatal("cancelled flow reopened a repeated URL")
+	if !store.ClaimAuthURL(model.ProviderSpotify, url) {
+		t.Fatal("a cancelled flow could not open its URL again")
 	}
 	next := url + "?next=1"
 	if !store.ClaimAuthURL(model.ProviderSpotify, next) {
