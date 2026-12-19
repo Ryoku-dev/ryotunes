@@ -12,7 +12,8 @@ const (
 	Duration
 	// PauseChanged carries a real pause-state transition.
 	PauseChanged
-	// EndOfFile reports a normal end of the current stream.
+	// EndOfFile reports a normal end of the current stream. Position carries
+	// the last observed time-pos of the ending stream, without the cadence.
 	EndOfFile
 	// Error reports a friendly playback failure.
 	Error

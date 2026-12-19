@@ -216,3 +216,18 @@ func TestNoLookaheadBehindSpotifyCurrent(t *testing.T) {
 		t.Fatalf("clears=%d prefetched=%d primed=%v, want no lookahead behind a Spotify stream", clears, len(prefetched), q.primed)
 	}
 }
+
+// The EOF event carries mpv's last time-pos without the emit cadence. A
+// stale q.position after a seek to the end must not fake a truncation.
+func TestEarlyEOFUsesEventPosition(t *testing.T) {
+	q, transport := testQueue(t, &fakeProvider{}, &fakeHooks{})
+	q.registry = provider.NewRegistry(&fakeProvider{}, &fakeProvider{id: model.ProviderSpotify})
+	q.state.items = tracks("spotify:track:aaa", "b")
+	q.state.current = 0
+	q.position, q.duration = 60, 200
+	q.handlePlayerEvent(player.Event{Kind: player.EndOfFile, Position: 199})
+	q.wg.Wait()
+	if q.state.current != 1 || len(transport.loaded) != 1 || transport.loaded[0].URL != "https://stream/b" {
+		t.Fatalf("current=%d loads=%v, want the song treated as finished", q.state.current, transport.loaded)
+	}
+}

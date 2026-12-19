@@ -504,7 +504,9 @@ func (p *Player) handleMPVEvent(event *mpv.Event, lastPositionEmit *time.Time, h
 		end := event.EndFile()
 		switch end.Reason {
 		case mpv.EndFileEOF:
-			p.emit(Event{Kind: EndOfFile})
+			// carry the last time-pos: the cadence can hold back the final
+			// sample, and a seek to the end must not look like a truncation
+			p.emit(Event{Kind: EndOfFile, Position: p.Position()})
 		case mpv.EndFileError:
 			p.emit(Event{Kind: Error, Message: friendlyError(end.Error).Error()})
 		}
