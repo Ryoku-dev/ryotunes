@@ -188,6 +188,11 @@ func (p *Spotify) library(ctx context.Context) (libraryEntry, error) {
 		return libraryEntry{}, err
 	}
 	entry, err := p.cachedLibrary(ctx, sess.Spclient(), sess.Username())
+	// A walk joined before an account switch can still answer with the old
+	// account's library; never pass it on as this account's.
+	if err == nil && entry.User != sess.Username() {
+		return libraryEntry{}, fmt.Errorf("%w: the library read belongs to another account", providerapi.ErrUnavailable)
+	}
 	return entry, mapProviderError(err)
 }
 

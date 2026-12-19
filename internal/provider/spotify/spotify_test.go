@@ -483,6 +483,65 @@ func TestLibraryCallsShareOneRead(t *testing.T) {
 	}
 }
 
+// waitForLibraryWalk waits until a library walk is in flight.
+func waitForLibraryWalk(t *testing.T, p *Spotify) {
+	t.Helper()
+	for deadline := time.Now().Add(5 * time.Second); time.Now().Before(deadline); time.Sleep(time.Millisecond) {
+		p.libMu.Lock()
+		started := p.libWalk != nil
+		p.libMu.Unlock()
+		if started {
+			return
+		}
+	}
+	t.Fatal("library walk never started")
+}
+
+// A walk still running when the account switches must not answer for the new
+// account: its likes are the old account's.
+func TestLibraryWalkIsNotSharedAcrossAccounts(t *testing.T) {
+	fake := newFakeSpotify(t)
+	fake.pause = 100 * time.Millisecond
+	p, sp := fake.provider(t, filepath.Join(t.TempDir(), "library.json"))
+	aliceDone := make(chan struct{})
+	go func() {
+		defer close(aliceDone)
+		p.cachedLibrary(t.Context(), sp, "alice")
+	}()
+	waitForLibraryWalk(t, p)
+	p.forgetLibrary(true) // sign-out bumps the generation
+	entry, err := p.cachedLibrary(t.Context(), sp, "bob")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if entry.User != "bob" {
+		t.Fatalf("library user = %q, want bob's own read, not alice's walk", entry.User)
+	}
+	<-aliceDone
+}
+
+// An edit during a walk (an unlike) bumps the generation; the next caller
+// must read again instead of joining the pre-edit walk and restoring it.
+func TestLibraryWalkIsNotSharedAfterAnEdit(t *testing.T) {
+	fake := newFakeSpotify(t)
+	fake.pause = 100 * time.Millisecond
+	p, sp := fake.provider(t, filepath.Join(t.TempDir(), "library.json"))
+	firstDone := make(chan struct{})
+	go func() {
+		defer close(firstDone)
+		p.cachedLibrary(t.Context(), sp, "user")
+	}()
+	waitForLibraryWalk(t, p)
+	p.forgetLibrary(false)
+	if _, err := p.cachedLibrary(t.Context(), sp, "user"); err != nil {
+		t.Fatal(err)
+	}
+	<-firstDone
+	if n := fake.count(collectionPaging + "?collection&"); n != 2 {
+		t.Fatalf("collection read %d times, want a fresh read after the edit", n)
+	}
+}
+
 func TestLibraryWaitsOutRetryAfter(t *testing.T) {
 	fake := newFakeSpotify(t)
 	fake.busy = func(key string, call int) (int, string) {

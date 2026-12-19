@@ -220,9 +220,11 @@ type libraryEntry struct {
 }
 
 type libraryWalk struct {
-	done  chan struct{}
-	entry libraryEntry
-	err   error
+	done       chan struct{}
+	user       string
+	generation uint64
+	entry      libraryEntry
+	err        error
 }
 
 // cachedLibrary serves the library from memory or disk while it is fresh,
@@ -241,8 +243,10 @@ func (p *Spotify) cachedLibrary(ctx context.Context, sp *spclient.Spclient, user
 		return *entry, nil
 	}
 	walk := p.libWalk
-	if walk == nil {
-		walk = &libraryWalk{done: make(chan struct{})}
+	// A walk from another account or from before an edit carries stale data;
+	// start a fresh read instead of joining it.
+	if walk == nil || walk.user != username || walk.generation != p.libGeneration {
+		walk = &libraryWalk{done: make(chan struct{}), user: username, generation: p.libGeneration}
 		p.libWalk = walk
 		go p.walkLibrary(walk, sp, username, p.libEntry, p.libGeneration)
 	}
@@ -261,7 +265,8 @@ func (p *Spotify) walkLibrary(walk *libraryWalk, sp *spclient.Spclient, username
 	entry, err := p.readLibrary(ctx, sp, username, prev)
 	p.libMu.Lock()
 	// An edit or sign-out during the read makes it stale: serve it, keep nothing.
-	if err == nil && generation == p.libGeneration {
+	// A newer walk may also have replaced this one; it owns the cache slot.
+	if err == nil && generation == p.libGeneration && p.libWalk == walk {
 		p.libEntry = &entry
 		if body, jsonErr := json.Marshal(entry); jsonErr == nil && p.libraryPath != "" {
 			if writeErr := atomicWrite(p.libraryPath, body, 0o600); writeErr != nil {
@@ -269,7 +274,9 @@ func (p *Spotify) walkLibrary(walk *libraryWalk, sp *spclient.Spclient, username
 			}
 		}
 	}
-	p.libWalk = nil
+	if p.libWalk == walk {
+		p.libWalk = nil
+	}
 	walk.entry, walk.err = entry, err
 	p.libMu.Unlock()
 	close(walk.done)
