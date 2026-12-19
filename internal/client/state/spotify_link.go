@@ -34,6 +34,10 @@ func ParseSpotifyLink(input string) SpotifyLink {
 	if strings.HasPrefix(text, "spotify:") {
 		return parseSpotifyURI(text)
 	}
+	// Share sheets sometimes drop the scheme; the host is unambiguous.
+	if strings.HasPrefix(strings.ToLower(text), "open.spotify.com/") {
+		text = "https://" + text
+	}
 	parsed, err := url.Parse(text)
 	if err != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") {
 		return spotifyLinkFailure("scheme", "Only Spotify links are supported.")
@@ -47,6 +51,10 @@ func ParseSpotifyLink(input string) SpotifyLink {
 	segments := splitPath(parsed.Path)
 	// An optional intl-xx locale prefix sits before the item kind.
 	if len(segments) > 0 && strings.HasPrefix(segments[0], "intl-") {
+		segments = segments[1:]
+	}
+	// Embed players share the same item paths under /embed/.
+	if len(segments) > 0 && segments[0] == "embed" {
 		segments = segments[1:]
 	}
 	if len(segments) < 2 {
