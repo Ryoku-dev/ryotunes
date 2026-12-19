@@ -4,16 +4,21 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
+	"slices"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/ryoku-dev/ryotunes/internal/integrations/listentogether"
 	"github.com/ryoku-dev/ryotunes/internal/model"
 	"github.com/ryoku-dev/ryotunes/internal/protocol"
 	"github.com/ryoku-dev/ryotunes/internal/provider"
 	"github.com/ryoku-dev/ryotunes/internal/provider/soundcloud"
+	"github.com/ryoku-dev/ryotunes/internal/provider/spotify"
 	"github.com/ryoku-dev/ryotunes/internal/provider/youtube"
 	"github.com/ryoku-dev/ryotunes/internal/store"
+	"golang.org/x/text/unicode/norm"
 )
 
 type queuePersist struct{ kv provider.KV }
@@ -129,17 +134,105 @@ func (c lyricsCache) PutLyrics(videoID string, value *model.Lyrics, fetchedAt ti
 	return c.store.PutLyrics(videoID, value, fetchedAt)
 }
 
-type youtubeDownloadSearcher struct{ youtube *youtube.Client }
+type youtubeDownloadSearcher struct {
+	youtube *youtube.Client
+	spotify *spotify.Spotify
+}
 
-func (s youtubeDownloadSearcher) Match(ctx context.Context, query string) (string, error) {
+func (s youtubeDownloadSearcher) Match(ctx context.Context, spotifyID, title, artists string) (string, error) {
+	query := strings.Join(strings.Fields(strings.TrimSpace(artists)+" "+strings.TrimSpace(title)+" official audio"), " ")
 	page, err := s.youtube.Search(ctx, query, model.SearchKindSongs)
 	if err != nil {
 		return "", err
 	}
-	if len(page.Items) == 0 || page.Items[0].VideoID == "" {
-		return "", fmt.Errorf("%w: no YouTube download match", provider.ErrNotFound)
+	var sourceMS int64
+	if s.spotify != nil {
+		// The source length tells the same song from a live or sped-up cut;
+		// without it the match rests on the title and artist alone.
+		if ms, lookupErr := s.spotify.TrackDurationMS(ctx, spotifyID); lookupErr == nil {
+			sourceMS = ms
+		}
 	}
-	return page.Items[0].VideoID, nil
+	for _, item := range page.Items {
+		if item.VideoID != "" && spotifyDownloadMatch(title, artists, sourceMS, item) {
+			return item.VideoID, nil
+		}
+	}
+	return "", fmt.Errorf("%w: no YouTube match for this Spotify track", provider.ErrNotFound)
+}
+
+// spotifyDownloadMatch reports whether a YouTube song is the same recording
+// as the Spotify track: most of the title's words and the lead artist agree,
+// the length sits within three seconds, and it is not a live, remix, sped-up
+// or cover cut the Spotify title did not ask for.
+func spotifyDownloadMatch(title, artists string, sourceMS int64, candidate model.Track) bool {
+	want, got := matchTokens(title), matchTokens(candidate.Title)
+	// A shared generic word alone is not the same song, so the bar sits
+	// above half of the source title's words.
+	if tokenCoverage(want, got) < 0.6 {
+		return false
+	}
+	lead := matchTokens(strings.Split(artists, ",")[0])
+	if tokenCoverage(lead, matchTokens(candidate.Artists)) < 0.5 {
+		return false
+	}
+	if variantCut(got) && !variantCut(want) {
+		return false
+	}
+	if sourceMS > 0 && candidate.Duration != nil {
+		if seconds, ok := parseClockDuration(*candidate.Duration); ok && seconds > 0 &&
+			math.Abs(seconds-float64(sourceMS)/1000) > 3 {
+			return false
+		}
+	}
+	return true
+}
+
+// matchTokens lowercases a name and splits it into words, dropping accents
+// and punctuation so "Café" and "cafe" compare equal.
+func matchTokens(value string) []string {
+	value = norm.NFKD.String(strings.ToLower(value))
+	var clean strings.Builder
+	for _, r := range value {
+		// Drop the accent marks themselves; as separators they would split
+		// "Motörhead" into two words.
+		if !unicode.Is(unicode.Mn, r) {
+			clean.WriteRune(r)
+		}
+	}
+	return strings.FieldsFunc(clean.String(), func(r rune) bool {
+		return !unicode.IsLetter(r) && !unicode.IsDigit(r)
+	})
+}
+
+// tokenCoverage is the share of want's words that appear in got.
+func tokenCoverage(want, got []string) float64 {
+	if len(want) == 0 {
+		return 0
+	}
+	hits := 0
+	for _, word := range want {
+		if slices.Contains(got, word) {
+			hits++
+		}
+	}
+	return float64(hits) / float64(len(want))
+}
+
+// variantCut names a reworked recording: live, remix, nightcore, cover or
+// sped up. A remaster is the same recording and is not a variant.
+func variantCut(tokens []string) bool {
+	for _, word := range []string{"live", "remix", "nightcore", "cover", "spedup"} {
+		if slices.Contains(tokens, word) {
+			return true
+		}
+	}
+	for i := 0; i+1 < len(tokens); i++ {
+		if (tokens[i] == "sped" || tokens[i] == "speed") && tokens[i+1] == "up" {
+			return true
+		}
+	}
+	return false
 }
 
 type soundCloudDownloadResolver struct{ soundcloud *soundcloud.Provider }

@@ -131,7 +131,7 @@ func New(ctx context.Context, bootstrapLog *slog.Logger) (_ *App, err error) {
 		Romanize: settings.LyricsRomanize, LocalPath: local.PathFromID,
 	})
 	a.Downloads, err = downloads.New(downloads.Options{
-		DataDir: dirs.Data, Sink: a.Bus, Searcher: youtubeDownloadSearcher{youtube: a.YouTube},
+		DataDir: dirs.Data, Sink: a.Bus, Searcher: youtubeDownloadSearcher{youtube: a.YouTube, spotify: a.Spotify},
 		SoundCloud: soundCloudDownloadResolver{soundcloud: a.SoundCloud},
 		Lyrics:     downloadLyricsSource{lyrics: a.Lyrics}, Log: log,
 	})

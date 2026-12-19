@@ -25,10 +25,11 @@ import (
 
 const interruptedMessage = "Download interrupted when Ryotunes stopped. Retry to download it again."
 
-// Searcher resolves a labelled Spotify search to a YouTube id or HTTPS link.
+// Searcher resolves a Spotify track to a YouTube id or HTTPS link.
 type Searcher interface {
-	// Match returns the selected YouTube id or canonical watch URL.
-	Match(ctx context.Context, query string) (string, error)
+	// Match returns the YouTube id or canonical watch URL of the same song,
+	// or provider.ErrNotFound when no candidate is the same recording.
+	Match(ctx context.Context, spotifyID, title, artists string) (string, error)
 }
 
 // SoundCloudResolver resolves an internal SoundCloud track id to its public permalink.

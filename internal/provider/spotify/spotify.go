@@ -8,7 +8,6 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
-	"strings"
 	"sync"
 	"time"
 
@@ -33,13 +32,6 @@ type Options struct {
 
 // DownloadSourceLabel is the honest source label for Spotify's YouTube search match.
 const DownloadSourceLabel = "YouTube match for Spotify"
-
-// DownloadQuery returns the yt-dlp search target used for a Spotify track.
-func DownloadQuery(track model.Track) string {
-	artists := strings.TrimSpace(track.Artists)
-	title := strings.TrimSpace(track.Title)
-	return "ytsearch1:" + strings.TrimSpace(artists+" "+title) + " official audio"
-}
 
 // Spotify is a signed-in Spotify Premium provider.
 type Spotify struct {

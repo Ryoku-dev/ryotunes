@@ -60,6 +60,37 @@ func (p *Spotify) pathfinderQuery(ctx context.Context, sess *session.Session, op
 	return p.sendPathfinder(ctx, sess, operation, latest, variables, target)
 }
 
+// TrackDurationMS returns Spotify's length of a track in milliseconds.
+// Download matching uses it to tell the same song from a different cut.
+func (p *Spotify) TrackDurationMS(ctx context.Context, id string) (int64, error) {
+	bare, err := bareID(id, "track")
+	if err != nil {
+		return 0, err
+	}
+	sess, err := p.session(ctx)
+	if err != nil {
+		return 0, err
+	}
+	var data struct {
+		Track *struct {
+			Duration struct {
+				Milliseconds      int64 `json:"milliseconds"`
+				TotalMilliseconds int64 `json:"totalMilliseconds"`
+			} `json:"duration"`
+		} `json:"trackUnion"`
+	}
+	if err := p.pathfinderQuery(ctx, sess, "getTrack", map[string]any{"uri": "spotify:track:" + bare}, &data); err != nil {
+		return 0, mapProviderError(err)
+	}
+	if data.Track == nil {
+		return 0, fmt.Errorf("track response has no track")
+	}
+	if ms := max(data.Track.Duration.Milliseconds, data.Track.Duration.TotalMilliseconds); ms > 0 {
+		return ms, nil
+	}
+	return 0, fmt.Errorf("track response has no duration")
+}
+
 func (p *Spotify) sendPathfinder(ctx context.Context, sess *session.Session, operation, hash string, variables, target any) error {
 	body, err := json.Marshal(map[string]any{
 		"operationName": operation, "variables": variables,

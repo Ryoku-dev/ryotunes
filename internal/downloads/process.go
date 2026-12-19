@@ -146,11 +146,10 @@ func (m *Manager) resolveTarget(ctx context.Context, job model.DownloadEntry) (s
 	case "YouTube":
 		return "https://www.youtube.com/watch?v=" + job.VideoID, nil
 	case "YouTube match for Spotify":
-		query := strings.Join(strings.Fields(strings.TrimSpace(job.Artists)+" "+strings.TrimSpace(job.Title)+" official audio"), " ")
 		if m.searcher == nil {
-			return "ytsearch1:" + query, nil
+			return "", errors.New("Could not match the Spotify track: provider unavailable")
 		}
-		match, err := m.searcher.Match(ctx, query)
+		match, err := m.searcher.Match(ctx, job.VideoID, job.Title, job.Artists)
 		if err != nil {
 			return "", err
 		}
