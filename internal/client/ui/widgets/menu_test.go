@@ -117,13 +117,14 @@ func TestSpotifyCardMenuKnowsTheAccountLibrary(t *testing.T) {
 	}
 }
 
-// An owned Spotify playlist keeps the confirmed Delete playlist route: the
-// menu must not put it on the account's unconfirmed Remove from library, on
-// the library card or on the playlist page header.
+// An owned Spotify playlist keeps the confirmed Delete playlist route and
+// gets no save row at all, on the library card or on the playlist page
+// header: the device pin would only label an owned playlist 'Save to
+// library' while it is already in the account's library.
 func TestOwnedSpotifyPlaylistSkipsTheAccountSaveRow(t *testing.T) {
 	e := &env.Env{Store: state.NewEmpty()}
 	var menu ItemMenu
-	card := model.BrowseItem{Kind: "playlist", ID: "spotify:playlist:mine", Title: "Mine", Editable: true}
+	card := model.BrowseItem{Kind: "playlist", ID: "spotify:playlist:mine", Title: "Mine", Editable: true, Owned: true}
 	for _, target := range []env.MenuTarget{
 		{Card: &card},
 		{Playlist: &model.PlaylistPage{Title: new("Mine"), Owned: true}, Context: card.ID},
@@ -133,25 +134,50 @@ func TestOwnedSpotifyPlaylistSkipsTheAccountSaveRow(t *testing.T) {
 		if menu.spotify.asking || menu.spotify.known {
 			t.Fatal("an owned playlist is on the account save route")
 		}
-		save, deleted := false, false
+		deleted := false
 		for _, entry := range entries {
 			switch entry.item.Label {
-			case "Save to library":
-				save = true
-				if entry.item.Disabled {
-					t.Fatal("the save row waits on the account library for an owned playlist")
-				}
-			case "Remove from library":
-				t.Fatal("an owned playlist offers the unconfirmed Remove from library")
+			case "Save to library", "Remove from library":
+				t.Fatal("an owned playlist offers a save row")
 			case "Delete playlist":
 				deleted = true
 			}
 		}
-		if !save {
-			t.Fatal("no save row")
-		}
 		if target.Playlist != nil && !deleted {
 			t.Fatal("the confirmed Delete playlist route is missing")
+		}
+	}
+}
+
+// A collaborative playlist the account only follows is editable but not
+// owned; its library card keeps the account's Remove from library row.
+func TestFollowedCollaborativePlaylistKeepsRemoveFromLibrary(t *testing.T) {
+	playlists := []model.BrowseItem{{Kind: "playlist", ID: "spotify:playlist:shared", Title: "Shared", Editable: true}}
+	socket := spotifyLibraryDaemon(t, nil, playlists)
+	client := connect(t, socket)
+	e := &env.Env{
+		Th: hubTheme(), Conn: client, Store: state.NewEmpty(),
+		Go: func(fn func(context.Context)) { go fn(context.Background()) },
+	}
+	var menu ItemMenu
+	frame := newHubFrame(600, 900)
+	card := model.BrowseItem{Kind: "playlist", ID: "spotify:playlist:shared", Title: "Shared", Editable: true}
+	target := env.MenuTarget{Card: &card}
+	for deadline := time.Now().Add(5 * time.Second); ; time.Sleep(5 * time.Millisecond) {
+		frame.run(func(gtx layout.Context) layout.Dimensions {
+			act.PendingClipboard(gtx)
+			return menu.Layout(gtx, e, target)
+		})
+		if menu.spotify.known {
+			for _, entry := range targetEntries(&menu, e, target) {
+				if entry.item.Label == "Remove from library" {
+					return
+				}
+			}
+			t.Fatal("a followed collaborative playlist lost Remove from library")
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the menu never read the account library")
 		}
 	}
 }

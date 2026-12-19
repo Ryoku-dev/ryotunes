@@ -29,7 +29,8 @@ func TestLikedIDs(t *testing.T) {
 }
 
 // The rootlist marks a playlist editable when the account owns it or it is
-// collaborative; a followed playlist is not editable.
+// collaborative, and owned only when the account owns it; a followed
+// playlist is neither.
 func TestMapRootlistMarksEditable(t *testing.T) {
 	root := &playlist4pb.SelectedListContent{Contents: &playlist4pb.ListItems{
 		Items: []*playlist4pb.Item{
@@ -49,6 +50,9 @@ func TestMapRootlistMarksEditable(t *testing.T) {
 	}
 	if !cards[0].Editable || !cards[1].Editable || cards[2].Editable {
 		t.Fatalf("editable = %v %v %v, want true true false", cards[0].Editable, cards[1].Editable, cards[2].Editable)
+	}
+	if !cards[0].Owned || cards[1].Owned || cards[2].Owned {
+		t.Fatalf("owned = %v %v %v, want true false false", cards[0].Owned, cards[1].Owned, cards[2].Owned)
 	}
 }
 

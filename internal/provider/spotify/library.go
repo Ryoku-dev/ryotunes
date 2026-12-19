@@ -240,6 +240,7 @@ func mapRootlist(root *playlist4pb.SelectedListContent, username string) []model
 		var thumb *string
 		var subtitle *string
 		editable := false
+		owned := false
 		if detail != nil {
 			if n := detail.GetAttributes().GetName(); n != "" {
 				title = n
@@ -248,9 +249,10 @@ func mapRootlist(root *playlist4pb.SelectedListContent, username string) []model
 			if owner := detail.GetOwnerUsername(); owner != "" {
 				subtitle = new(owner)
 			}
-			editable = (username != "" && detail.GetOwnerUsername() == username) || detail.GetAttributes().GetCollaborative()
+			owned = username != "" && detail.GetOwnerUsername() == username
+			editable = owned || detail.GetAttributes().GetCollaborative()
 		}
-		out = append(out, model.BrowseItem{Kind: "playlist", ID: uri, Title: title, Subtitle: subtitle, Thumbnail: thumb, Editable: editable})
+		out = append(out, model.BrowseItem{Kind: "playlist", ID: uri, Title: title, Subtitle: subtitle, Thumbnail: thumb, Editable: editable, Owned: owned})
 	}
 	return out
 }

@@ -444,25 +444,29 @@ func collectionEntries(m *ItemMenu, e *env.Env, card model.BrowseItem) []menuEnt
 			withCollection(e, card, func(items []model.Track) { act.DownloadCollection(e, card.Title, items) })
 		}))
 	}
-	saved := personalSaved(e, card)
 	// Spotify albums and playlists are saved on the account; read whether they
-	// are in its library so the menu offers the right action. An owned or
-	// editable playlist leaves the library only through the confirmed Delete
-	// playlist route, never an unconfirmed unfollow.
-	accountSave := m != nil && provider == model.ProviderSpotify && (kind == "album" || (kind == "playlist" && !card.Editable)) && card.ID != "spotify:playlist:liked"
-	known := true
-	if accountSave {
-		saved, known = m.spotifySaved(e, card)
+	// are in its library so the menu offers the right action. Ownership, not
+	// editability, gates the row: a followed collaborative playlist keeps
+	// Remove from library, and an owned playlist leaves only through the
+	// confirmed Delete playlist route, so it gets no save row here.
+	owned := provider == model.ProviderSpotify && kind == "playlist" && card.Owned
+	accountSave := m != nil && provider == model.ProviderSpotify && (kind == "album" || (kind == "playlist" && !card.Owned)) && card.ID != "spotify:playlist:liked"
+	if !owned {
+		saved := personalSaved(e, card)
+		known := true
+		if accountSave {
+			saved, known = m.spotifySaved(e, card)
+		}
+		label, icon := "Save to library", look.Icon.HeartOutline
+		if saved {
+			label, icon = "Remove from library", look.Icon.Heart
+		}
+		save := menuItem(icon, label, saveCollection(e, card, kind, saved, accountSave))
+		if accountSave && !known {
+			save.item.Disabled = true
+		}
+		entries = append(entries, save)
 	}
-	label, icon := "Save to library", look.Icon.HeartOutline
-	if saved {
-		label, icon = "Remove from library", look.Icon.Heart
-	}
-	save := menuItem(icon, label, saveCollection(e, card, kind, saved, accountSave))
-	if accountSave && !known {
-		save.item.Disabled = true
-	}
-	entries = append(entries, save)
 	if link := CollectionLink(card); link != "" {
 		entries = append(entries, menuItem(look.Icon.Share, "Copy link", func() { act.CopyText(e, link, "Link copied") }))
 	}
@@ -540,7 +544,7 @@ func targetEntries(m *ItemMenu, e *env.Env, target env.MenuTarget) []menuEntry {
 		return nil
 	}
 	id, title := target.Context, playlistTitle(target.Playlist)
-	card := model.BrowseItem{Kind: "playlist", ID: id, Title: title, Thumbnail: target.Playlist.Thumbnail, Editable: target.Playlist.Owned}
+	card := model.BrowseItem{Kind: "playlist", ID: id, Title: title, Thumbnail: target.Playlist.Thumbnail, Editable: target.Playlist.Owned, Owned: target.Playlist.Owned}
 	entries := collectionEntries(m, e, card)
 	if !target.Playlist.Owned {
 		return entries
