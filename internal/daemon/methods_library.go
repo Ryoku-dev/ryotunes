@@ -366,13 +366,37 @@ func setPlaylistSort(ctx context.Context, a *App, p protocol.SetPlaylistSortPara
 	}
 	return protocol.Null{}, provider.ErrUnsupported
 }
+// playlistFollower follows or unfollows a playlist on the account.
+type playlistFollower interface {
+	SetPlaylistFollowed(ctx context.Context, id string, followed bool) error
+}
+
 func setAlbumSaved(ctx context.Context, a *App, p protocol.SetAlbumSavedParams) (protocol.Null, error) {
 	pr := providerForID(a, p.PlaylistID)
+	// Spotify saves a playlist to the account by following it into the rootlist.
+	if pr.ID() == model.ProviderSpotify && strings.HasPrefix(p.PlaylistID, "spotify:playlist:") {
+		if p.PlaylistID == "spotify:playlist:liked" {
+			return protocol.Null{}, coded(protocol.ErrorSpotify, "Liked Songs stays in your library.")
+		}
+		follower, ok := pr.(playlistFollower)
+		if !ok {
+			return protocol.Null{}, provider.ErrUnsupported
+		}
+		if err := follower.SetPlaylistFollowed(ctx, p.PlaylistID, p.Saved); err != nil {
+			return protocol.Null{}, providerError(pr.ID(), err)
+		}
+		a.Bus.Emit(protocol.EventLibraryChanged, protocol.LibraryChangedEvent{ID: p.PlaylistID})
+		return protocol.Null{}, nil
+	}
 	saver, ok := pr.(provider.AlbumSaver)
 	if !ok {
 		return protocol.Null{}, provider.ErrUnsupported
 	}
-	return protocol.Null{}, providerError(pr.ID(), saver.SetAlbumSaved(ctx, p.PlaylistID, p.Saved))
+	if err := saver.SetAlbumSaved(ctx, p.PlaylistID, p.Saved); err != nil {
+		return protocol.Null{}, providerError(pr.ID(), err)
+	}
+	a.Bus.Emit(protocol.EventLibraryChanged, protocol.LibraryChangedEvent{ID: p.PlaylistID})
+	return protocol.Null{}, nil
 }
 
 const maxTransferBytes = 12 << 20

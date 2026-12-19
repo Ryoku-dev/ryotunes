@@ -217,7 +217,7 @@ func TestRemovingASavedCollectionUndoesToTheSamePlace(t *testing.T) {
 	var message string
 	var undo func()
 	e := &env.Env{Th: hubTheme(), Store: store, Undoable: func(m string, u func()) { message, undo = m, u }}
-	entries := collectionEntries(e, cards[1])
+	entries := collectionEntries(nil, e, cards[1])
 	for _, entry := range entries {
 		if entry.item.Label == "Remove from library" {
 			entry.run()

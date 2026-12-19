@@ -180,6 +180,25 @@ func removeIndex(items []*playlist4pb.Item, uri, setVideoID string) int {
 	return fallback
 }
 
+// SetPlaylistFollowed adds or removes a playlist from the account's rootlist,
+// which is how Spotify saves another user's playlist to the library.
+func (p *Spotify) SetPlaylistFollowed(ctx context.Context, id string, followed bool) error {
+	defer p.forgetLibrary(false)
+	bare, err := bareID(id, "playlist")
+	if err != nil {
+		return err
+	}
+	sess, err := p.session(ctx)
+	if err != nil {
+		return err
+	}
+	uri := "spotify:playlist:" + bare
+	if followed {
+		return p.addPlaylistToRootlist(ctx, sess.Spclient(), sess.Username(), uri)
+	}
+	return p.removePlaylistFromRootlist(ctx, sess.Spclient(), sess.Username(), uri)
+}
+
 func playlistChanges(revision []byte, username string, ops ...*playlist4pb.Op) *playlist4pb.ListChanges {
 	return &playlist4pb.ListChanges{BaseRevision: revision, Deltas: []*playlist4pb.Delta{{Ops: ops, Info: &playlist4pb.ChangeInfo{User: new(username), Timestamp: new(time.Now().UnixMilli())}}}, WantResultingRevisions: new(true)}
 }

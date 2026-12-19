@@ -45,6 +45,16 @@ type ItemMenu struct {
 	done       bool
 	subdialog  bool
 	overlayTag int
+	spotify    spotifySavedState
+}
+
+// spotifySavedState is what the menu knows of one Spotify collection's place
+// in the account's library, read once when the menu opens on it.
+type spotifySavedState struct {
+	id     string
+	asking bool
+	known  bool
+	saved  bool
 }
 
 // menuRow is one row's retained input and motion.
@@ -98,6 +108,7 @@ func (m *ItemMenu) OpenAt(e *env.Env, target env.MenuTarget, at image.Point) {
 	m.target = target
 	m.done = false
 	m.subdialog = false
+	m.spotify = spotifySavedState{}
 	m.add.Open = false
 	m.edit.Open = false
 	m.share.Open = false
@@ -401,7 +412,7 @@ func collectionLink(card model.BrowseItem) string {
 	return ""
 }
 
-func collectionEntries(e *env.Env, card model.BrowseItem) []menuEntry {
+func collectionEntries(m *ItemMenu, e *env.Env, card model.BrowseItem) []menuEntry {
 	kind := strings.ToLower(card.Kind)
 	provider := model.ProviderOf(card.ID)
 	entries := []menuEntry{
@@ -429,12 +440,33 @@ func collectionEntries(e *env.Env, card model.BrowseItem) []menuEntry {
 		}))
 	}
 	saved := personalSaved(e, card)
+	// Spotify albums and playlists are saved on the account; read whether they
+	// are in its library so the menu offers the right action.
+	accountSave := m != nil && provider == model.ProviderSpotify && (kind == "album" || kind == "playlist") && card.ID != "spotify:playlist:liked"
+	known := true
+	if accountSave {
+		saved, known = m.spotifySaved(e, card)
+	}
 	label, icon := "Save to library", look.Icon.HeartOutline
 	if saved {
 		label, icon = "Remove from library", look.Icon.Heart
 	}
-	entries = append(entries, menuItem(icon, label, func() {
-		if kind == "album" {
+	save := menuItem(icon, label, saveCollection(e, card, kind, saved, accountSave))
+	if accountSave && !known {
+		save.item.Disabled = true
+	}
+	entries = append(entries, save)
+	if link := collectionLink(card); link != "" {
+		entries = append(entries, menuItem(look.Icon.Share, "Copy link", func() { act.CopyText(e, link, "Link copied") }))
+	}
+	return entries
+}
+
+// saveCollection saves or removes a collection: albums and Spotify playlists
+// go to the account, everything else to the device's personal library.
+func saveCollection(e *env.Env, card model.BrowseItem, kind string, saved, accountSave bool) func() {
+	return func() {
+		if kind == "album" || accountSave {
 			if !saved {
 				toastCall(e, protocol.MethodSetAlbumSaved, protocol.SetAlbumSavedParams{PlaylistID: card.ID, Saved: true}, "Saved to your library.")
 				return
@@ -447,11 +479,42 @@ func collectionEntries(e *env.Env, card model.BrowseItem) []menuEntry {
 		if at := SetPersonalSaved(e, card, !saved); at >= 0 {
 			offerUndo(e, LibraryRemoved(card), func() { RestorePersonalSaved(e, card, at) })
 		}
-	}))
-	if link := collectionLink(card); link != "" {
-		entries = append(entries, menuItem(look.Icon.Share, "Copy link", func() { act.CopyText(e, link, "Link copied") }))
 	}
-	return entries
+}
+
+// spotifySaved reads whether a Spotify album or playlist is in the account's
+// library, once per menu target. Until it is known the save row waits.
+func (m *ItemMenu) spotifySaved(e *env.Env, card model.BrowseItem) (saved, known bool) {
+	st := &m.spotify
+	if st.id != card.ID {
+		*st = spotifySavedState{id: card.ID}
+	}
+	if st.known || st.asking {
+		return st.saved, st.known
+	}
+	st.asking = true
+	method := protocol.MethodGetLibrary
+	if strings.EqualFold(card.Kind, "album") {
+		method = protocol.MethodGetLibraryAlbums
+	}
+	id := card.ID
+	act.Call[[]model.BrowseItem](e, method, protocol.Null{}, func(items []model.BrowseItem, err error) {
+		if m.spotify.id != id {
+			return
+		}
+		m.spotify.asking = false
+		m.spotify.known = true
+		if err != nil {
+			return
+		}
+		for _, item := range items {
+			if item.ID == id {
+				m.spotify.saved = true
+				break
+			}
+		}
+	})
+	return st.saved, st.known
 }
 
 func targetEntries(m *ItemMenu, e *env.Env, target env.MenuTarget) []menuEntry {
@@ -464,14 +527,14 @@ func targetEntries(m *ItemMenu, e *env.Env, target env.MenuTarget) []menuEntry {
 			target.Track = &track
 			return trackEntries(m, e, target)
 		}
-		return collectionEntries(e, *target.Card)
+		return collectionEntries(m, e, *target.Card)
 	}
 	if target.Playlist == nil {
 		return nil
 	}
 	id, title := target.Context, playlistTitle(target.Playlist)
 	card := model.BrowseItem{Kind: "playlist", ID: id, Title: title, Thumbnail: target.Playlist.Thumbnail}
-	entries := collectionEntries(e, card)
+	entries := collectionEntries(m, e, card)
 	if !target.Playlist.Owned {
 		return entries
 	}

@@ -3,6 +3,7 @@ package daemon
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"image"
 	"image/png"
 	"io"
@@ -22,8 +23,10 @@ import (
 // own cover, so a test can see a device cover override it.
 type fakeSpotifyLibrary struct {
 	provider.Provider
-	playlists []model.BrowseItem
-	page      model.PlaylistPage
+	playlists   []model.BrowseItem
+	page        model.PlaylistPage
+	followed    map[string]bool
+	savedAlbums map[string]bool
 }
 
 func (f *fakeSpotifyLibrary) ID() model.Provider                  { return model.ProviderSpotify }
@@ -33,6 +36,20 @@ func (f *fakeSpotifyLibrary) Library(context.Context) (model.Library, error) {
 }
 func (f *fakeSpotifyLibrary) Playlist(context.Context, string, model.PlaylistSort, bool) (model.PlaylistPage, error) {
 	return f.page, nil
+}
+func (f *fakeSpotifyLibrary) SetPlaylistFollowed(_ context.Context, id string, followed bool) error {
+	if f.followed == nil {
+		f.followed = map[string]bool{}
+	}
+	f.followed[id] = followed
+	return nil
+}
+func (f *fakeSpotifyLibrary) SetAlbumSaved(_ context.Context, id string, saved bool) error {
+	if f.savedAlbums == nil {
+		f.savedAlbums = map[string]bool{}
+	}
+	f.savedAlbums[id] = saved
+	return nil
 }
 
 // A cover picked for a Spotify playlist is kept on this device and shown on
@@ -91,5 +108,53 @@ func TestSpotifyPlaylistCoverIsKeptOnTheDevice(t *testing.T) {
 	}
 	if fake.playlists[0].Thumbnail == nil || *fake.playlists[0].Thumbnail != providerCover {
 		t.Fatalf("the provider's own card was changed: %v", fake.playlists[0].Thumbnail)
+	}
+}
+// Saving a Spotify playlist follows it into the account's rootlist, removing
+// it unfollows, an album still goes to the album saver, and Liked Songs cannot
+// be removed. Each successful change announces a library change.
+func TestSpotifyLibrarySaveGoesToTheAccount(t *testing.T) {
+	root := t.TempDir()
+	st, err := store.Open(store.Dirs{
+		Data: filepath.Join(root, "data"), Cache: filepath.Join(root, "cache"),
+		Config: filepath.Join(root, "config"), State: filepath.Join(root, "state"), Runtime: filepath.Join(root, "run"),
+	}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	fake := &fakeSpotifyLibrary{}
+	app := &App{
+		Store: st, Bus: &bus.Fanout{}, Log: slog.New(slog.NewTextHandler(io.Discard, nil)),
+		Providers: provider.NewRegistry(fake), provider: string(model.ProviderSpotify), ctx: context.Background(),
+	}
+	var changed []string
+	app.Bus.Attach(bus.SinkFunc(func(event string, payload any) {
+		if event == protocol.EventLibraryChanged {
+			changed = append(changed, payload.(protocol.LibraryChangedEvent).ID)
+		}
+	}))
+
+	call[protocol.Null](t, app, protocol.MethodSetAlbumSaved, protocol.SetAlbumSavedParams{PlaylistID: "spotify:playlist:x", Saved: true})
+	if !fake.followed["spotify:playlist:x"] {
+		t.Fatal("the playlist was not followed")
+	}
+	call[protocol.Null](t, app, protocol.MethodSetAlbumSaved, protocol.SetAlbumSavedParams{PlaylistID: "spotify:playlist:x", Saved: false})
+	if fake.followed["spotify:playlist:x"] {
+		t.Fatal("the playlist was not unfollowed")
+	}
+	call[protocol.Null](t, app, protocol.MethodSetAlbumSaved, protocol.SetAlbumSavedParams{PlaylistID: "spotify:album:a", Saved: true})
+	if !fake.savedAlbums["spotify:album:a"] {
+		t.Fatal("the album was not saved")
+	}
+	raw, err := json.Marshal(protocol.SetAlbumSavedParams{PlaylistID: "spotify:playlist:liked", Saved: false})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, rpcErr := app.Dispatch(context.Background(), protocol.MethodSetAlbumSaved, raw); rpcErr == nil {
+		t.Fatal("Liked Songs removal was accepted")
+	}
+	if len(changed) != 3 {
+		t.Fatalf("library-changed events = %v, want three", changed)
 	}
 }
