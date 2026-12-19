@@ -6,6 +6,7 @@ import (
 	"io"
 	"log/slog"
 	"path/filepath"
+	"strconv"
 	"sync"
 	"testing"
 	"time"
@@ -598,6 +599,23 @@ func TestSpotifyLikedSongsStampQueueNowPlayingAndPages(t *testing.T) {
 	}
 	if got := queueRatings(app)["spotify:track:liked1"]; got != "indifferent" {
 		t.Fatalf("queue row after the unlike = %s", got)
+	}
+}
+
+// Spotify's walk reads the whole collection, so a liked song past the cap
+// that bounds YouTube's paged reads is still liked once the set is loaded.
+func TestSpotifyLikesKeepSongsPastThePagingCap(t *testing.T) {
+	liked := make([]string, likesLimit+1)
+	for i := range liked {
+		liked[i] = "spotify:track:" + strconv.Itoa(i)
+	}
+	spotify := &fakeSpotifyLikes{signedIn: true, liked: liked}
+	app, _ := ratingsApp(t, &fakeYouTube{}, spotify)
+	if err := app.loadSpotifyLikes(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if got := ratingOf(app.ratings.Rating(liked[likesLimit])); got != "like" {
+		t.Fatalf("like past the paging cap = %s, want like", got)
 	}
 }
 

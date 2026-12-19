@@ -303,6 +303,8 @@ type likedIDLister interface {
 
 // loadSpotifyLikes reads Spotify's liked songs into the rating book. The
 // account key is "" to match the one rate() records Spotify ratings under.
+// The whole list is kept: Spotify's walk reads the full collection, so the
+// cap that bounds YouTube's paged reads would mark real likes as not liked.
 func (a *App) loadSpotifyLikes(ctx context.Context) error {
 	spotify, ok := a.Providers.Get(model.ProviderSpotify)
 	if !ok {
@@ -319,7 +321,7 @@ func (a *App) loadSpotifyLikes(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	if a.ratings.finishLoad(string(model.ProviderSpotify), "", epoch, ids[:min(len(ids), likesLimit)]) {
+	if a.ratings.finishLoad(string(model.ProviderSpotify), "", epoch, ids) {
 		a.ratingsChanged()
 	}
 	return nil
