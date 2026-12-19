@@ -386,7 +386,14 @@ func (p *Page) layoutMore(e *env.Env) layout.Widget {
 		}
 		add(canFollow(model.ProviderOf(p.route.ID)) && p.heroActions.Hidden(2), artistMoreFollow, kit.MenuItem{Icon: look.Icon.HeartOutline, Label: followLabel})
 		add(p.heroActions.Hidden(3), artistMoreRadio, kit.MenuItem{Icon: look.Icon.Radio, Label: "Start artist radio"})
-		add(true, artistMoreCopy, kit.MenuItem{Icon: look.Icon.Share, Label: "Copy artist link"})
+		copyID := strings.TrimSpace(p.page.ChannelID)
+		if copyID == "" {
+			copyID = p.route.ID
+		}
+		copyLink := widgets.CollectionLink(model.BrowseItem{Kind: "artist", ID: copyID})
+		// SoundCloud and local artists have no public page to link to,
+		// so only offer the copy row when a link exists.
+		add(copyLink != "", artistMoreCopy, kit.MenuItem{Icon: look.Icon.Share, Label: "Copy artist link"})
 		dims := p.moreMenu.Layout(gtx, e.Th.Theme, p.moreItems)
 		if index, ok := p.moreMenu.Clicked(gtx); ok && index < len(p.moreCommands) {
 			switch p.moreCommands[index] {
@@ -401,11 +408,7 @@ func (p *Page) layoutMore(e *env.Env) layout.Widget {
 			case artistMoreRadio:
 				act.StartRadio(e, "artist", p.route.ID, p.Title())
 			case artistMoreCopy:
-				id := strings.TrimSpace(p.page.ChannelID)
-				if id == "" {
-					id = p.route.ID
-				}
-				act.CopyText(e, widgets.CollectionLink(model.BrowseItem{Kind: "artist", ID: id}), "Link copied")
+				act.CopyText(e, copyLink, "Link copied")
 			}
 			e.Overlays.Close(&p.moreTag)
 			gtx.Execute(op.InvalidateCmd{})
