@@ -149,6 +149,30 @@ func TestAuthFlowURLClaimedOncePerProvider(t *testing.T) {
 	}
 }
 
+func TestYouTubeWatchEndsAndCanReopenSameURL(t *testing.T) {
+	const url = "https://music.youtube.com"
+	for _, account := range []string{`{"signedIn":false}`, `{"signedIn":true}`} {
+		store := NewEmpty()
+		store.SetAuthFlow(model.ProviderYouTube, url, "")
+		if !store.ClaimAuthURL(model.ProviderYouTube, url) {
+			t.Fatal("first handoff did not open")
+		}
+		if err := store.Apply(protocol.EventAuthChanged, json.RawMessage(account)); err != nil {
+			t.Fatal(err)
+		}
+		snapshot := store.Snapshot()
+		flow := snapshot.AuthFlows[model.ProviderYouTube]
+		wantError := !snapshot.Auth.SignedIn
+		if flow.Waiting || flow.URL != "" || (flow.Error != "") != wantError {
+			t.Fatalf("watch ended with %s but left flow %+v", account, flow)
+		}
+		store.SetAuthFlow(model.ProviderYouTube, url, "")
+		if !store.ClaimAuthURL(model.ProviderYouTube, url) {
+			t.Fatal("new watch could not reopen the same URL")
+		}
+	}
+}
+
 func TestClientPreferencesEffectsDefaultOnAndRoundTrip(t *testing.T) {
 	var missing ClientPreferences
 	if err := json.Unmarshal([]byte(`{"zoomPercent":100}`), &missing); err != nil {

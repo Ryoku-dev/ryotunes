@@ -691,6 +691,13 @@ func (s *Store) applyLocked(name string, data json.RawMessage, now time.Time) er
 			return err
 		}
 		s.state.Auth = account
+		// The daemon announces the current account even when the browser watch expires.
+		var flow AuthFlow
+		if !account.SignedIn && s.state.AuthFlows[model.ProviderYouTube].Waiting {
+			flow.Error = "No YouTube Music sign-in detected. Sign in again to retry."
+		}
+		s.setAuthFlowLocked(model.ProviderYouTube, flow)
+		delete(s.lastOpenedAuthURL, model.ProviderYouTube)
 		if oldSignedIn != account.SignedIn || oldChannel != accountChannel(account) {
 			// the likes recorded so far were another account's
 			s.ratings = make(map[string]model.Rating)
