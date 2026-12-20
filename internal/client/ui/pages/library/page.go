@@ -197,12 +197,23 @@ func (p *Page) finishRequest(err error) {
 	}
 }
 
+func playlistOrigin(id string) string {
+	if model.IsRyotunesOwn(id) || model.ProviderOf(id) == model.ProviderLocal {
+		return "This PC"
+	}
+	return "Online"
+}
+
 func (p *Page) rebuildPlaylists() {
+	// Keep device likes separate from an online provider's synthetic Likes card.
+	isLiked := func(item model.BrowseItem) bool {
+		return p.likedID != "" && widgets.IsLikedCollection(item, p.provider) && playlistOrigin(item.ID) == playlistOrigin(p.likedID)
+	}
 	p.playlistItems = p.playlistItems[:0]
 	if p.likedID != "" {
 		subtitle := pluralSongs(len(p.liked))
 		for _, item := range p.playlists {
-			if !widgets.IsLikedCollection(item, p.provider) {
+			if !isLiked(item) {
 				continue
 			}
 			if candidate := value(item.Subtitle); candidate != "" {
@@ -213,9 +224,17 @@ func (p *Page) rebuildPlaylists() {
 		p.playlistItems = append(p.playlistItems, model.BrowseItem{Kind: "playlist", ID: p.likedID, Title: "Liked songs", Subtitle: &subtitle})
 	}
 	for _, item := range p.playlists {
-		if !widgets.IsLikedCollection(item, p.provider) {
+		if !isLiked(item) {
 			p.playlistItems = append(p.playlistItems, item)
 		}
+	}
+	for i := range p.playlistItems {
+		item := &p.playlistItems[i]
+		label := playlistOrigin(item.ID)
+		if sub := value(item.Subtitle); sub != "" {
+			label += " · " + sub
+		}
+		item.Subtitle = &label
 	}
 	p.invalidateFilter()
 }
