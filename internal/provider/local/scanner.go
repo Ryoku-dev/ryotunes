@@ -13,6 +13,8 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"unicode"
 	"unicode/utf8"
 
@@ -38,10 +40,12 @@ var sidecarNames = [...]string{
 
 // Scanner walks configured roots and maintains the persisted local index.
 type Scanner struct {
-	index    Index
-	cacheDir string
-	ffprobe  string
-	log      *slog.Logger
+	scanMu    sync.Mutex
+	playlists atomic.Pointer[filePlaylists]
+	index     Index
+	cacheDir  string
+	ffprobe   string
+	log       *slog.Logger
 }
 
 // NewScanner creates a scanner; cacheDir is the destination for extracted artwork.
@@ -57,6 +61,8 @@ func NewScanner(index Index, cacheDir, ffprobe string, log *slog.Logger) *Scanne
 
 // Scan refreshes changed files, prunes missing rows, and returns the complete library.
 func (s *Scanner) Scan(ctx context.Context) (model.LocalLibrary, error) {
+	s.scanMu.Lock()
+	defer s.scanMu.Unlock()
 	if err := ctx.Err(); err != nil {
 		return model.LocalLibrary{}, err
 	}
@@ -79,6 +85,8 @@ func (s *Scanner) Scan(ctx context.Context) (model.LocalLibrary, error) {
 	reparse := version != ScanVersion
 	found := make([]string, 0, len(before))
 	seenFiles := make(map[string]struct{}, len(before))
+	var lists []string
+	var changed []LocalTrack
 	seenDirs := make(map[string]struct{})
 	for _, folder := range folders {
 		err = walkAudio(ctx, folder, 0, seenDirs, func(path string, info os.FileInfo) error {
@@ -86,24 +94,48 @@ func (s *Scanner) Scan(ctx context.Context) (model.LocalLibrary, error) {
 				return nil
 			}
 			seenFiles[path] = struct{}{}
+			if playlistFile(path) {
+				lists = append(lists, path)
+				return nil
+			}
 			found = append(found, path)
 			mtime := info.ModTime().Unix()
 			previous, knownPath := known[path]
 			if !reparse && knownPath && previous == mtime {
 				return nil
 			}
-			track := s.readTrack(ctx, path, mtime)
-			if err := ctx.Err(); err != nil {
-				return err
-			}
-			if err := s.index.UpsertLocalTrack(track); err != nil {
-				return err
-			}
+			changed = append(changed, LocalTrack{Path: path, MTime: mtime})
 			return nil
 		})
 		if err != nil {
 			return model.LocalLibrary{}, err
 		}
+	}
+	// Bound concurrent ffprobe processes; keep database writes in walk order.
+	var workers sync.WaitGroup
+	var next atomic.Int64
+	for range min(4, len(changed)) {
+		workers.Go(func() {
+			for ctx.Err() == nil {
+				i := int(next.Add(1) - 1)
+				if i >= len(changed) {
+					return
+				}
+				changed[i] = s.readTrack(ctx, changed[i].Path, changed[i].MTime)
+			}
+		})
+	}
+	workers.Wait()
+	for _, track := range changed {
+		if err := ctx.Err(); err != nil {
+			return model.LocalLibrary{}, err
+		}
+		if err := s.index.UpsertLocalTrack(track); err != nil {
+			return model.LocalLibrary{}, err
+		}
+	}
+	if err := ctx.Err(); err != nil {
+		return model.LocalLibrary{}, err
 	}
 	if reparse {
 		if err := s.index.SetLocalScanVersion(ScanVersion); err != nil {
@@ -130,11 +162,32 @@ func (s *Scanner) Scan(ctx context.Context) (model.LocalLibrary, error) {
 		}
 	}
 	sortStrings(removed)
+	songs := songsOf(after)
+	playlists := &filePlaylists{songs: songs, entries: make(map[string][]int)}
+	cards := make([]model.BrowseItem, 0, len(lists))
+	if len(lists) > 0 {
+		paths := make(map[string]int, len(after))
+		for i, t := range after {
+			paths[t.Path] = i
+		}
+		for _, path := range lists {
+			if err := ctx.Err(); err != nil {
+				return model.LocalLibrary{}, err
+			}
+			card, err := playlists.read(path, paths)
+			if err != nil {
+				s.log.Warn("could not read local playlist", "path", path, "error", err)
+				continue
+			}
+			cards = append(cards, card)
+		}
+	}
+	s.playlists.Store(playlists)
 	return model.LocalLibrary{
 		Folders: append([]string(nil), folders...),
 		Albums:  albumsOf(after),
 		Artists: artistsOf(after),
-		Songs:   songsOf(after),
+		Songs:   songs, Playlists: cards,
 		Removed: removed,
 	}, nil
 }
@@ -170,7 +223,7 @@ func walkAudio(ctx context.Context, dir string, depth int, seen map[string]struc
 			}
 			continue
 		}
-		if info.Mode().IsRegular() && acceptedAudio(path) {
+		if info.Mode().IsRegular() && (acceptedAudio(path) || playlistFile(path)) {
 			if err := visit(path, info); err != nil {
 				return err
 			}

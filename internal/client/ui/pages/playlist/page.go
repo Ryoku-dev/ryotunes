@@ -188,7 +188,7 @@ func (p *Page) Layout(gtx layout.Context, e *env.Env) layout.Dimensions {
 		}
 	} else if !p.loading && sessionOf(stateSnapshot) != p.session {
 		p.Refresh(e)
-	} else if !p.loading && p.unanswered() && !p.lastFrame.IsZero() && gtx.Now.Sub(p.lastFrame) > revisitGap {
+	} else if !p.loading && (p.unanswered() || model.ProviderOf(p.route.ID) == model.ProviderLocal) && !p.lastFrame.IsZero() && gtx.Now.Sub(p.lastFrame) > revisitGap {
 		p.Refresh(e)
 	}
 	p.lastFrame = gtx.Now
@@ -216,6 +216,9 @@ func (p *Page) Layout(gtx layout.Context, e *env.Env) layout.Dimensions {
 				}
 				// Centred in the room under the hero, scrolling when there is none.
 				gtx.Constraints.Min.Y = max(0, viewport-p.heroHeight)
+				if model.ProviderOf(p.route.ID) == model.ProviderLocal {
+					return widgets.EmptyState(e, look.Icon.Folder, "No playable local tracks", "Check the paths in the playlist and rescan your music folders.")(gtx)
+				}
 				if p.unanswered() {
 					// the daemon answered with nothing at all: say so and offer to ask again
 					p.reload.Kind, p.reload.Icon, p.reload.Label = kit.PlaqueQuiet, look.Icon.Refresh, "Reload"
@@ -648,7 +651,7 @@ func playlistKind(id string) string {
 	case model.OnRepeatPlaylistID, model.RecentlyPlayedPlaylistID, model.RediscoverPlaylistID:
 		return "Smart playlist"
 	}
-	if isDevice(id) {
+	if isDevice(id) || model.ProviderOf(id) == model.ProviderLocal {
 		return "Local playlist"
 	}
 	return "Playlist"

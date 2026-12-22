@@ -13,6 +13,7 @@ import (
 	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/anim"
 	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/kit"
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/env"
+	"github.com/ryoku-dev/ryotunes/internal/client/ui/pages/library"
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/sheet"
 )
 
@@ -95,6 +96,18 @@ func (partPage) Masthead() (string, string, float32) { return "Songs", "曲", .2
 type numberedPage struct{ fakePage }
 
 func (numberedPage) Masthead() (string, string, string, float32) { return "05.3", "Sound", "音", .5 }
+
+func TestLocalSourceInSheet(t *testing.T) {
+	route := env.Route{Kind: env.RouteLibrary, Params: "local"}
+	head, _ := pageSheet(route, library.New(route), "YouTube Music")
+	if head.Provider != "Local files" {
+		t.Fatal(head.Provider)
+	}
+	head, _ = pageSheet(env.Route{Kind: env.RoutePlaylist, ID: "LOCALPLAYLIST:/Mix.m3u"}, fakePage{}, "Spotify")
+	if head.Provider != "Local files" {
+		t.Fatal(head.Provider)
+	}
+}
 
 func TestPageSheetReadsThePagesPart(t *testing.T) {
 	head, progress := pageSheet(env.Route{Kind: env.RouteAlbum}, fakePage{}, "YouTube Music")

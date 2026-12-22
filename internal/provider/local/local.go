@@ -52,6 +52,7 @@ type Index interface {
 	UpsertLocalTrack(LocalTrack) error
 	DeleteLocalTrack(path string) error
 	AllLocalTracks() ([]LocalTrack, error)
+	HasLocalTrack(path string) (bool, error)
 	LocalTracksByAlbum(albumKey string) ([]LocalTrack, error)
 	PruneMissingLocalTracks(foundPaths []string) ([]string, error)
 	LocalFolders() ([]string, error)
@@ -207,6 +208,9 @@ func (p *Provider) Playlist(ctx context.Context, id string, _ model.PlaylistSort
 	if err := ctx.Err(); err != nil {
 		return model.PlaylistPage{}, err
 	}
+	if strings.HasPrefix(id, filePlaylistPrefix) {
+		return p.scanner.playlists.Load().page(id)
+	}
 	if !strings.HasPrefix(id, model.LocalPlaylistPrefix) {
 		return model.PlaylistPage{}, sourceprovider.ErrNotFound
 	}
@@ -286,16 +290,9 @@ func (p *Provider) Resolve(ctx context.Context, track model.Track, _ model.Quali
 	if !ok {
 		return model.Stream{}, sourceprovider.ErrNotFound
 	}
-	all, err := p.index.AllLocalTracks()
+	indexed, err := p.index.HasLocalTrack(path)
 	if err != nil {
 		return model.Stream{}, err
-	}
-	indexed := false
-	for _, candidate := range all {
-		if candidate.Path == path {
-			indexed = true
-			break
-		}
 	}
 	if !indexed {
 		return model.Stream{}, sourceprovider.ErrNotFound
@@ -311,7 +308,7 @@ func (p *Provider) Resolve(ctx context.Context, track model.Track, _ model.Quali
 	return model.Stream{URL: (&url.URL{Scheme: "file", Path: path}).String()}, nil
 }
 
-// Next returns the remaining tracks in the seed's album or untagged folder group.
+// Next continues the album first, then the same artist or other local music.
 func (p *Provider) Next(ctx context.Context, seed model.Track, played []string) ([]model.Track, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
@@ -357,6 +354,20 @@ func (p *Provider) Next(ctx context.Context, seed model.Track, played []string) 
 		}
 		if _, duplicate := seen[id]; !duplicate {
 			out = append(out, trackToModel(candidate))
+		}
+	}
+	if len(out) == 0 {
+		for _, candidate := range all {
+			if _, played := seen[SongID(candidate.Path)]; !played && candidate.Artist == current.Artist && current.Artist != UnknownArtist {
+				out = append(out, trackToModel(candidate))
+			}
+		}
+	}
+	if len(out) == 0 {
+		for _, candidate := range all {
+			if _, played := seen[SongID(candidate.Path)]; !played {
+				out = append(out, trackToModel(candidate))
+			}
 		}
 	}
 	return out, nil

@@ -17,6 +17,7 @@ import (
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/env"
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/look"
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/sheet"
+	"github.com/ryoku-dev/ryotunes/internal/model"
 )
 
 // The sheet inside the page pane, in dp, as the Hub sets it (Hub.qml:929-982): the
@@ -347,6 +348,9 @@ func pageSheet(route env.Route, page env.Page, provider string) (sheet.Page, flo
 			part, gloss = ownPart, ownGloss
 		}
 		progress = ownProgress
+	}
+	if route.Kind == env.RouteLibrary && part == "Local" || model.ProviderOf(route.ID) == model.ProviderLocal {
+		provider = look.ProviderName(model.ProviderLocal)
 	}
 	return sheet.Page{Place: place, Part: part, PartGloss: gloss, Provider: provider}, progress
 }

@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"math"
+	"strings"
 
 	"github.com/ryoku-dev/ryotunes/internal/model"
 	"github.com/ryoku-dev/ryotunes/internal/protocol"
@@ -278,6 +279,9 @@ func rateOnDevice(ctx context.Context, a *App, p protocol.RateParams) error {
 }
 
 func providerForID(a *App, id string) provider.Provider {
+	if strings.HasPrefix(id, model.LocalPlaylistPrefix) && a.Local != nil {
+		return a.Local
+	}
 	if p, ok := a.Providers.ForTrack(id); ok {
 		return p
 	}
