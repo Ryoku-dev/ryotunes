@@ -288,6 +288,7 @@ func (c *Client) SignOut() error {
 	c.mu.Lock()
 	c.cookie, c.dataSync, c.identity = "", "", ""
 	clear(c.playbackPings)
+	c.clearYTDLPPreference()
 	c.cookieSource = nil
 	c.account = model.Account{}
 	c.mu.Unlock()

@@ -78,6 +78,8 @@ type Client struct {
 	lastVisitorTry time.Time
 	cipher         cipherState
 	playbackPings  map[string]rememberedPing
+	preferYTDLP    bool
+	ytdlpStreams   map[string]struct{}
 
 	signInMu  sync.Mutex
 	signingIn bool
@@ -135,7 +137,7 @@ func New(o Options) (*Client, error) {
 	c := &Client{
 		kv: o.KV, http: hc, log: o.Log, bus: o.Bus, apiBase: strings.TrimRight(o.APIBase, "/") + "/",
 		dataDir: o.DataDir, cookies: o.Cookies, proxy: o.Proxy,
-		disabled: parseDisabled(o.DisabledStreamClients), playbackPings: make(map[string]rememberedPing),
+		disabled: parseDisabled(o.DisabledStreamClients), playbackPings: make(map[string]rememberedPing), ytdlpStreams: make(map[string]struct{}),
 		ctx: clientCtx, cancel: cancel,
 	}
 	c.cookie, _ = o.KV.Get(cookieKey)

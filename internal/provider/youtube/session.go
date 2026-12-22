@@ -300,6 +300,7 @@ func (c *Client) markSessionRejected(rejected string) (bool, error) {
 	}
 	c.cookie = ""
 	clear(c.playbackPings)
+	c.clearYTDLPPreference()
 	c.dataSync = ""
 	c.identity = ""
 	c.account = model.Account{}

@@ -61,41 +61,48 @@ type playerResponse struct {
 // Resolve returns a playable audio stream, falling back to yt-dlp after direct clients.
 func (c *Client) Resolve(ctx context.Context, track model.Track, quality model.Quality) (model.Stream, error) {
 	c.rememberPlaybackPing(track.VideoID, model.PlaybackPing{})
-	order := ordinaryStreamClients
-	if track.IsUpload {
-		order = uploadStreamClients
-	}
+	c.forgetYTDLPStream(track.VideoID)
 	c.mu.RLock()
-	disabled := make(map[string]bool, len(c.disabled))
-	for key, value := range c.disabled {
-		disabled[key] = value
-	}
+	preferYTDLP := c.preferYTDLP && c.cookie != ""
 	c.mu.RUnlock()
 	botGated := false
 	var failures []error
-	for _, key := range order {
-		cfg := clients[string(key)]
-		if disabled[string(key)] || cfg.poTokens {
-			continue
+	if !preferYTDLP {
+		order := ordinaryStreamClients
+		if track.IsUpload {
+			order = uploadStreamClients
 		}
-		stream, response, err := c.resolveClient(ctx, cfg, track.VideoID, quality)
-		if err == nil {
-			err = c.opensLikeMPV(ctx, stream)
+		c.mu.RLock()
+		disabled := make(map[string]bool, len(c.disabled))
+		for key, value := range c.disabled {
+			disabled[key] = value
 		}
-		if err == nil {
-			c.rememberPlaybackPing(track.VideoID, playbackPing(response, cfg.key))
-			return stream, nil
+		c.mu.RUnlock()
+		for _, key := range order {
+			cfg := clients[string(key)]
+			if disabled[string(key)] || cfg.poTokens {
+				continue
+			}
+			stream, response, err := c.resolveClient(ctx, cfg, track.VideoID, quality)
+			if err == nil {
+				err = c.opensLikeMPV(ctx, stream)
+			}
+			if err == nil {
+				c.rememberPlaybackPing(track.VideoID, playbackPing(response, cfg.key))
+				return stream, nil
+			}
+			if errors.Is(err, provider.ErrBotGated) {
+				botGated = true
+			}
+			failures = append(failures, err)
 		}
-		if errors.Is(err, provider.ErrBotGated) {
-			botGated = true
-		}
-		failures = append(failures, err)
 	}
 	stream, err := c.resolveYTDLP(ctx, track.VideoID, quality)
 	if err == nil {
 		err = c.opensLikeMPV(ctx, stream)
 	}
 	if err == nil {
+		c.rememberYTDLPStream(track.VideoID)
 		return stream, nil
 	}
 	failures = append(failures, err)

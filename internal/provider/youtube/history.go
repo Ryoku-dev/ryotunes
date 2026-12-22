@@ -71,7 +71,36 @@ func (c *Client) PlaybackPing(ctx context.Context, track model.Track) (model.Pla
 	if !signedIn {
 		return model.PlaybackPing{}, nil
 	}
+	c.mu.RLock()
+	_, fromYTDLP := c.ytdlpStreams[track.VideoID]
+	c.mu.RUnlock()
+	if fromYTDLP {
+		return model.PlaybackPing{}, nil
+	}
 	return c.fetchPlaybackPing(ctx, track)
+}
+
+func (c *Client) rememberYTDLPStream(videoID string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.cookie != "" {
+		c.preferYTDLP = true
+	}
+	if c.ytdlpStreams == nil {
+		c.ytdlpStreams = make(map[string]struct{})
+	}
+	c.ytdlpStreams[videoID] = struct{}{}
+}
+
+func (c *Client) forgetYTDLPStream(videoID string) {
+	c.mu.Lock()
+	delete(c.ytdlpStreams, videoID)
+	c.mu.Unlock()
+}
+
+func (c *Client) clearYTDLPPreference() {
+	c.preferYTDLP = false
+	clear(c.ytdlpStreams)
 }
 
 func (c *Client) fetchPlaybackPing(ctx context.Context, track model.Track) (model.PlaybackPing, error) {
