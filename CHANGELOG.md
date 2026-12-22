@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Media keys keep working on the first and last song: Previous restarts the first one and Next wraps round while repeat is on, instead of skipping in another player.
 - Drag any row in the queue, on any part of it, to move it; the rows open a gap where it will land. Moving a suggested song into Up next keeps it. The queue also fills in artist names missing from suggestions saved by older versions.
 - With Autoplay on, a song's radio is ready before the song ends, and it no longer repeats songs you queued. Turning Autoplay off stops at the last song you chose.
 - Playlists can be saved and opened as M3U and M3U8 for local files, and M3U playlists inside your watched folders appear under Library, Local.

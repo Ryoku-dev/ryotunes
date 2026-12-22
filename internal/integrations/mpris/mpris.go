@@ -250,11 +250,23 @@ func (s *Service) Update(playback model.PlaybackSnapshot, queue model.QueueSnaps
 	s.setProperty(playerInterface, "Shuffle", queue.Shuffle)
 	hasTrack := playback.Now != nil
 	hasQueuePosition := queue.CurrentIndex >= 0 && queue.CurrentIndex < len(queue.Items)
+	canGoNext, canGoPrevious := skipsFor(queue)
 	s.setProperty(playerInterface, "CanPlay", hasTrack || hasQueuePosition)
 	s.setProperty(playerInterface, "CanPause", hasTrack)
 	s.setProperty(playerInterface, "CanSeek", hasTrack && playback.Duration > 0)
-	s.setProperty(playerInterface, "CanGoPrevious", hasQueuePosition && queue.CurrentIndex > 0)
-	s.setProperty(playerInterface, "CanGoNext", hasQueuePosition && queue.CurrentIndex+1 < len(queue.Items))
+	s.setProperty(playerInterface, "CanGoPrevious", canGoPrevious)
+	s.setProperty(playerInterface, "CanGoNext", canGoNext)
+}
+
+// skipsFor reports which skips the queue acts on. Clients such as playerctl pass a
+// player over when these are false, so they must match Queue.Next and Queue.Prev:
+// next wraps while repeat is on, and previous restarts the song on the first row.
+func skipsFor(queue model.QueueSnapshot) (next, previous bool) {
+	if queue.CurrentIndex < 0 || queue.CurrentIndex >= len(queue.Items) {
+		return false, false
+	}
+	repeats := queue.Repeat == model.RepeatAll || queue.Repeat == model.RepeatOne
+	return repeats || queue.CurrentIndex+1 < len(queue.Items), true
 }
 
 func (s *Service) setProperty(iface, name string, value any) {
