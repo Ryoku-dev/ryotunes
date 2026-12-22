@@ -118,7 +118,7 @@ github.com/xlab/vorbis-go v0.0.0-20210911202351-b5b85f1ec645
   SPDX: MIT
   License file: release/notices/xlab-vorbis-go.LICENSE
 
-golang.org/x/crypto v0.46.0
+golang.org/x/crypto v0.60.0
   SPDX: BSD-3-Clause
   License file: golang.org/x/crypto/LICENSE
 
@@ -134,7 +134,7 @@ golang.org/x/image v0.47.0
   SPDX: BSD-3-Clause
   License file: golang.org/x/image/LICENSE
 
-golang.org/x/net v0.48.0
+golang.org/x/net v0.64.0
   SPDX: BSD-3-Clause
   License file: golang.org/x/net/LICENSE
 
@@ -142,11 +142,11 @@ golang.org/x/oauth2 v0.37.0
   SPDX: BSD-3-Clause
   License file: golang.org/x/oauth2/LICENSE
 
-golang.org/x/sys v0.49.0
+golang.org/x/sys v0.50.0
   SPDX: BSD-3-Clause
   License file: golang.org/x/sys/LICENSE
 
-golang.org/x/text v0.43.0
+golang.org/x/text v0.44.0
   SPDX: BSD-3-Clause
   License file: golang.org/x/text/LICENSE
 
@@ -3203,7 +3203,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 
 --------------------------------------------------------------------------------
-golang.org/x/crypto v0.46.0
+golang.org/x/crypto v0.60.0
 SPDX: BSD-3-Clause
 Source: golang.org/x/crypto/LICENSE
 --------------------------------------------------------------------------------
@@ -3339,7 +3339,7 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 --------------------------------------------------------------------------------
-golang.org/x/net v0.48.0
+golang.org/x/net v0.64.0
 SPDX: BSD-3-Clause
 Source: golang.org/x/net/LICENSE
 --------------------------------------------------------------------------------
@@ -3407,7 +3407,7 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 --------------------------------------------------------------------------------
-golang.org/x/sys v0.49.0
+golang.org/x/sys v0.50.0
 SPDX: BSD-3-Clause
 Source: golang.org/x/sys/LICENSE
 --------------------------------------------------------------------------------
@@ -3441,7 +3441,7 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 --------------------------------------------------------------------------------
-golang.org/x/text v0.43.0
+golang.org/x/text v0.44.0
 SPDX: BSD-3-Clause
 Source: golang.org/x/text/LICENSE
 --------------------------------------------------------------------------------
