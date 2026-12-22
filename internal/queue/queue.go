@@ -57,6 +57,7 @@ type Queue struct {
 	lastBlobFP       string
 	generation       uint64
 	pendingStart     *playbackStart
+	loading          *trackLoad
 
 	ctx         context.Context
 	cancel      context.CancelFunc
@@ -474,7 +475,7 @@ func (q *Queue) Next(ctx context.Context) error {
 	}
 	if q.extendAutoplay(ctx) > 0 {
 		q.mu.Lock()
-		index = q.state.current + 1
+		index = q.targetLocked() + 1
 		q.mu.Unlock()
 		return q.playIndex(ctx, index, false)
 	}
@@ -483,12 +484,14 @@ func (q *Queue) Next(ctx context.Context) error {
 
 // Prev restarts after five seconds; otherwise it moves to the previous row.
 func (q *Queue) Prev(ctx context.Context) error {
-	if q.player.Position() >= previousRestart.Seconds() {
+	q.mu.Lock()
+	loading := q.loading != nil
+	index := max(0, q.targetLocked()-1)
+	q.mu.Unlock()
+	// while a skip loads, the position still belongs to the song being left
+	if !loading && q.player.Position() >= previousRestart.Seconds() {
 		return q.Seek(0)
 	}
-	q.mu.Lock()
-	index := max(0, q.state.current-1)
-	q.mu.Unlock()
 	return q.playIndex(ctx, index, false)
 }
 
@@ -589,8 +592,12 @@ func (q *Queue) PlayTransport(ctx context.Context) error {
 	q.mu.Lock()
 	has := len(q.state.items) > 0
 	index := q.state.current
+	loading := q.loading != nil
+	if loading {
+		q.loading.paused = false
+	}
 	q.mu.Unlock()
-	if q.player.Idle() && has {
+	if q.player.Idle() && has && !loading {
 		return q.playIndex(ctx, index, false)
 	}
 	return q.player.Play()
@@ -598,6 +605,11 @@ func (q *Queue) PlayTransport(ctx context.Context) error {
 
 // Pause pauses playback and flushes its restorable position.
 func (q *Queue) Pause() error {
+	q.mu.Lock()
+	if q.loading != nil {
+		q.loading.paused = true
+	}
+	q.mu.Unlock()
 	if err := q.player.Pause(); err != nil {
 		return err
 	}
@@ -610,11 +622,24 @@ func (q *Queue) TogglePause(ctx context.Context) error {
 	if q.player.Idle() {
 		return q.PlayTransport(ctx)
 	}
+	q.mu.Lock()
+	if q.loading != nil {
+		q.loading.paused = !q.player.Paused()
+	}
+	q.mu.Unlock()
 	return q.player.TogglePause()
 }
 
-// Stop stops playback.
-func (q *Queue) Stop() error { return q.player.Stop() }
+// Stop stops playback and drops a song that is still loading.
+func (q *Queue) Stop() error {
+	q.mu.Lock()
+	if q.loading != nil {
+		q.loading.cancel()
+		q.loading = nil
+	}
+	q.mu.Unlock()
+	return q.player.Stop()
+}
 
 // Seek seeks to a finite non-negative position.
 func (q *Queue) Seek(position float64) error {
