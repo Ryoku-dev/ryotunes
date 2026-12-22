@@ -1,15 +1,18 @@
 package chrome
 
 import (
+	"bytes"
 	"image"
 	"os"
 	"testing"
 	"time"
 
 	"gioui.org/f32"
+	"gioui.org/gpu/headless"
 	"gioui.org/io/key"
 	"gioui.org/io/pointer"
 	"gioui.org/layout"
+	"gioui.org/op"
 
 	"github.com/ryoku-dev/ryotunes/internal/client/state"
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/env"
@@ -84,6 +87,77 @@ func TestVolumeKeysAndWheelAreExact(t *testing.T) {
 	if volume.target != 70 || !sameFraction(last, .7) {
 		t.Fatalf("three notches up from 55 settled at %d showing %v, want 70", volume.target, last)
 	}
+
+	for _, step := range []struct{ dx, want float32 }{{1, .75}, {-1, .70}} {
+		h.router.Queue(pointer.Event{Kind: pointer.Scroll, Source: pointer.Mouse, PointerID: 1, Position: at, Scroll: f32.Pt(step.dx*wheelNotch(), 0)})
+		h.frame(draw)
+		if shown := volume.scrubber.Shown(); !sameFraction(shown, step.want) {
+			t.Fatalf("horizontal scroll %v: showing %v, want %v", step.dx, shown, step.want)
+		}
+	}
+}
+
+func TestVolumeBubbleAboveSlider(t *testing.T) {
+	h := newPlayerHarness(t)
+	e := &env.Env{Th: h.theme, Overlays: new(look.Overlays), Store: state.New(protocol.Snapshot{
+		Playback: model.PlaybackSnapshot{Volume: 40},
+	})}
+	var volume volumeControl
+	// Render just the space above the control, including deferred paint.
+	w, err := headless.NewWindow(160, 80)
+	if err != nil {
+		t.Skip(err)
+	}
+	defer w.Release()
+	pixels := func(ops *op.Ops) []byte {
+		t.Helper()
+		img := image.NewRGBA(image.Rectangle{Max: w.Size()})
+		if err := w.Frame(ops); err != nil {
+			t.Fatal(err)
+		}
+		if err := w.Screenshot(img); err != nil {
+			t.Fatal(err)
+		}
+		var pill []byte
+		for y := 0; y < 58; y++ {
+			pill = append(pill, img.Pix[y*img.Stride+36*4:(y+1)*img.Stride]...)
+		}
+		return pill
+	}
+	var ref layout.Context
+	draw := func(gtx layout.Context) {
+		ref = gtx
+		defer op.Offset(image.Pt(0, 48)).Push(gtx.Ops).Pop()
+		gtx.Constraints = layout.Constraints{Max: image.Pt(160, 32)}
+		volume.Layout(gtx, e, 96)
+	}
+	h.frame(draw)
+	check := func(ev pointer.Event, want string) {
+		t.Helper()
+		h.router.Queue(ev)
+		h.frame(draw)
+		ref.Ops = new(op.Ops)
+		// The volume pill stays just above the cursor, even at the slider ends.
+		look.Bubble(ref, h.theme, image.Pt(int(ev.Position.X), int(ev.Position.Y)), want, 1)
+		if !bytes.Equal(pixels(&h.ops), pixels(ref.Ops)) {
+			t.Fatalf("%v: expected %q above the slider", ev.Kind, want)
+		}
+	}
+	at := f32.Pt(60, 64)
+	check(pointer.Event{Kind: pointer.Move, Position: f32.Pt(95, 60)}, "40%")
+	check(pointer.Event{Kind: pointer.Move, Position: f32.Pt(95, 72)}, "40%")
+	check(pointer.Event{Kind: pointer.Move, Position: f32.Pt(126, 60)}, "40%")
+	check(pointer.Event{Kind: pointer.Move, Position: at}, "40%")
+	check(pointer.Event{Kind: pointer.Press, Buttons: pointer.ButtonPrimary, Position: at}, "25%")
+	at.X = 108
+	check(pointer.Event{Kind: pointer.Move, Buttons: pointer.ButtonPrimary, Position: at}, "75%")
+	check(pointer.Event{Kind: pointer.Release, Position: at}, "75%")
+	check(pointer.Event{Kind: pointer.Scroll, Position: at, Scroll: f32.Pt(wheelNotch(), 0)}, "80%")
+	// Wheel volume keeps the bubble until the notch settles, even if the pointer leaves.
+	h.advance(300 * time.Millisecond)
+	check(pointer.Event{Kind: pointer.Move, Position: f32.Pt(150, 64)}, "")
+	h.advance(time.Second)
+	check(pointer.Event{Kind: pointer.Move, Position: f32.Pt(151, 64)}, "")
 }
 
 // fractionNoise is float32 rounding in sums of steps; a backward move by the

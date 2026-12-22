@@ -13,6 +13,10 @@ import (
 
 // Bubble draws deferred mono detail above a local point.
 func Bubble(gtx layout.Context, th *Theme, at image.Point, value string, alpha float32) {
+	bubble(gtx, th, at, value, alpha, true)
+}
+
+func bubble(gtx layout.Context, th *Theme, at image.Point, value string, alpha float32, clampToControl bool) {
 	alpha = min(max(alpha, 0), 1)
 	if value == "" || alpha <= 0 {
 		return
@@ -27,8 +31,10 @@ func Bubble(gtx layout.Context, th *Theme, at image.Point, value string, alpha f
 	content := record.Stop()
 
 	x := at.X - dimensions.Size.X/2
-	maximumX := max(0, gtx.Constraints.Max.X-dimensions.Size.X)
-	x = min(max(x, 0), maximumX)
+	if clampToControl {
+		maximumX := max(0, gtx.Constraints.Max.X-dimensions.Size.X)
+		x = min(max(x, 0), maximumX)
+	}
 	y := at.Y - gtx.Dp(8) - dimensions.Size.Y
 	overlay := op.Record(gtx.Ops)
 	opacity := paint.PushOpacity(gtx.Ops, alpha)
