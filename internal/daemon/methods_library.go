@@ -27,6 +27,7 @@ func init() {
 	register(protocol.MethodGetLocalLibrary, typed(getLocalLibrary))
 	register(protocol.MethodAddLocalFolder, typed(addLocalFolder))
 	register(protocol.MethodRemoveLocalFolder, typed(removeLocalFolder))
+	register(protocol.MethodExcludeLocalFolder, typed(excludeLocalFolder))
 	register(protocol.MethodPlaylistIndex, typed(playlistIndex))
 	register(protocol.MethodSyncPlaylistIndex, typed(syncPlaylistIndex))
 	register(protocol.MethodPlayCounts, typed(playCounts))
@@ -150,6 +151,11 @@ func addLocalFolder(ctx context.Context, a *App, p protocol.PathParams) (model.L
 }
 func removeLocalFolder(ctx context.Context, a *App, p protocol.PathParams) (model.LocalLibrary, error) {
 	return a.RemoveLocalFolder(ctx, p.Path)
+}
+func excludeLocalFolder(ctx context.Context, a *App, p protocol.PathParams) (model.LocalLibrary, error) {
+	return a.scanLocal(ctx, func() (model.LocalLibrary, error) {
+		return a.Local.ExcludeFolder(ctx, p.Path)
+	})
 }
 func playlistIndex(_ context.Context, a *App, _ protocol.Null) (model.PlaylistIndex, error) {
 	return a.Store.PlaylistIndex()

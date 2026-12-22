@@ -11,8 +11,10 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 	"unicode/utf8"
 
@@ -56,6 +58,8 @@ type Index interface {
 	PruneMissingLocalTracks(foundPaths []string) ([]string, error)
 	LocalFolders() ([]string, error)
 	SetLocalFolders([]string) error
+	ExcludedFolders() ([]string, error)
+	SetExcludedFolders([]string) error
 	LocalScanVersion() (string, error)
 	SetLocalScanVersion(string) error
 	LocalPlaylists() ([]model.DevicePlaylist, error)
@@ -82,6 +86,7 @@ type Provider struct {
 	index   Index
 	scanner *Scanner
 	log     *slog.Logger
+	scanMu  sync.Mutex
 }
 
 // New creates a local provider without scanning the filesystem.
@@ -373,11 +378,15 @@ func (p *Provider) Account(context.Context) (model.Account, error) {
 
 // LocalLibrary scans on demand and returns the complete wire catalogue.
 func (p *Provider) LocalLibrary(ctx context.Context) (model.LocalLibrary, error) {
+	p.scanMu.Lock()
+	defer p.scanMu.Unlock()
 	return p.scanner.Scan(ctx)
 }
 
 // AddFolder validates, canonicalizes, stores, and scans a music root.
 func (p *Provider) AddFolder(ctx context.Context, raw string) (model.LocalLibrary, error) {
+	p.scanMu.Lock()
+	defer p.scanMu.Unlock()
 	path, err := canonicalMusicFolder(raw)
 	if err != nil {
 		return model.LocalLibrary{}, err
@@ -386,9 +395,18 @@ func (p *Provider) AddFolder(ctx context.Context, raw string) (model.LocalLibrar
 	if err != nil {
 		return model.LocalLibrary{}, err
 	}
+	dirs, err := p.index.ExcludedFolders()
+	if err != nil {
+		return model.LocalLibrary{}, err
+	}
+	if slices.Contains(dirs, path) {
+		if err := p.index.SetExcludedFolders(slices.DeleteFunc(dirs, func(d string) bool { return d == path })); err != nil {
+			return model.LocalLibrary{}, err
+		}
+	}
 	for _, folder := range folders {
 		if pathWithin(path, folder) {
-			return p.LocalLibrary(ctx)
+			return p.scanner.Scan(ctx)
 		}
 	}
 	kept := folders[:0]
@@ -401,11 +419,22 @@ func (p *Provider) AddFolder(ctx context.Context, raw string) (model.LocalLibrar
 	if err := p.index.SetLocalFolders(kept); err != nil {
 		return model.LocalLibrary{}, err
 	}
-	return p.LocalLibrary(ctx)
+	return p.scanner.Scan(ctx)
 }
 
 // RemoveFolder removes a stored root even when it is no longer mounted, then scans.
 func (p *Provider) RemoveFolder(ctx context.Context, raw string) (model.LocalLibrary, error) {
+	return p.removeFolder(ctx, raw, false)
+}
+
+// ExcludeFolder hides a nested directory, refusing to unwatch a root even through an alias.
+func (p *Provider) ExcludeFolder(ctx context.Context, raw string) (model.LocalLibrary, error) {
+	return p.removeFolder(ctx, raw, true)
+}
+
+func (p *Provider) removeFolder(ctx context.Context, raw string, excludeOnly bool) (model.LocalLibrary, error) {
+	p.scanMu.Lock()
+	defer p.scanMu.Unlock()
 	path := strings.TrimSpace(raw)
 	if path == "" {
 		return model.LocalLibrary{}, errors.New("Choose a music folder.")
@@ -420,6 +449,26 @@ func (p *Provider) RemoveFolder(ctx context.Context, raw string) (model.LocalLib
 	if err != nil {
 		return model.LocalLibrary{}, err
 	}
+	for _, root := range folders {
+		if path != root && pathWithin(path, root) {
+			if _, err := canonicalMusicFolder(path); err != nil {
+				return model.LocalLibrary{}, err
+			}
+			dirs, err := p.index.ExcludedFolders()
+			if err != nil {
+				return model.LocalLibrary{}, err
+			}
+			if !slices.Contains(dirs, path) {
+				if err := p.index.SetExcludedFolders(append(dirs, path)); err != nil {
+					return model.LocalLibrary{}, err
+				}
+			}
+			return p.scanner.Scan(ctx)
+		}
+	}
+	if excludeOnly {
+		return model.LocalLibrary{}, errors.New("Choose a subfolder of a watched music folder.")
+	}
 	kept := folders[:0]
 	for _, folder := range folders {
 		if folder != path && folder != raw {
@@ -429,7 +478,7 @@ func (p *Provider) RemoveFolder(ctx context.Context, raw string) (model.LocalLib
 	if err := p.index.SetLocalFolders(kept); err != nil {
 		return model.LocalLibrary{}, err
 	}
-	return p.LocalLibrary(ctx)
+	return p.scanner.Scan(ctx)
 }
 
 // ForgetMissing deletes one missing file and returns the local-changed payload.
@@ -680,7 +729,7 @@ func canonicalMusicFolder(raw string) (string, error) {
 
 func pathWithin(path, root string) bool {
 	rel, err := filepath.Rel(root, path)
-	return err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
+	return err == nil && filepath.IsLocal(rel)
 }
 
 func playlistTitle(raw string) (string, error) {

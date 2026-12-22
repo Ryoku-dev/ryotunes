@@ -78,12 +78,29 @@ func (s *Store) ReorderLocalPlaylistTrack(playlistID, trackID string, position i
 	tracks = append(tracks, model.Track{})
 	copy(tracks[position+1:], tracks[position:len(tracks)-1])
 	tracks[position] = moved
+	// Tracks in excluded folders are not in tracks. They keep their places, and
+	// the visible ones fill the rest in their new order.
+	all, err := s.localPlaylistTracks(playlistID, nil)
+	if err != nil {
+		return err
+	}
+	visible := make(map[string]bool, len(tracks))
+	for _, track := range tracks {
+		visible[track.VideoID] = true
+	}
+	next := 0
+	for i := range all {
+		if visible[all[i].VideoID] && next < len(tracks) {
+			all[i] = tracks[next]
+			next++
+		}
+	}
 	tx, err := s.db.Begin()
 	if err != nil {
 		return fmt.Errorf("begin local playlist reorder: %w", err)
 	}
 	defer tx.Rollback()
-	for i, track := range tracks {
+	for i, track := range all {
 		if _, err := tx.Exec("UPDATE local_playlist_tracks SET position=? WHERE playlist_id=? AND video_id=?", i, playlistID, track.VideoID); err != nil {
 			return fmt.Errorf("reorder local playlist track: %w", err)
 		}
