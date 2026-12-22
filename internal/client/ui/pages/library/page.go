@@ -305,9 +305,9 @@ func (p *Page) Layout(gtx layout.Context, e *env.Env) layout.Dimensions {
 	}
 
 	var dims layout.Dimensions
-	if p.loading && len(p.playlistItems)+len(p.liked)+len(p.albums)+len(p.artists) == 0 {
+	if p.selected != 4 && p.loading && len(p.playlistItems)+len(p.liked)+len(p.albums)+len(p.artists) == 0 {
 		dims = widgets.Loading(e, widgets.LoadingGrid)(gtx)
-	} else if p.errText != "" && len(p.playlistItems)+len(p.liked)+len(p.albums)+len(p.artists) == 0 && !p.libraryNeedsSignIn(e) {
+	} else if p.selected != 4 && p.errText != "" && len(p.playlistItems)+len(p.liked)+len(p.albums)+len(p.artists) == 0 && !p.libraryNeedsSignIn(e) {
 		dims = widgets.Failed(e, p.errText, &p.retry)(gtx)
 	} else {
 		dims = p.layoutPage(gtx, e)
@@ -412,21 +412,32 @@ func (p *Page) layoutPage(gtx layout.Context, e *env.Env) layout.Dimensions {
 func (p *Page) layoutHeader(gtx layout.Context, e *env.Env) layout.Dimensions {
 	p.header.Place = sheet.Library
 	p.header.Part, p.header.PartGloss = libraryTabs[p.selected], libraryTabGlosses[p.selected]
+	if p.selected == 4 {
+		p.strip.Set(0, "Playlists", len(p.local.Playlists), false)
+		p.strip.Set(1, "Songs", len(p.local.Songs), false)
+		p.strip.Set(2, "Albums", len(p.local.Albums), false)
+		p.strip.Set(3, "Artists", len(p.local.Artists), false)
+		p.strip.Set(4, "Folders", len(p.local.Folders), false)
+		p.strip.Len(5)
+		p.header.Specs = p.strip.Specs(e.Th, !p.localLoading)
+		return p.header.Layout(gtx, e, "Library", p.lead(), nil)
+	}
 	p.strip.Set(0, "Playlists", len(p.playlistItems), false)
 	p.strip.Set(1, "Songs", len(p.liked), false)
 	p.strip.Set(2, "Albums", len(p.albums), false)
 	p.strip.Set(3, "Artists", len(p.artists), false)
-	strip := 4
-	if p.localLoaded && !p.localLoading {
-		p.strip.Set(4, "Folders", len(p.local.Folders), false)
-		strip = 5
-	}
-	p.strip.Len(strip)
+	p.strip.Len(4)
 	p.header.Specs = p.strip.Specs(e.Th, !p.loading || len(p.playlistItems)+len(p.liked)+len(p.albums)+len(p.artists) > 0)
 	return p.header.Layout(gtx, e, "Library", p.lead(), nil)
 }
 
 func (p *Page) lead() string {
+	if p.selected == 4 {
+		return "Files on this computer · M3U, M3U8 and M3UP playlists in watched folders"
+	}
+	if p.selected == 1 && p.provider != model.ProviderLocal {
+		return "Songs liked on " + look.ProviderName(p.provider)
+	}
 	if p.provider == model.ProviderLocal {
 		return "The music in your folders and the playlists you keep on this computer."
 	}
@@ -555,7 +566,7 @@ func (p *Page) elementCount(gtx layout.Context, e *env.Env) int {
 		}
 		return 2 + p.artistsGrid.Rows(inner, len(p.filteredCards))
 	default:
-		return 2 + p.localElementCount()
+		return 2 + p.localElementCount(inner)
 	}
 }
 
@@ -621,7 +632,7 @@ func (p *Page) trackSource() []model.Track {
 	return p.liked
 }
 
-func (p *Page) localElementCount() int {
+func (p *Page) localElementCount(inner int) int {
 	if p.localLoading && len(p.local.Folders)+len(p.local.Songs) == 0 || p.localError != "" && len(p.local.Folders)+len(p.local.Songs) == 0 {
 		return 1
 	}
@@ -634,7 +645,11 @@ func (p *Page) localElementCount() int {
 	if len(p.filteredTracks) > 0 {
 		trackRows += len(p.filteredTracks)
 	}
-	return 1 + folderRows + trackRows
+	count := 1 + folderRows + trackRows
+	if len(p.filteredCards) > 0 {
+		count += 1 + p.playlistsGrid.Rows(inner, len(p.filteredCards))
+	}
+	return count
 }
 
 func (p *Page) layoutLocalElement(gtx layout.Context, e *env.Env, index int) layout.Dimensions {
@@ -660,8 +675,11 @@ func (p *Page) layoutLocalElement(gtx layout.Context, e *env.Env, index int) lay
 	}
 	if index < folderRows {
 		// The local empty state below brings its own gap.
-		stateNext := index+1 == folderRows && len(p.filteredTracks) == 0
+		stateNext := index+1 == folderRows && len(p.filteredTracks) == 0 && len(p.filteredCards) == 0
 		if len(folders) == 0 {
+			if len(p.local.Folders) > 0 {
+				return layout.Dimensions{}
+			}
 			bottom := unit.Dp(21)
 			if stateNext {
 				bottom = 0
@@ -675,7 +693,27 @@ func (p *Page) layoutLocalElement(gtx layout.Context, e *env.Env, index int) lay
 		return p.layoutFolder(gtx, e, folders[index], index == 0, index+1 == folderRows, bottom)
 	}
 	index -= folderRows
+	if len(p.filteredCards) > 0 {
+		if index == 0 {
+			return p.inset(e, 0, 13, func(gtx layout.Context) layout.Dimensions {
+				return widgets.RuledHead(gtx, e, "Local playlists", look.Count(e.Th, len(p.filteredCards)), nil)
+			})(gtx)
+		}
+		index--
+		inner := max(1, gtx.Constraints.Max.X-2*gtx.Dp(look.ContentInset(e.Th.Class)))
+		rows := p.playlistsGrid.Rows(inner, len(p.filteredCards))
+		if index < rows {
+			return p.layoutGridElement(gtx, e, &p.playlistsGrid, p.filteredCards, index)
+		}
+		index -= rows
+	}
 	if len(p.filteredTracks) == 0 {
+		if len(p.filteredCards) > 0 {
+			return layout.Dimensions{}
+		}
+		if strings.TrimSpace(p.filter.Text()) != "" {
+			return widgets.EmptyState(e, look.Icon.Folder, "No local matches", "Clear the filter to see all files and playlists.")(gtx)
+		}
 		return widgets.EmptyState(e, look.Icon.Folder, "No local music yet", "Add or rescan a folder that contains music.")(gtx)
 	}
 	return p.layoutTrackElement(gtx, e, p.filteredTracks, p.filteredIndices, "local", "Local files", &p.localTracks, index)
@@ -738,8 +776,8 @@ func (p *Page) visibleFolders() []string {
 
 func (p *Page) rebuildFilter(query string) {
 	p.filterKey = fmt.Sprintf("%d\x00%s", p.selected, strings.ToLower(strings.TrimSpace(query)))
-	p.filteredCards = p.filteredCards[:0]
-	p.filteredTracks = p.filteredTracks[:0]
+	p.filteredCards = nil
+	p.filteredTracks = nil
 	p.filteredIndices = p.filteredIndices[:0]
 	p.filteredFolders = p.filteredFolders[:0]
 	lower := strings.ToLower(strings.TrimSpace(query))
@@ -756,6 +794,7 @@ func (p *Page) rebuildFilter(query string) {
 		cards = p.artists
 	default:
 		tracks = p.local.Songs
+		cards = p.local.Playlists
 	}
 	if p.selected == 4 && lower != "" {
 		for _, folder := range p.local.Folders {

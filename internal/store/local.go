@@ -37,6 +37,13 @@ func (s *Store) DeleteLocalTrack(path string) error {
 	return nil
 }
 
+// HasLocalTrack checks the index without loading the library for each song.
+func (s *Store) HasLocalTrack(path string) (bool, error) {
+	var found bool
+	err := s.db.QueryRow("SELECT EXISTS(SELECT 1 FROM local_tracks WHERE path=?)", path).Scan(&found)
+	return found, err
+}
+
 // AllLocalTracks returns scanner rows ordered by album, disc position, and title.
 func (s *Store) AllLocalTracks() ([]providerlocal.LocalTrack, error) {
 	return s.queryLocalTracks("", nil)
@@ -303,6 +310,10 @@ func (s *Store) localPlaylistTracks(playlistID string, excluded []string) ([]mod
 		}
 		if path, ok := providerlocal.PathFromID(track.VideoID); ok && providerlocal.PathExcluded(path, excluded) {
 			continue
+		}
+		// The saved YouTube rating can belong to a different account. Let the daemon stamp it.
+		if model.ProviderOf(track.VideoID) == model.ProviderYouTube {
+			track.Rating = nil
 		}
 		out = append(out, track)
 	}

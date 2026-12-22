@@ -4,12 +4,13 @@ import "encoding/json"
 
 // LocalLibrary is the complete on-device scan result.
 type LocalLibrary struct {
-	Folders  []string     `json:"folders"`
-	Albums   []BrowseItem `json:"albums"`
-	Artists  []BrowseItem `json:"artists"`
-	Songs    []Track      `json:"songs"`
-	Removed  []string     `json:"removed"`
-	Excluded []string     `json:"excluded,omitempty"`
+	Playlists []BrowseItem `json:"playlists"`
+	Folders   []string     `json:"folders"`
+	Albums    []BrowseItem `json:"albums"`
+	Artists   []BrowseItem `json:"artists"`
+	Songs     []Track      `json:"songs"`
+	Removed   []string     `json:"removed"`
+	Excluded  []string     `json:"excluded,omitempty"`
 }
 
 // DevicePlaylist is a playlist stored only on this device.

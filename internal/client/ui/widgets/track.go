@@ -776,7 +776,7 @@ func (t *TrackTable) Row(gtx layout.Context, e *env.Env, items []model.Track, in
 	spec := tableSpec(specGTX, e, opts)
 	selected := index == t.selected
 	playing := rowPlaying(e, items[index])
-	mixed := t.listHasMixedProviders(items)
+	mixed := opts.Context == "library" || t.listHasMixedProviders(items)
 	digits := 1
 	if e.Th.Engraved() {
 		digits = ordinalDigits(len(items))
