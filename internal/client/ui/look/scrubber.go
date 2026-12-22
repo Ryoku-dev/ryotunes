@@ -27,6 +27,7 @@ const wheelSettle = 300 * time.Millisecond
 type ScrubberStyle struct {
 	Fill         color.NRGBA
 	AlwaysHandle bool
+	LevelBubble  bool
 	Bubble       func(f float32) string
 	WheelStep    float32
 	Disabled     bool
@@ -176,6 +177,9 @@ func (s *Scrubber) updatePointer(gtx layout.Context, value float32, width int, s
 				continue
 			}
 			if !s.wheelPending {
+				if s.committedReady {
+					value = s.committed
+				}
 				s.wheelValue = clampFraction(value)
 				s.wheelFraction = 0
 			}
@@ -293,7 +297,7 @@ func (s *Scrubber) Layout(gtx layout.Context, th *Theme, value float32, style Sc
 
 	area := clip.Rect(image.Rectangle{Max: size}).Push(gtx.Ops)
 	handleAlpha := hover
-	if style.AlwaysHandle {
+	if style.AlwaysHandle || s.wheelPending {
 		handleAlpha = 1
 	}
 	handleWidth, handleHeight, handleCut := max(1, gtx.Dp(3)), max(1, gtx.Dp(14)), 0
@@ -336,12 +340,12 @@ func (s *Scrubber) Layout(gtx layout.Context, th *Theme, value float32, style Sc
 		kit.FocusRing(gtx, th.Theme, handle, gtx.Dp(99))
 	}
 
-	if style.Bubble != nil && !style.Disabled && handleAlpha > 0 && (s.hovered || s.active) {
+	if style.Bubble != nil && !style.Disabled && handleAlpha > 0 && (s.hovered || s.active || s.wheelPending) {
 		at := s.pointer
 		bubbleValue := scrubberFraction(float32(at.X), width)
-		if s.active {
+		if s.active || style.LevelBubble || s.wheelPending {
 			at = image.Pt(handleX+handleWidth/2, size.Y/2)
-			bubbleValue = s.preview
+			bubbleValue = s.shown
 		}
 		Bubble(gtx, th, at, style.Bubble(bubbleValue), handleAlpha)
 	}
