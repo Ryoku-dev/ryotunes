@@ -421,7 +421,10 @@ func (q *Queue) extendAutoplayFrom(ctx context.Context, startGeneration *uint64)
 		q.mu.Unlock()
 		return 0
 	}
-	if kind := model.ProviderOf(seed.VideoID); kind == model.ProviderLocal || kind == model.ProviderRadio {
+	// Keep explicit local collections finite, but continue single-song playback.
+	kind := model.ProviderOf(seed.VideoID)
+	single := len(q.state.items) == 1 || q.state.sourceID == nil && q.state.radioSeed == q.state.items[0].VideoID
+	if kind == model.ProviderRadio || kind == model.ProviderLocal && !single {
 		q.mu.Unlock()
 		return 0
 	}

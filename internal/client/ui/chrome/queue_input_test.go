@@ -1,17 +1,25 @@
 package chrome
 
 import (
+	"context"
+	"encoding/json"
 	"image"
+	"net"
+	"path/filepath"
+	"slices"
+	"strconv"
 	"testing"
 	"time"
 
 	"gioui.org/f32"
+	"gioui.org/gpu/headless"
 	"gioui.org/io/pointer"
 	"gioui.org/layout"
 	"gioui.org/unit"
 
 	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/design"
 
+	"github.com/ryoku-dev/ryotunes/internal/client/conn"
 	"github.com/ryoku-dev/ryotunes/internal/client/state"
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/env"
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/look"
@@ -134,5 +142,211 @@ func TestQueueRowsKeepTheirHeightAsGroups(t *testing.T) {
 		if rows == 0 {
 			t.Fatalf("%s: the queue laid out no rows", style)
 		}
+	}
+}
+
+func TestQueueDragReordersAdjacentRows(t *testing.T) {
+	for _, style := range []design.Style{design.Lithic, design.Material, design.Adwaita, design.Fluent} {
+		t.Run(style.String()+"/main", func(t *testing.T) { testQueueDrag(t, style, false) })
+		t.Run(style.String()+"/sidebar", func(t *testing.T) { testQueueDrag(t, style, true) })
+	}
+}
+
+func testQueueDrag(t *testing.T, style design.Style, sidebar bool) {
+	listener, err := net.Listen("unix", filepath.Join(t.TempDir(), "q.sock"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { listener.Close() })
+	requests := make(chan protocol.Request, 16)
+	go serveUndoTest(listener, requests)
+	client := conn.NewPath(listener.Addr().String())
+	t.Cleanup(client.Close)
+	waitForUndoRequest(t, requests, protocol.MethodSubscribe)
+	h := newPlayerHarness(t)
+	h.theme.Design = style
+	store := state.New(protocol.Snapshot{Queue: model.QueueSnapshot{Items: []model.Track{{VideoID: "a"}, {VideoID: "b"}, {VideoID: "c"}, {VideoID: "d", Autoplay: true}, {VideoID: "e", Autoplay: true}}, CurrentIndex: 0}})
+	e := &env.Env{Th: h.theme, Store: store, Overlays: new(look.Overlays), Conn: client, Go: func(f func(context.Context)) { go f(t.Context()) }}
+	var panel RightPanel
+	queue := &panel.queue
+	nav := newStackNav(env.Route{Kind: env.RouteHome})
+	nav.panel = env.PanelQueue
+	e.Nav = nav
+	surface := queue.Layout
+	var top float32
+	if sidebar {
+		surface = panel.Layout
+		top = float32(panelHead)
+	}
+	draw := func(gtx layout.Context) { gtx.Constraints = layout.Exact(image.Pt(340, 600)); surface(gtx, e) }
+	input := func(kind pointer.Kind, x, y float32, buttons pointer.Buttons) {
+		h.router.Queue(pointer.Event{Kind: kind, Source: pointer.Mouse, Position: f32.Pt(x, y+top), Buttons: buttons, PointerID: 1})
+		h.frame(draw)
+	}
+	h.frame(draw)
+	// Sample beyond the queue's right clip: the deferred preview can reach here.
+	w, err := headless.NewWindow(400, 500)
+	if err == nil {
+		defer w.Release()
+	}
+	sample := func(y int) uint8 {
+		t.Helper()
+		img := image.NewRGBA(image.Rectangle{Max: w.Size()})
+		if err := w.Frame(&h.ops); err != nil {
+			t.Fatal(err)
+		}
+		if err := w.Screenshot(img); err != nil {
+			t.Fatal(err)
+		}
+		return img.RGBAAt(345, y).A
+	}
+	// The row centers are one slot apart, below the Now playing and Next headings.
+	slot := float32(queueRowTall) + float32(h.theme.RowGap(layout.Context{Metric: unit.Metric{PxPerDp: 1, PxPerSp: 1}}))
+	y := float32(2*groupHeadTall) + 1.5*slot
+	for _, drop := range []struct {
+		from, to int
+		id       string
+		y, end   float32
+	}{
+		{1, 2, "b", y, y + slot}, {2, 1, "c", y + slot, y},
+		{0, 3, "a", y - slot - float32(groupHeadTall), y + 2*slot + float32(groupHeadTall)},
+		{3, 0, "d", y + 2*slot + float32(groupHeadTall), y - slot - float32(groupHeadTall)},
+		{1, 3, "b", y, y + 2*slot + float32(groupHeadTall)},
+		{3, 2, "d", y + 2*slot + float32(groupHeadTall), y + slot},
+	} {
+		input(pointer.Move, 150, drop.y, 0)
+		row := queue.items[queueEntryKey{videoID: drop.id}]
+		for range 20 {
+			h.advance(16 * time.Millisecond)
+			h.frame(draw)
+		}
+		for range 5 {
+			input(pointer.Move, 150, drop.y, 0)
+			if !row.click.Hovered() || h.router.Cursor() != pointer.CursorGrab {
+				t.Fatal("grip lost row hover or cursor")
+			}
+			h.advance(16 * time.Millisecond)
+			h.frame(draw)
+		}
+		var background uint8
+		if w != nil {
+			background = sample(int(drop.end + top))
+		}
+		input(pointer.Press, 150, drop.y, pointer.ButtonPrimary)
+		input(pointer.Move, 165, (drop.y+drop.end)/2, pointer.ButtonPrimary)
+		if !row.drag.active || row.drag.offset != image.Pt(15, int((drop.end-drop.y)/2)) {
+			t.Fatalf("preview didn't follow first move: %v", row.drag.offset)
+		}
+		input(pointer.Move, 180, drop.end, pointer.ButtonPrimary)
+		if !row.drag.active || row.drag.offset != image.Pt(30, int(drop.end-drop.y)) {
+			t.Fatalf("preview didn't follow second move: %v", row.drag.offset)
+		}
+		gap := slices.IndexFunc(queue.preview, func(entry queueEntry) bool { return entry.gap })
+		if gap < 0 || queue.preview[gap].key.videoID != drop.id {
+			t.Fatal("no landing gap for dragged song")
+		}
+		var shown []string
+		for _, entry := range queue.preview {
+			if entry.kind == queueTrack {
+				shown = append(shown, entry.key.videoID)
+			}
+		}
+		want := []string{"a", "b", "c", "d", "e"}
+		want = slices.Insert(slices.Delete(want, drop.from, drop.from+1), drop.to, drop.id)
+		if !slices.Equal(shown, want) {
+			t.Fatalf("rows did not move around the gap: got %v want %v", shown, want)
+		}
+		if w != nil && sample(int(drop.end+top)) == background {
+			t.Fatal("preview stayed clipped to the queue")
+		}
+		input(pointer.Release, 180, drop.end, 0)
+		if w != nil && sample(int(drop.end+top)) != background {
+			t.Fatal("preview paint remained after release")
+		}
+		if row.drag.active {
+			t.Fatal("preview stayed on screen after drop")
+		}
+		var req protocol.Request
+		select {
+		case req = <-requests:
+			if req.Method != protocol.MethodMoveInQueue {
+				t.Fatalf("drag requested %s instead of a move", req.Method)
+			}
+		case <-time.After(time.Second):
+			t.Fatal("drag did not request a move")
+		}
+		var move protocol.MoveInQueueParams
+		if err := json.Unmarshal(req.Params, &move); err != nil {
+			t.Fatal(err)
+		}
+		if move.From != drop.from || move.To != drop.to {
+			t.Fatalf("expected %d → %d, got %+v", drop.from, drop.to, move)
+		}
+	}
+	select {
+	case req := <-requests:
+		t.Fatalf("unexpected request after dragging: %s", req.Method)
+	default:
+	}
+	input(pointer.Move, 150, y, 0)
+	input(pointer.Press, 150, y, pointer.ButtonPrimary)
+	input(pointer.Release, 150, y, 0)
+	waitForUndoRequest(t, requests, protocol.MethodPlayIndex)
+	// A single-song radio queue has no manual or playlist rows ahead.
+	store.ApplySnapshot(protocol.Snapshot{Queue: model.QueueSnapshot{CurrentIndex: 1, Items: []model.Track{{VideoID: "a"}, {VideoID: "b", Autoplay: true}, {VideoID: "c", Autoplay: true}}}})
+	h.frame(draw)
+	past := float32(groupHeadTall) + slot/2
+	rec := 3*float32(groupHeadTall) + 2.5*slot
+	for _, pair := range [][2]float32{{past, rec}, {rec, past}} {
+		input(pointer.Move, 150, pair[0], 0)
+		input(pointer.Press, 150, pair[0], pointer.ButtonPrimary)
+		input(pointer.Move, 150, pair[1], pointer.ButtonPrimary)
+		gap := slices.IndexFunc(queue.preview, func(e queueEntry) bool { return e.gap })
+		wantSection := "Earlier"
+		if pair[0] == past {
+			wantSection = "Recommended"
+		}
+		head := gap - 1
+		for head >= 0 && queue.preview[head].kind == queueTrack {
+			head--
+		}
+		if head < 0 || queue.preview[head].title != wantSection {
+			t.Fatalf("want %s at gap %d", wantSection, gap)
+		}
+		input(pointer.Release, 150, pair[1], 0)
+		waitForUndoRequest(t, requests, protocol.MethodMoveInQueue)
+	}
+
+}
+
+func TestQueueDragScrollsToOffscreenSections(t *testing.T) {
+	h := newPlayerHarness(t)
+	items := make([]model.Track, 15)
+	for i := range items {
+		items[i] = model.Track{VideoID: strconv.Itoa(i), Queued: i == 1, Autoplay: i >= 10}
+	}
+	e := &env.Env{Th: h.theme, Store: state.New(protocol.Snapshot{Queue: model.QueueSnapshot{Items: items, CurrentIndex: 0}}), Overlays: new(look.Overlays)}
+	var queue Queue
+	draw := func(gtx layout.Context) { gtx.Constraints = layout.Exact(image.Pt(340, 270)); queue.Layout(gtx, e) }
+	input := func(kind pointer.Kind, y float32, buttons pointer.Buttons) {
+		h.router.Queue(pointer.Event{Kind: kind, Source: pointer.Mouse, PointerID: 1, Position: f32.Pt(150, y), Buttons: buttons})
+		h.frame(draw)
+	}
+	h.frame(draw)
+	input(pointer.Press, float32(164-queue.viewY), pointer.ButtonPrimary)
+	input(pointer.Move, 252, pointer.ButtonPrimary)
+	for range 110 {
+		h.advance(time.Second / 60)
+		h.frame(draw)
+	}
+	if queue.dragRow == nil || !queue.dragRow.drag.active || queue.scroll.Position.BeforeEnd {
+		t.Fatalf("drag held=%v scroll=%+v view=%d", queue.dragRow != nil, queue.scroll.Position, queue.viewY)
+	}
+	if last := queue.preview[len(queue.preview)-1]; !last.gap || last.key.videoID != "1" {
+		t.Fatalf("preview did not reach the last section: %+v", last)
+	}
+	input(pointer.Cancel, 252, 0)
+	if queue.dragRow != nil || len(queue.preview) != 0 {
+		t.Fatal("cancel retained preview")
 	}
 }
