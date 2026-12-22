@@ -123,9 +123,14 @@ func (s *uiShell) environment(now time.Time, theme *look.Theme) *env.Env {
 	if s.runtime.scope != nil {
 		s.runtime.scope.SetActive(playing && fx.Visualizer && !spectrumStyle)
 	}
+	playlists := s.sidebar.LibraryPlaylists(snapshot)
+	if len(playlists) == 0 {
+		playlists = s.sidebarSheet.LibraryPlaylists(snapshot)
+	}
 	e := &env.Env{
 		Th: theme, Overlays: &s.overlays, Store: s.runtime.store, Conn: s.runtime.client,
 		Nav: s.nav, Art: s.runtime.art, Spectrum: s.runtime.spectrum, Scope: s.runtime.scope, Fx: fx, Now: now,
+		LibraryPlaylists: playlists,
 	}
 	e.Toast = func(message string, kind env.ToastKind) {
 		text := noticeText(message, kind)

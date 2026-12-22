@@ -63,6 +63,15 @@ func (sidebar *Sidebar) initialize() {
 	}
 }
 
+// LibraryPlaylists is the playlist list the sidebar already loaded, or nil when
+// it belongs to another provider or the library changed since.
+func (sidebar *Sidebar) LibraryPlaylists(snapshot state.State) []model.BrowseItem {
+	if sidebar.loading || sidebar.loadedProvider != snapshot.Provider || sidebar.libraryRev != snapshot.LibraryRevision {
+		return nil
+	}
+	return sidebar.playlists
+}
+
 func sidebarLikedPlaylist(provider model.Provider) string {
 	switch provider {
 	case model.ProviderSpotify:

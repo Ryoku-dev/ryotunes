@@ -454,3 +454,24 @@ func TestSettingsOutlineFallsBackToChipsWhenTheSidebarIsShort(t *testing.T) {
 		t.Fatal("the outline found no room beside a shut Playlists folder")
 	}
 }
+
+// The add dialog may reuse the sidebar's playlists only while they are current.
+func TestSidebarPlaylistsAreNotOfferedWhenStale(t *testing.T) {
+	sidebar := Sidebar{playlists: []model.BrowseItem{{Kind: "playlist", ID: "PL1"}}, loadedProvider: "youtube", libraryRev: 3}
+	snapshot := state.State{}
+	snapshot.Provider, snapshot.LibraryRevision = "youtube", 3
+	if len(sidebar.LibraryPlaylists(snapshot)) != 1 {
+		t.Fatal("current playlists were not offered")
+	}
+	for name, change := range map[string]func(){
+		"another provider": func() { snapshot.Provider = "spotify" },
+		"changed library":  func() { snapshot.LibraryRevision = 4 },
+		"still loading":    func() { sidebar.loading = true },
+	} {
+		snapshot.Provider, snapshot.LibraryRevision, sidebar.loading = "youtube", 3, false
+		change()
+		if sidebar.LibraryPlaylists(snapshot) != nil {
+			t.Errorf("%s: stale playlists were offered", name)
+		}
+	}
+}

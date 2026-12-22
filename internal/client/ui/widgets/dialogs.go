@@ -59,6 +59,11 @@ func (d *AddToPlaylistDialog) load(e *env.Env) {
 	if d.loading || d.loaded {
 		return
 	}
+	if e != nil && len(e.LibraryPlaylists) > 0 {
+		d.playlists = append(d.playlists[:0], pickerPlaylists(e.LibraryPlaylists)...)
+		d.loaded = true
+		return
+	}
 	d.loading = true
 	act.Call[[]model.BrowseItem](e, protocol.MethodGetLibrary, protocol.Null{}, func(items []model.BrowseItem, err error) {
 		d.loading = false
