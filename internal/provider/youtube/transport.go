@@ -81,6 +81,7 @@ type Client struct {
 	libraryCache    model.Library
 	libraryCachedAt time.Time
 	libraryEpoch    uint64
+	ytdlpFirstUntil time.Time
 
 	signInMu  sync.Mutex
 	signingIn bool

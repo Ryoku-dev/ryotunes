@@ -57,7 +57,12 @@ type playerResponse struct {
 	} `json:"playbackTracking"`
 }
 
-// Resolve returns a playable audio stream, falling back to yt-dlp after direct clients.
+// ytdlpFirstFor is how long yt-dlp goes first after the bot gate refused the
+// direct clients. It is slower than a client that works, so they get another try.
+const ytdlpFirstFor = 10 * time.Minute
+
+// Resolve returns a playable audio stream, falling back to yt-dlp after direct
+// clients. Signed in and refused by the bot gate, yt-dlp goes first for a while.
 func (c *Client) Resolve(ctx context.Context, track model.Track, quality model.Quality) (model.Stream, error) {
 	c.rememberPlaybackPing(track.VideoID, model.PlaybackPing{})
 	order := ordinaryStreamClients
@@ -69,9 +74,20 @@ func (c *Client) Resolve(ctx context.Context, track model.Track, quality model.Q
 	for key, value := range c.disabled {
 		disabled[key] = value
 	}
+	ytdlpFirst := c.cookie != "" && time.Now().Before(c.ytdlpFirstUntil)
 	c.mu.RUnlock()
 	botGated := false
 	var failures []error
+	if ytdlpFirst {
+		stream, err := c.playableYTDLP(ctx, track.VideoID, quality)
+		if err == nil || ctx.Err() != nil {
+			return stream, err
+		}
+		failures = append(failures, err)
+		c.mu.Lock()
+		c.ytdlpFirstUntil = time.Time{}
+		c.mu.Unlock()
+	}
 	for _, key := range order {
 		cfg := clients[string(key)]
 		if disabled[string(key)] || cfg.poTokens {
@@ -90,18 +106,33 @@ func (c *Client) Resolve(ctx context.Context, track model.Track, quality model.Q
 		}
 		failures = append(failures, err)
 	}
-	stream, err := c.resolveYTDLP(ctx, track.VideoID, quality)
-	if err == nil {
-		err = c.opensLikeMPV(ctx, stream)
+	if !ytdlpFirst {
+		stream, err := c.playableYTDLP(ctx, track.VideoID, quality)
+		if err == nil {
+			c.mu.Lock()
+			if botGated && c.cookie != "" {
+				c.ytdlpFirstUntil = time.Now().Add(ytdlpFirstFor)
+			}
+			c.mu.Unlock()
+			return stream, nil
+		}
+		failures = append(failures, err)
 	}
-	if err == nil {
-		return stream, nil
-	}
-	failures = append(failures, err)
 	if botGated {
 		return model.Stream{}, fmt.Errorf("%w: YouTube's bot gate rejected every playback client for %s", provider.ErrBotGated, track.VideoID)
 	}
 	return model.Stream{}, errors.Join(failures...)
+}
+
+func (c *Client) playableYTDLP(ctx context.Context, videoID string, quality model.Quality) (model.Stream, error) {
+	stream, err := c.resolveYTDLP(ctx, videoID, quality)
+	if err == nil {
+		err = c.opensLikeMPV(ctx, stream)
+	}
+	if err != nil {
+		return model.Stream{}, err
+	}
+	return stream, nil
 }
 
 // opensLikeMPV asks for the link the way mpv opens it, an open-ended range. Some clients'
