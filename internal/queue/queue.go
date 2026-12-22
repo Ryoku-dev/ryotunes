@@ -100,6 +100,10 @@ func New(o Options) (*Queue, error) {
 	}
 	q.start(func(context.Context) { q.pump() })
 	q.emitRestored()
+	if len(q.state.items) > 0 {
+		gen := q.generation
+		q.start(func(ctx context.Context) { q.prime(ctx, gen) })
+	}
 	return q, nil
 }
 

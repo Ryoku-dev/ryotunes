@@ -2,13 +2,35 @@ package queue
 
 import (
 	"context"
+	"encoding/json"
+	"log/slog"
 	"strconv"
+	"sync"
 	"testing"
 	"time"
 
 	"github.com/ryoku-dev/ryotunes/internal/model"
 	"github.com/ryoku-dev/ryotunes/internal/provider"
 )
+
+type cacheHooks struct {
+	fakeHooks
+	mu    sync.Mutex
+	cache map[string]model.Stream
+}
+
+func (h *cacheHooks) StreamCacheGet(trackID string) (model.Stream, bool) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	stream, ok := h.cache[trackID]
+	return stream, ok
+}
+
+func (h *cacheHooks) StreamCachePut(trackID string, stream model.Stream) {
+	h.mu.Lock()
+	h.cache[trackID] = stream
+	h.mu.Unlock()
+}
 
 // A prime resolves on the network without holding the queue or step locks, so
 // a user edit must return at once even while that resolve is gated.
@@ -93,5 +115,66 @@ func TestShuffledContinuationKeepsPrimedNextRow(t *testing.T) {
 	prefetched, clears := transport.lookahead()
 	if clears != 1 || len(prefetched) != 1 || prefetched[0].URL != "https://stream/q1" {
 		t.Fatalf("clears=%d prefetched=%v, want the unchanged primed next row kept without a re-prime", clears, prefetched)
+	}
+}
+
+// Playing a row primes the next one into the stream cache, so the following
+// tap does not resolve that track again.
+func TestPlayPrimesNextRowIntoStreamCache(t *testing.T) {
+	p := &fakeProvider{}
+	hooks := &cacheHooks{cache: map[string]model.Stream{}}
+	q, _ := testQueue(t, p, &fakeHooks{})
+	q.hooks = hooks
+	q.state.items = tracks("a", "b", "c")
+	if err := q.PlayIndex(context.Background(), 0); err != nil {
+		t.Fatal(err)
+	}
+	q.wg.Wait()
+	if _, ok := hooks.StreamCacheGet("b"); !ok {
+		t.Fatal("next row was not written to the stream cache")
+	}
+	before := p.resolveCalls.Load()
+	if err := q.PlayIndex(context.Background(), 1); err != nil {
+		t.Fatal(err)
+	}
+	q.wg.Wait()
+	// a cache hit resolves only the new next row, c
+	if p.resolveCalls.Load() != before+1 {
+		t.Fatalf("next tap resolve calls %d -> %d, want one prime of the following row", before, p.resolveCalls.Load())
+	}
+}
+
+// A restored queue is paused, so the next tap would miss the cache unless
+// startup primes the upcoming row.
+func TestRestorePrimesNextRowIntoStreamCache(t *testing.T) {
+	raw, err := json.Marshal(savedQueue{Items: tracks("a", "b", "c"), Current: 0, PlayedFrom: 0, Repeat: model.RepeatOff})
+	if err != nil {
+		t.Fatal(err)
+	}
+	hooks := &cacheHooks{cache: map[string]model.Stream{}}
+	p := &fakeProvider{}
+	q, err := New(Options{
+		Player:   newFakeTransport(),
+		Registry: provider.NewRegistry(p),
+		Persist:  mapPersist{queueJSONKey: string(raw)},
+		Hooks:    hooks,
+		Log:      slog.New(slog.DiscardHandler),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(q.Close)
+	deadline := time.Now().Add(2 * time.Second)
+	for {
+		if _, ok := hooks.StreamCacheGet("b"); ok {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("restore did not cache the next row")
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	if _, ok := hooks.StreamCacheGet("a"); ok {
+		t.Fatal("restore cached the current row")
 	}
 }
