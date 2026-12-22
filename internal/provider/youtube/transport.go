@@ -66,18 +66,21 @@ type Client struct {
 	dataDir string
 	cookies CookieSource
 
-	mu             sync.RWMutex
-	cookie         string
-	cookieSource   *browsercookies.SessionSource
-	visitor        string
-	dataSync       string
-	account        model.Account
-	identity       string
-	proxy          string
-	disabled       map[string]bool
-	lastVisitorTry time.Time
-	cipher         cipherState
-	playbackPings  map[string]rememberedPing
+	mu              sync.RWMutex
+	cookie          string
+	cookieSource    *browsercookies.SessionSource
+	visitor         string
+	dataSync        string
+	account         model.Account
+	identity        string
+	proxy           string
+	disabled        map[string]bool
+	lastVisitorTry  time.Time
+	cipher          cipherState
+	playbackPings   map[string]rememberedPing
+	libraryCache    model.Library
+	libraryCachedAt time.Time
+	libraryEpoch    uint64
 
 	signInMu  sync.Mutex
 	signingIn bool

@@ -29,6 +29,7 @@ func (c *Client) requireAccount() error {
 
 // Rate likes, dislikes, or clears the rating on a track.
 func (c *Client) Rate(ctx context.Context, trackID string, rating model.Rating) error {
+	defer c.invalidateLibrary()
 	if err := c.requireAccount(); err != nil {
 		return err
 	}
@@ -48,6 +49,7 @@ func (c *Client) Rate(ctx context.Context, trackID string, rating model.Rating) 
 
 // SetAlbumSaved adds or removes an album playlist from the account library.
 func (c *Client) SetAlbumSaved(ctx context.Context, albumID string, saved bool) error {
+	defer c.invalidateLibrary()
 	if err := c.requireAccount(); err != nil {
 		return err
 	}
@@ -76,6 +78,7 @@ func (c *Client) SetAlbumSaved(ctx context.Context, albumID string, saved bool) 
 
 // CreatePlaylist creates a private playlist and returns its raw playlist ID.
 func (c *Client) CreatePlaylist(ctx context.Context, title string) (string, error) {
+	defer c.invalidateLibrary()
 	if err := c.requireAccount(); err != nil {
 		return "", err
 	}
@@ -92,6 +95,7 @@ func (c *Client) CreatePlaylist(ctx context.Context, title string) (string, erro
 
 // EditPlaylist updates only the supplied playlist details.
 func (c *Client) EditPlaylist(ctx context.Context, id string, name, description *string, public *bool) error {
+	defer c.invalidateLibrary()
 	var actions []any
 	if name != nil {
 		actions = append(actions, map[string]any{"action": "ACTION_SET_PLAYLIST_NAME", "playlistName": *name})
@@ -115,6 +119,7 @@ func (c *Client) EditPlaylist(ctx context.Context, id string, name, description 
 
 // DeletePlaylist deletes an owned playlist.
 func (c *Client) DeletePlaylist(ctx context.Context, id string) error {
+	defer c.invalidateLibrary()
 	if err := c.requireAccount(); err != nil {
 		return err
 	}
@@ -124,12 +129,14 @@ func (c *Client) DeletePlaylist(ctx context.Context, id string) error {
 
 // AddToPlaylist adds a track and maps YouTube's successful duplicate rejection.
 func (c *Client) AddToPlaylist(ctx context.Context, playlistID, trackID string) error {
+	defer c.invalidateLibrary()
 	_, err := c.editPlaylist(ctx, playlistID, []any{map[string]any{"action": "ACTION_ADD_VIDEO", "addedVideoId": trackID}})
 	return err
 }
 
 // RemoveFromPlaylist removes a concrete playlist row.
 func (c *Client) RemoveFromPlaylist(ctx context.Context, playlistID, trackID, setVideoID string) error {
+	defer c.invalidateLibrary()
 	_, err := c.editPlaylist(ctx, playlistID, []any{map[string]any{"action": "ACTION_REMOVE_VIDEO", "setVideoId": setVideoID, "removedVideoId": trackID}})
 	return err
 }
@@ -174,6 +181,7 @@ func (c *Client) editPlaylist(ctx context.Context, playlistID string, actions []
 
 // SetArtistSubscribed subscribes or unsubscribes an artist channel.
 func (c *Client) SetArtistSubscribed(ctx context.Context, channelID string, subscribed bool) error {
+	defer c.invalidateLibrary()
 	if err := c.requireAccount(); err != nil {
 		return err
 	}
@@ -187,6 +195,7 @@ func (c *Client) SetArtistSubscribed(ctx context.Context, channelID string, subs
 
 // SetPlaylistCover uploads and attaches a custom playlist thumbnail.
 func (c *Client) SetPlaylistCover(ctx context.Context, playlistID string, image []byte) error {
+	defer c.invalidateLibrary()
 	if err := c.requireAccount(); err != nil {
 		return err
 	}
@@ -213,6 +222,7 @@ func (c *Client) SetPlaylistCover(ctx context.Context, playlistID string, image 
 
 // ClearPlaylistCover removes a custom thumbnail and returns the rebuilt cover when supplied.
 func (c *Client) ClearPlaylistCover(ctx context.Context, playlistID string) (*string, error) {
+	defer c.invalidateLibrary()
 	if err := c.requireAccount(); err != nil {
 		return nil, err
 	}

@@ -281,6 +281,7 @@ func (c *Client) persistIdentity(identity string) error {
 	}
 	c.mu.Lock()
 	c.identity = identity
+	c.forgetLibraryLocked()
 	c.mu.Unlock()
 	return nil
 }
@@ -300,6 +301,7 @@ func (c *Client) markSessionRejected(rejected string) (bool, error) {
 	}
 	c.cookie = ""
 	clear(c.playbackPings)
+	c.forgetLibraryLocked()
 	c.dataSync = ""
 	c.identity = ""
 	c.account = model.Account{}

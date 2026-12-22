@@ -267,6 +267,7 @@ func (c *Client) persistAccount(cookie, dataSync, visitor string, account model.
 		// a ping minted under another session must not go out with this one
 		clear(c.playbackPings)
 	}
+	c.forgetLibraryLocked()
 	c.cookie, c.dataSync, c.account = cookie, dataSync, account
 	if visitor != "" {
 		c.visitor = visitor
@@ -288,6 +289,7 @@ func (c *Client) SignOut() error {
 	c.mu.Lock()
 	c.cookie, c.dataSync, c.identity = "", "", ""
 	clear(c.playbackPings)
+	c.forgetLibraryLocked()
 	c.cookieSource = nil
 	c.account = model.Account{}
 	c.mu.Unlock()
