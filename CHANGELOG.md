@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- Drag any row in the queue, on any part of it, to move it; the rows open a gap where it will land. Moving a suggested song into Up next keeps it. The queue also fills in artist names missing from suggestions saved by older versions.
+- With Autoplay on, a song's radio is ready before the song ends, and it no longer repeats songs you queued. Turning Autoplay off stops at the last song you chose.
+- Playlists can be saved and opened as M3U and M3U8 for local files, and M3U playlists inside your watched folders appear under Library, Local.
+- Exclude a subfolder of a watched music folder in Settings. Its songs disappear from Library and playlists and come back when you include it again. A first scan of a big folder is faster and keeps its progress when it is stopped.
+- Community videos are marked, and likes in device playlists follow your YouTube Music account.
+- The YouTube library loads faster, the add to playlist window opens at once, and the next song is fetched after a restart so it starts sooner.
+- Signed in to YouTube Music, songs that only play for your account play through yt-dlp too, and uploaded songs try one more way to play.
+- Turning the wheel over the volume shows the level, and sideways scrolling follows the slider.
+
 - Share card: the share button in Now Playing, or Share card in a song's menu, makes a card of the song to post. Holo card seals the song in a graded case, its label carrying the card's own number, its rarity and a score: play a song more in a month and its card climbs from Common through Rare, Epic and Legendary to a full-art Mythic, each with its own finish. Lyrics sings the lyric word by word in time with the song, over a player row with the cover and the song's time. Pick the part of the song the card holds, by dragging over the song or stepping through its lyric lines, then the finish and the background. Each comes as a story for Reels, TikTok and Stories, a post for X and Instagram, a square for chats, or a wide card, and saves as a picture, a 12 second video or a GIF to Pictures/Ryotunes, each small enough for Discord's free 10 MB upload. The video plays the song from that line, its bars moving with the music and its clock running; Spotify and TIDAL songs save without sound, as they give no stream to cut. Copy puts it on the clipboard, ready to paste (needs wl-clipboard). The card's corners follow your desktop style.
 
 - Holo card's case looks like a real graded case: stepped bevels, a walled label with a holographic Ryotunes sticker whose rainbow moves as the case leans, a barcode, the plays and a micro print line, a grade plate with the score stamped in metal over an engraved rosette, and paper that turns silver, gold or black with the card's rarity. The full-art Mythic card shows the whole cover, never cut through its own writing. The square card sets the song large beside the case, as the wide card does, and the post card sets it large under the case, so the song reads in a chat or feed.
