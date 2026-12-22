@@ -102,17 +102,13 @@ func (d *importPlaylistDialog) Layout(gtx layout.Context, e *env.Env, p *Page) l
 					d.err = "That playlist file has no tracks."
 					return
 				}
-				title := strings.TrimSpace(transfer.Title)
-				if title == "" {
-					title = "Imported playlist"
-				}
-				d.createImported(e, p, title, transfer.Items)
+				d.createImported(e, p, transfer.CreateParams(path), transfer.Items)
 			})
 		}
 	}
 	d.path.Label = "Playlist file"
 	d.path.Placeholder = "/home/you/Music/playlist.json"
-	d.path.Help = "Ryotunes playlist files end in .json."
+	d.path.Help = "JSON for online songs; M3U/M3U8 for local files. Keep the music beside the playlist."
 	d.path.Error = d.err
 	d.path.Mono = true
 	d.cancel.Kind, d.cancel.Label = kit.PlaqueQuiet, "Cancel"
@@ -121,7 +117,7 @@ func (d *importPlaylistDialog) Layout(gtx layout.Context, e *env.Env, p *Page) l
 	return d.dialog.Layout(gtx, e.Th.Theme, "Import playlist",
 		func(gtx layout.Context) layout.Dimensions {
 			return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
-				layout.Rigid(kit.Text(e.Th.Theme, e.Th.T.Body, e.Th.R.Fg2, "Choose a Ryotunes playlist file; its tracks land in a new library playlist.")),
+				layout.Rigid(kit.Text(e.Th.Theme, e.Th.T.Body, e.Th.R.Fg2, "Scan local files before importing. A new playlist will be created.")),
 				layout.Rigid(layout.Spacer{Height: unit.Dp(21)}.Layout),
 				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 					look.EditKeys(gtx, &d.path.Editor)
@@ -132,14 +128,19 @@ func (d *importPlaylistDialog) Layout(gtx layout.Context, e *env.Env, p *Page) l
 		look.DialogActions(func(gtx layout.Context) layout.Dimensions { return d.cancel.Layout(gtx, e.Th.Theme) }, func(gtx layout.Context) layout.Dimensions { return d.importButton.Layout(gtx, e.Th.Theme) }))
 }
 
-func (d *importPlaylistDialog) createImported(e *env.Env, p *Page, title string, items []model.Track) {
-	act.Call[protocol.PlaylistIDResult](e, protocol.MethodCreatePlaylist, protocol.CreatePlaylistParams{Title: title}, func(id protocol.PlaylistIDResult, err error) {
+func (d *importPlaylistDialog) createImported(e *env.Env, p *Page, params protocol.CreatePlaylistParams, items []model.Track) {
+	act.Call[protocol.PlaylistIDResult](e, protocol.MethodCreatePlaylist, params, func(id protocol.PlaylistIDResult, err error) {
 		if err != nil {
 			d.busy = false
 			d.err = err.Error()
 			return
 		}
-		d.addImported(e, p, string(id), title, items, 0)
+		if params.LocalOnly && !isDevicePlaylist(string(id)) {
+			d.busy = false
+			d.err = "Could not create a playlist on this PC."
+			return
+		}
+		d.addImported(e, p, string(id), params.Title, items, 0)
 	})
 }
 
