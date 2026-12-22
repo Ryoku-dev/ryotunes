@@ -300,6 +300,9 @@ func (c *Client) markSessionRejected(rejected string) (bool, error) {
 	}
 	c.cookie = ""
 	clear(c.playbackPings)
+	c.libraryCache = model.Library{}
+	c.libraryCachedAt = time.Time{}
+	c.libraryEpoch++
 	c.dataSync = ""
 	c.identity = ""
 	c.account = model.Account{}

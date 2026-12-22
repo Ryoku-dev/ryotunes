@@ -87,6 +87,7 @@ func (c *Client) CreatePlaylist(ctx context.Context, title string) (string, erro
 	if id == "" {
 		return "", errors.New("create_playlist: no playlistId in response")
 	}
+	c.invalidateLibrary()
 	return id, nil
 }
 
@@ -119,18 +120,27 @@ func (c *Client) DeletePlaylist(ctx context.Context, id string) error {
 		return err
 	}
 	_, err := c.do(ctx, "WEB_REMIX", "playlist/delete", map[string]any{"playlistId": strings.TrimPrefix(id, "VL")}, true)
+	if err == nil {
+		c.invalidateLibrary()
+	}
 	return err
 }
 
 // AddToPlaylist adds a track and maps YouTube's successful duplicate rejection.
 func (c *Client) AddToPlaylist(ctx context.Context, playlistID, trackID string) error {
 	_, err := c.editPlaylist(ctx, playlistID, []any{map[string]any{"action": "ACTION_ADD_VIDEO", "addedVideoId": trackID}})
+	if err == nil {
+		c.invalidateLibrary()
+	}
 	return err
 }
 
 // RemoveFromPlaylist removes a concrete playlist row.
 func (c *Client) RemoveFromPlaylist(ctx context.Context, playlistID, trackID, setVideoID string) error {
 	_, err := c.editPlaylist(ctx, playlistID, []any{map[string]any{"action": "ACTION_REMOVE_VIDEO", "setVideoId": setVideoID, "removedVideoId": trackID}})
+	if err == nil {
+		c.invalidateLibrary()
+	}
 	return err
 }
 

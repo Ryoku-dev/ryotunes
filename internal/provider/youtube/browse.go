@@ -6,11 +6,14 @@ import (
 	"fmt"
 	"net/url"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/ryoku-dev/ryotunes/internal/model"
 	"github.com/ryoku-dev/ryotunes/internal/provider"
 )
+
+const libraryCacheTTL = 30 * time.Second
 
 const (
 	filterSong     = "EgWKAQIIAWoKEAkQBRAKEAMQBA%3D%3D"
@@ -453,29 +456,72 @@ func (c *Client) BrowseGrid(ctx context.Context, id, params string) (model.Cards
 func (c *Client) Library(ctx context.Context) (model.Library, error) {
 	c.mu.RLock()
 	signedIn := c.cookie != ""
+	cached, cachedAt, epoch := c.libraryCache, c.libraryCachedAt, c.libraryEpoch
 	c.mu.RUnlock()
 	if !signedIn {
 		return model.Library{}, provider.ErrSignInRequired
 	}
-	likedRoot, err := c.browse(ctx, "WEB_REMIX", "VLLM", "")
-	if err != nil {
+	if !cachedAt.IsZero() && time.Since(cachedAt) < libraryCacheTTL {
+		return cloneLibrary(cached), nil
+	}
+	var (
+		liked                      []model.Track
+		playlists, albums, artists []model.BrowseItem
+		likedErr, playlistsErr     error
+		albumsErr, artistsErr      error
+		wg                         sync.WaitGroup
+	)
+	wg.Add(4)
+	go func() {
+		defer wg.Done()
+		root, err := c.browse(ctx, "WEB_REMIX", "VLLM", "")
+		if err != nil {
+			likedErr = err
+			return
+		}
+		liked = parseTracks(root)
+	}()
+	go func() {
+		defer wg.Done()
+		playlists, playlistsErr = c.libraryGrid(ctx, "FEmusic_liked_playlists")
+	}()
+	go func() {
+		defer wg.Done()
+		albums, albumsErr = c.libraryGrid(ctx, "FEmusic_liked_albums")
+	}()
+	go func() {
+		defer wg.Done()
+		artists, artistsErr = c.libraryGrid(ctx, "FEmusic_library_corpus_track_artists")
+	}()
+	wg.Wait()
+	if err := errors.Join(likedErr, playlistsErr, albumsErr, artistsErr); err != nil {
 		return model.Library{}, err
 	}
-	result := model.Library{Liked: parseTracks(likedRoot)}
-	for _, target := range []struct {
-		id  string
-		dst *[]model.BrowseItem
-	}{{"FEmusic_liked_playlists", &result.Playlists}, {"FEmusic_liked_albums", &result.Albums}, {"FEmusic_library_corpus_track_artists", &result.Artists}} {
-		items, err := c.libraryGrid(ctx, target.id)
-		if err != nil {
-			if len(*target.dst) == 0 {
-				return model.Library{}, err
-			}
-			break
-		}
-		*target.dst = items
+	result := model.Library{Liked: liked, Playlists: playlists, Albums: albums, Artists: artists}
+	c.mu.Lock()
+	if c.libraryEpoch == epoch {
+		c.libraryCache = cloneLibrary(result)
+		c.libraryCachedAt = time.Now()
 	}
-	return result, nil
+	c.mu.Unlock()
+	return cloneLibrary(result), nil
+}
+
+func cloneLibrary(library model.Library) model.Library {
+	return model.Library{
+		Liked:     append([]model.Track(nil), library.Liked...),
+		Playlists: append([]model.BrowseItem(nil), library.Playlists...),
+		Albums:    append([]model.BrowseItem(nil), library.Albums...),
+		Artists:   append([]model.BrowseItem(nil), library.Artists...),
+	}
+}
+
+func (c *Client) invalidateLibrary() {
+	c.mu.Lock()
+	c.libraryCache = model.Library{}
+	c.libraryCachedAt = time.Time{}
+	c.libraryEpoch++
+	c.mu.Unlock()
 }
 
 func (c *Client) libraryGrid(ctx context.Context, id string) ([]model.BrowseItem, error) {
