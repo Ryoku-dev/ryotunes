@@ -40,7 +40,7 @@ type Queue struct {
 
 	volume           int
 	stopAfterCurrent bool
-	autoplayFetching bool
+	autoplayFetch    *uint64
 	position         float64
 	duration         float64
 	playing          bool
@@ -166,7 +166,6 @@ func (q *Queue) play(ctx context.Context, item model.Track, paused bool, positio
 	}
 	q.mu.Lock()
 	manual := upcomingManual(q.state.items, q.state.current)
-	forceHydrate := len(manual) > 1
 	q.generation++
 	q.state = state{items: append([]model.Track{cleanQueueFlags(item)}, manual...), repeat: q.state.repeat, radioSeed: item.VideoID, radio: model.ProviderOf(item.VideoID) == model.ProviderRadio}
 	q.stopAfterCurrent = false
@@ -174,13 +173,7 @@ func (q *Queue) play(ctx context.Context, item model.Track, paused bool, positio
 	q.mu.Unlock()
 	q.player.ClearLookahead()
 	q.changed()
-	if err := q.playIndexAt(ctx, 0, paused, position); err != nil {
-		return err
-	}
-	if forceHydrate {
-		q.start(func(ctx context.Context) { q.extendAutoplaySeed(ctx) })
-	}
-	return nil
+	return q.playIndexAt(ctx, 0, paused, position)
 }
 
 // PlayPlaylist replaces the context with a collection and optionally walks its continuation.
@@ -225,6 +218,8 @@ func (q *Queue) PlayPlaylist(ctx context.Context, items []model.Track, start *in
 	q.state = state{items: items, current: index, playedFrom: index, repeat: q.state.repeat, sourceID: cloneString(sourceID), sourceName: cloneString(sourceName)}
 	if sourceID != nil {
 		q.state.radioSeed = *sourceID
+	} else if len(items)-len(manual) == 1 && (continuation == nil || *continuation == "") {
+		q.state.radioSeed = items[index].VideoID
 	}
 	if shuffle {
 		q.state.shuffleOrig = ordered
@@ -292,10 +287,7 @@ func (q *Queue) enqueue(items []model.Track, from *model.QueueContext, next bool
 	}
 	at := manualBoundary(q.state.items, q.state.current, next)
 	q.state.items = slices.Insert(q.state.items, at, items...)
-	if q.state.shuffleOrig != nil {
-		origAt := manualBoundary(q.state.shuffleOrig, min(q.state.current, len(q.state.shuffleOrig)-1), next)
-		q.state.shuffleOrig = slices.Insert(q.state.shuffleOrig, origAt, cloneTracks(items)...)
-	}
+	q.insertShuffleManualLocked(items, next)
 	q.generation++
 	gen := q.generation
 	q.mu.Unlock()

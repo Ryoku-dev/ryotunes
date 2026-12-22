@@ -248,10 +248,11 @@ func removeQueue(e *env.Env, index int) {
 func trackEntries(m *ItemMenu, e *env.Env, target env.MenuTarget) []menuEntry {
 	track := *target.Track
 	provider := model.ProviderOf(track.VideoID)
-	entries := []menuEntry{
-		menuItem(look.Icon.Next, "Play next", func() { act.PlayNext(e, []model.Track{track}, target.Context) }),
-		menuItem(look.Icon.Queue, "Add to queue", func() { act.AddToQueue(e, []model.Track{track}, target.Context) }),
+	var entries []menuEntry
+	if !(target.Context == "queue" && track.Autoplay && target.QueueIndex > e.Store.Snapshot().Queue.CurrentIndex) {
+		entries = append(entries, menuItem(look.Icon.Next, "Play next", func() { act.PlayNext(e, []model.Track{track}, target.Context) }))
 	}
+	entries = append(entries, menuItem(look.Icon.Queue, "Add to queue", func() { act.AddToQueue(e, []model.Track{track}, target.Context) }))
 	if canHandoff(e, track) {
 		entries = append(entries, m.handoffEntries(e, track)...)
 	}

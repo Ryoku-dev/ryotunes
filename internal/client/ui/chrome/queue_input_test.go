@@ -19,6 +19,30 @@ import (
 	"github.com/ryoku-dev/ryotunes/internal/protocol"
 )
 
+func TestQueueRadioSectionAndContextMenu(t *testing.T) {
+	h := newPlayerHarness(t)
+	store := state.New(protocol.Snapshot{Queue: model.QueueSnapshot{Items: []model.QueueItem{
+		{VideoID: "now", Autoplay: true}, {VideoID: "manual", QueuedEnd: true}, {VideoID: "album"}, {VideoID: "suggestion", Autoplay: true},
+	}}})
+	var target env.MenuTarget
+	e := &env.Env{Th: h.theme, Store: store, Menu: func(m env.MenuTarget) { target = m }}
+	var queue Queue
+	draw := func(gtx layout.Context) {
+		gtx.Constraints = layout.Exact(image.Pt(340, 600))
+		queue.Layout(gtx, e)
+	}
+	h.frame(draw)
+	if len(queue.entries) != 8 || queue.entries[6].title != "Recommended" || queue.entries[6].count != 1 || queue.entries[7].row.Index != 3 {
+		t.Fatalf("expected only the future suggestion under Recommended, got %d entries", len(queue.entries))
+	}
+	// Four section heads and three tracks precede the suggestion.
+	h.router.Queue(pointer.Event{Kind: pointer.Press, Source: pointer.Mouse, Buttons: pointer.ButtonSecondary, Position: f32.Pt(150, float32(4*groupHeadTall+3.5*queueRowTall))})
+	h.frame(draw)
+	if target.Context != "queue" || target.QueueIndex != 3 || target.Track == nil || target.Track.VideoID != "suggestion" {
+		t.Fatalf("right click = %+v", target)
+	}
+}
+
 // TestQueueRowHoverWashesLeansAndRests drives a real pointer over a queue
 // row: it takes the Hub's wash and 2 dp lean and shows its remove control;
 // left, it settles back and the queue asks for no more frames.
