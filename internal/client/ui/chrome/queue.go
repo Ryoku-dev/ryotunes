@@ -4,12 +4,14 @@ import (
 	"fmt"
 	"image"
 	"math"
+	"slices"
 	"strings"
 	"time"
 
+	"gioui.org/f32"
 	"gioui.org/io/event"
 	"gioui.org/io/pointer"
-	"gioui.org/io/semantic"
+
 	"gioui.org/layout"
 	"gioui.org/op"
 	"gioui.org/op/clip"
@@ -59,6 +61,7 @@ type queueEntry struct {
 	// facts line; last marks the group's last row, which carries no rule
 	ordinal int
 	last    bool
+	gap     bool
 }
 
 type queueRowState struct {
@@ -79,11 +82,11 @@ type queueRowState struct {
 }
 
 type queueDrag struct {
-	tag       struct{}
-	active    bool
-	pointerID pointer.ID
-	startY    float32
-	target    int
+	tag             struct{}
+	pressed, active bool
+	pointerID       pointer.ID
+	start           f32.Point
+	offset          image.Point
 }
 
 type queueContextArea struct{ tag struct{} }
@@ -93,17 +96,24 @@ type queueContextArea struct{ tag struct{} }
 // smallest mono with a vein rule between them, the Hub's row wash and lean
 // on hover and press, and the selection wash on the row that plays.
 type Queue struct {
-	scroll      look.Scroller
-	clear       kit.Plaque
-	more        kit.IconPlaque
-	moreGlyph   widgets.PressGlyph
-	menu        kit.Menu
-	items       map[queueEntryKey]*queueRowState
-	seen        map[string]int
-	entries     []queueEntry
-	build       uint64
-	initialized bool
-	menuTag     struct{}
+	scroll        look.Scroller
+	clear         kit.Plaque
+	more          kit.IconPlaque
+	moreGlyph     widgets.PressGlyph
+	menu          kit.Menu
+	items         map[queueEntryKey]*queueRowState
+	seen          map[string]int
+	entries       []queueEntry
+	preview       []queueEntry
+	dragRow       *queueRowState
+	dragKey       queueEntryKey
+	dragOriginY   int
+	dragViewportY int
+	viewY         int
+	scrollAt      time.Time
+	build         uint64
+	initialized   bool
+	menuTag       struct{}
 	// lastQueueKey remembers the last collection the panel anchored for, so a
 	// track change can re-anchor without yanking a user who scrolled history.
 	lastQueueKey string
@@ -126,17 +136,181 @@ func (queue *Queue) LayoutList(gtx layout.Context, e *env.Env, rows layout.Inset
 	queue.buildEntries(gtx, e.Th, e.Th.Motion.Notch, groups, source)
 	queue.anchorToPlaying(snapshot)
 	if len(queue.entries) == 0 {
+		queue.dragRow = nil
 		return widgets.EmptyState(e, look.Icon.Queue, "Nothing queued", "Play something and the next tracks show here.")(gtx)
 	}
 	return rows.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-		return queue.scroll.Layout(gtx, e.Th, len(queue.entries), func(gtx layout.Context, index int) layout.Dimensions {
-			entry := queue.entries[index]
-			if entry.kind == queueTrack {
-				return queue.layoutRow(gtx, e, entry)
-			}
-			return queue.layoutSection(gtx, e, entry)
-		})
+		return queue.layoutEntries(gtx, e, snapshot)
 	})
+}
+
+// While a row is held, input stays at its original viewport position; the
+// virtual list only rearranges its presentation. The daemon sees one drop.
+func (queue *Queue) layoutEntries(gtx layout.Context, e *env.Env, snapshot model.QueueSnapshot) layout.Dimensions {
+	rowHeight, headHeight := gtx.Dp(queueRowTall)+e.Th.RowGap(gtx), gtx.Dp(groupHeadTall)
+	width := gtx.Constraints.Max.X
+	entries := queue.entries
+	queue.preview = queue.preview[:0]
+	if item := queue.dragRow; item != nil {
+		from := slices.IndexFunc(entries, func(entry queueEntry) bool { return entry.kind == queueTrack && entry.key == queue.dragKey })
+		dropped := item.drag.update(gtx)
+		if from < 0 {
+			item.drag.pressed, item.drag.active = false, false
+			dropped = false
+		}
+		if item.drag.active || dropped {
+			if item.drag.active {
+				mouseY := queue.dragOriginY + int(item.drag.start.Y) + item.drag.offset.Y
+				// Scroll through the same virtual list when holding near a viewport edge.
+				edge := gtx.Dp(24)
+				if !gtx.Now.Before(queue.scrollAt) {
+					if mouseY < edge && queue.viewY > 0 {
+						queue.viewY = max(0, queue.viewY-gtx.Dp(12))
+					}
+					if mouseY > gtx.Constraints.Max.Y-edge && queue.scroll.Position.BeforeEnd {
+						queue.viewY += gtx.Dp(12)
+					}
+					queue.scrollAt = gtx.Now.Add(time.Second / 60)
+				}
+				if mouseY < edge && queue.viewY > 0 || mouseY > gtx.Constraints.Max.Y-edge && queue.scroll.Position.BeforeEnd {
+					gtx.Execute(op.InvalidateCmd{At: queue.scrollAt})
+				}
+			}
+			center := queueEntryTop(entries, from, rowHeight, headHeight) + rowHeight/2 + item.drag.offset.Y + queue.viewY - queue.dragViewportY
+			to := queueDropTarget(entries, center, rowHeight, headHeight)
+			if to >= 0 && dropped && from != to {
+				callVoid(e, protocol.MethodMoveInQueue, protocol.MoveInQueueParams{From: entries[from].row.Index, To: entries[to].row.Index})
+			}
+			if !dropped && to >= 0 {
+				queue.preview = queuePreviewSections(queue.preview, entries, from, to, snapshot.CurrentIndex)
+				entries = queue.preview
+			}
+		}
+		if !item.drag.pressed {
+			queue.dragRow = nil
+		}
+	}
+	if len(queue.preview) > 0 {
+		at, y := 0, queue.viewY
+		for at < len(entries)-1 {
+			height := queueEntryHeight(entries[at], rowHeight, headHeight)
+			if y < height {
+				break
+			}
+			y -= height
+			at++
+		}
+		queue.scroll.AnchorTo(at, -y)
+	}
+	dims := queue.scroll.Layout(gtx, e.Th, len(entries), func(gtx layout.Context, index int) layout.Dimensions {
+		entry := entries[index]
+		if entry.gap {
+			size := image.Pt(gtx.Constraints.Max.X, rowHeight)
+			look.FillPart(gtx, e.Th, image.Rectangle{Max: size}, gtx.Dp(queueRowCut), e.Th.Spec().Corner.Row, palette.WithAlpha(e.Th.Accent.Ink, .16))
+			return layout.Dimensions{Size: size}
+		}
+		if len(queue.preview) > 0 {
+			gtx = gtx.Disabled()
+		}
+		if entry.kind == queueSection {
+			return queue.layoutSection(gtx, e, entry)
+		}
+		return queue.layoutRow(gtx, e, entry)
+	})
+	queue.viewY = queueEntryTop(entries, queue.scroll.Position.First, rowHeight, headHeight) + queue.scroll.Position.Offset
+	if item := queue.dragRow; item != nil && item.drag.pressed {
+		move := op.Offset(image.Pt(0, queue.dragOriginY)).Push(gtx.Ops)
+		item.drag.input(gtx, image.Pt(max(0, width-gtx.Dp(48)), rowHeight))
+		move.Pop()
+		if item.drag.active {
+			for _, entry := range queue.entries {
+				if entry.kind == queueTrack && entry.key == queue.dragKey {
+					drawQueueDragPreview(gtx, e, entry.row.Item, image.Pt(width, rowHeight), item.drag.offset.Add(image.Pt(0, queue.dragOriginY)))
+					break
+				}
+			}
+		}
+	}
+	return dims
+}
+
+// Keep the Now playing heading with its track, even when it crosses the gap.
+func queuePreviewSections(out, entries []queueEntry, from, to, current int) []queueEntry {
+	earlier := "Earlier"
+	if len(entries) > 1 && entries[1].row.Index < current {
+		earlier = entries[0].title
+	}
+	section, head := "", -1
+	before := current >= 0
+	for i := range entries {
+		j := i
+		switch {
+		case i == to:
+			j = from
+		case from <= i && i < to:
+			j++
+		case to < i && i <= from:
+			j--
+		}
+		entry := entries[j]
+		if entry.kind == queueSection {
+			section = entry.title
+			continue
+		}
+		entry.gap = i == to
+		title := section
+		switch {
+		case entry.row.Index == current:
+			title, before = "Now playing", false
+		case before:
+			title = earlier
+		case section == earlier || section == "Now playing":
+			title = "Up next"
+		}
+		if head < 0 || out[head].title != title {
+			head = len(out)
+			out = append(out, queueEntry{kind: queueSection, title: title})
+		} else {
+			out[len(out)-1].last = false
+		}
+		out[head].count++
+		entry.last = true
+		out = append(out, entry)
+	}
+	return out
+}
+
+func queueEntryHeight(entry queueEntry, rowHeight, headHeight int) int {
+	if entry.kind == queueSection {
+		return headHeight
+	}
+	return rowHeight
+}
+
+func queueEntryTop(entries []queueEntry, index, rowHeight, headHeight int) int {
+	y := 0
+	for _, entry := range entries[:min(index, len(entries))] {
+		y += queueEntryHeight(entry, rowHeight, headHeight)
+	}
+	return y
+}
+
+func queueDropTarget(entries []queueEntry, center, rowHeight, headHeight int) int {
+	target, distance, y := -1, 0, 0
+	for i, entry := range entries {
+		h := queueEntryHeight(entry, rowHeight, headHeight)
+		if entry.kind == queueTrack {
+			d := center - (y + h/2)
+			if d < 0 {
+				d = -d
+			}
+			if target < 0 || d < distance {
+				target, distance = i, d
+			}
+		}
+		y += h
+	}
+	return target
 }
 
 func (queue *Queue) buildEntries(gtx layout.Context, th *look.Theme, notch time.Duration, groups state.QueueGroups, source string) {
@@ -323,6 +497,16 @@ func (queue *Queue) layoutRow(gtx layout.Context, e *env.Env, entry queueEntry) 
 	width := gtx.Constraints.Max.X
 	gtx.Constraints = layout.Exact(image.Pt(width, rowHeight))
 	bounds := image.Rect(0, 0, width, rowHeight)
+	if !item.removing && queue.dragRow == nil {
+		item.drag.update(gtx)
+		if item.drag.pressed {
+			origin := slices.IndexFunc(queue.entries, func(candidate queueEntry) bool { return candidate.kind == queueTrack && candidate.key == entry.key })
+			queue.dragRow, queue.dragKey = item, entry.key
+			queue.dragViewportY = queue.viewY
+			queue.dragOriginY = queueEntryTop(queue.entries, origin, rowHeight, gtx.Dp(groupHeadTall)) - queue.viewY
+			queue.scrollAt = time.Time{}
+		}
+	}
 	rowClip := clip.Rect(bounds).Push(gtx.Ops)
 
 	// where you are, then the hover and press washes over it; a segmented style marks the
@@ -345,13 +529,18 @@ func (queue *Queue) layoutRow(gtx layout.Context, e *env.Env, entry queueEntry) 
 		paint.FillShape(gtx.Ops, e.Th.R.Line(), clip.Rect(image.Rect(start, rowHeight-hair, width-gtx.Dp(8), rowHeight)).Op())
 	}
 
+	alpha := float32(1)
+	if item.drag.active {
+		alpha = .45
+	}
+	opacity := paint.PushOpacity(gtx.Ops, alpha)
 	lean := item.wash.Lean(gtx)
 	leanOffset := op.Offset(image.Pt(lean, 0)).Push(gtx.Ops)
 	dims := item.click.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 		defer op.Offset(image.Pt(0, gap/2)).Push(gtx.Ops).Pop()
 		return layout.Inset{Top: 8, Right: 8, Bottom: 8, Left: 8}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 			item.children[0] = layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-				return queue.layoutLead(gtx, e, item, entry, playing, snapshot.Playback.Paused, hover, queueSnapshot)
+				return queue.layoutLead(gtx, e, item, entry, playing, snapshot.Playback.Paused, hover)
 			})
 			item.children[1] = layout.Rigid(layout.Spacer{Width: 8}.Layout)
 			item.children[2] = layout.Rigid(func(gtx layout.Context) layout.Dimensions {
@@ -403,9 +592,14 @@ func (queue *Queue) layoutRow(gtx layout.Context, e *env.Env, entry queueEntry) 
 		})
 	})
 	leanOffset.Pop()
+	opacity.Pop()
 	rowClip.Pop()
-	if item.click.Clicked(gtx) {
+	if item.click.Clicked(gtx) && !item.drag.active {
 		callVoid(e, protocol.MethodPlayIndex, protocol.IndexParams{Index: row.Index})
+	}
+	if !item.removing && queue.dragRow != item {
+		// Keep the remove action out of the drag area.
+		item.drag.input(gtx, image.Pt(max(0, width-gtx.Dp(48)), rowHeight))
 	}
 	item.context.Layout(gtx, bounds.Size())
 	if item.arrivalSet {
@@ -421,10 +615,10 @@ func (queue *Queue) layoutRow(gtx layout.Context, e *env.Env, entry queueEntry) 
 // layoutLead draws the row's leading column: the playing glyph in the
 // accent on the row that plays, else the row's numeral in the smallest
 // mono, fading into the reorder grip as the row is hovered.
-func (queue *Queue) layoutLead(gtx layout.Context, e *env.Env, item *queueRowState, entry queueEntry, playing, paused bool, hover float32, snapshot model.QueueSnapshot) layout.Dimensions {
+func (queue *Queue) layoutLead(gtx layout.Context, e *env.Env, item *queueRowState, entry queueEntry, playing, paused bool, hover float32) layout.Dimensions {
 	size := image.Pt(gtx.Dp(queueLead), gtx.Dp(40))
 	gtx.Constraints = layout.Exact(size)
-	if playing {
+	if playing && hover <= .05 {
 		ink := e.Th.Accent.Ink
 		if paused {
 			ink = e.Th.R.Fg3
@@ -435,15 +629,10 @@ func (queue *Queue) layoutLead(gtx layout.Context, e *env.Env, item *queueRowSta
 		offset.Pop()
 		return layout.Dimensions{Size: size}
 	}
-	// Past and playing rows keep their numeral; only upcoming rows expose the
-	// reorder grip, so a drag cannot fire move_in_queue below the playhead.
-	past := entry.row.Index <= snapshot.CurrentIndex
+	// Every row exposes the same drag affordance.
 	grip := hover
 	if item.drag.active {
 		grip = 1
-	}
-	if past {
-		grip = 0
 	}
 	if grip < 1 {
 		alpha := paint.PushOpacity(gtx.Ops, 1-grip)
@@ -458,13 +647,13 @@ func (queue *Queue) layoutLead(gtx layout.Context, e *env.Env, item *queueRowSta
 		alpha.Pop()
 	}
 	if grip > .05 {
-		target, moved, _ := item.drag.Layout(gtx, e.Th, grip, entry.row.Index, snapshot.CurrentIndex+1, len(snapshot.Items)-1)
-		if moved && target != entry.row.Index {
-			if target > entry.row.Index {
-				target--
-			}
-			callVoid(e, protocol.MethodMoveInQueue, protocol.MoveInQueueParams{From: entry.row.Index, To: target})
+		ink := palette.WithAlpha(e.Th.R.Fg2, grip)
+		if item.drag.active {
+			ink = e.Th.R.Fg
 		}
+		side := gtx.Dp(18)
+		defer op.Offset(image.Pt((size.X-side)/2, (size.Y-side)/2)).Push(gtx.Ops).Pop()
+		look.DrawGlyph(gtx, e.Th, look.Icon.Drag, ink, side, 0, 1)
 	}
 	return layout.Dimensions{Size: size}
 }
@@ -500,60 +689,74 @@ func (area *queueContextArea) Layout(gtx layout.Context, size image.Point) {
 	pass.Pop()
 }
 
-// Layout draws the reorder grip at alpha and runs its drag. While dragged
-// the row takes the press wash (the row draws it) and the grip stands in
-// fg; nothing turns solid.
-func (drag *queueDrag) Layout(gtx layout.Context, th *look.Theme, alpha float32, index, first, last int) (int, bool, layout.Dimensions) {
-	moved := false
+// update leaves a click alone until the pointer has moved far enough to drag.
+func (drag *queueDrag) update(gtx layout.Context) bool {
+	dropped := false
 	for {
 		raw, ok := gtx.Event(pointer.Filter{Target: &drag.tag, Kinds: pointer.Press | pointer.Drag | pointer.Release | pointer.Cancel})
 		if !ok {
-			break
+			return dropped
 		}
-		pointerEvent, ok := raw.(pointer.Event)
-		if !ok {
-			continue
-		}
-		switch pointerEvent.Kind {
+		e := raw.(pointer.Event)
+		switch e.Kind {
 		case pointer.Press:
-			if pointerEvent.Buttons&pointer.ButtonPrimary == 0 {
+			if e.Source != pointer.Mouse || e.Buttons&pointer.ButtonPrimary == 0 {
 				continue
 			}
-			drag.active = true
-			drag.pointerID = pointerEvent.PointerID
-			drag.startY = pointerEvent.Position.Y
-			drag.target = index
-			gtx.Execute(pointer.GrabCmd{Tag: &drag.tag, ID: pointerEvent.PointerID})
-		case pointer.Drag:
-			if drag.active && pointerEvent.PointerID == drag.pointerID {
-				delta := int(math.Round(float64((pointerEvent.Position.Y - drag.startY) / float32(max(1, gtx.Dp(queueRowTall)+th.RowGap(gtx))))))
-				drag.target = max(first, min(last, index+delta))
+			drag.pressed, drag.pointerID, drag.start = true, e.PointerID, e.Position
+			drag.offset = image.Point{}
+		case pointer.Drag, pointer.Release:
+			if !drag.pressed || e.PointerID != drag.pointerID {
+				continue
 			}
-		case pointer.Release:
-			if drag.active && pointerEvent.PointerID == drag.pointerID {
-				drag.active = false
-				moved = true
+			delta := e.Position.Sub(drag.start)
+			drag.offset = image.Pt(int(math.Round(float64(delta.X))), int(math.Round(float64(delta.Y))))
+			if e.Kind == pointer.Drag && !drag.active && max(math.Abs(float64(delta.X)), math.Abs(float64(delta.Y))) >= float64(gtx.Dp(4)) {
+				drag.active = true
+				gtx.Execute(pointer.GrabCmd{Tag: &drag.tag, ID: e.PointerID})
+			}
+			if e.Kind == pointer.Release {
+				dropped = drag.active
+				drag.pressed, drag.active = false, false
 			}
 		case pointer.Cancel:
-			drag.active = false
+			drag.pressed, drag.active = false, false
 		}
 	}
-	size := gtx.Constraints.Min
-	region := clip.Rect(image.Rectangle{Max: size}).Push(gtx.Ops)
-	semantic.Button.Add(gtx.Ops)
-	semantic.DescriptionOp("Reorder track").Add(gtx.Ops)
+}
+
+func (drag *queueDrag) input(gtx layout.Context, size image.Point) {
+	defer pointer.PassOp{}.Push(gtx.Ops).Pop()
+	defer clip.Rect(image.Rectangle{Max: size}).Push(gtx.Ops).Pop()
 	event.Op(gtx.Ops, &drag.tag)
-	pointer.CursorGrab.Add(gtx.Ops)
-	ink := palette.WithAlpha(th.R.Fg2, alpha)
 	if drag.active {
-		ink = th.R.Fg
+		pointer.CursorGrabbing.Add(gtx.Ops)
+	} else {
+		pointer.CursorGrab.Add(gtx.Ops)
 	}
-	side := gtx.Dp(18)
-	offset := op.Offset(image.Pt((size.X-side)/2, (size.Y-side)/2)).Push(gtx.Ops)
-	look.DrawGlyph(gtx, th, look.Icon.Drag, ink, side, 0, 1)
-	offset.Pop()
-	region.Pop()
-	return drag.target, moved, layout.Dimensions{Size: size}
+}
+
+// The preview contains only drawing ops and stays above the scroller and pane clips.
+func drawQueueDragPreview(gtx layout.Context, e *env.Env, track model.Track, size, offset image.Point) {
+	record := op.Record(gtx.Ops)
+	move := op.Offset(offset).Push(gtx.Ops)
+	opacity := paint.PushOpacity(gtx.Ops, .94)
+	look.FillPart(gtx, e.Th, image.Rectangle{Max: size}, gtx.Dp(queueRowCut), e.Th.Spec().Corner.Row, e.Th.Planes().Pane)
+	gtx = gtx.Disabled()
+	gtx.Constraints = layout.Exact(size)
+	layout.Inset{Left: 8 + queueLead + 8, Right: 8}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+		return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+				return look.Art(gtx, e.Th, e.Art, optionalString(track.Thumbnail), image.Pt(gtx.Dp(40), gtx.Dp(40)), look.Shape{Cut: 3})
+			}),
+			layout.Rigid(layout.Spacer{Width: 13}.Layout),
+			layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
+				return layout.Flex{Axis: layout.Vertical}.Layout(gtx, layout.Rigid(kit.Text(e.Th.Theme, e.Th.T.Row, e.Th.R.Fg, queueTrackTitle(track))), layout.Rigid(kit.Text(e.Th.Theme, e.Th.T.Caption, e.Th.R.Fg2, track.Artists)))
+			}))
+	})
+	opacity.Pop()
+	move.Pop()
+	op.Defer(gtx.Ops, record.Stop())
 }
 
 func (queue *Queue) saveAsPlaylist(e *env.Env, snapshot state.State) {

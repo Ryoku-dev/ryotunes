@@ -1283,3 +1283,103 @@ func TestNewCollectionClearsHistory(t *testing.T) {
 		t.Fatalf("play single: %#v", snap)
 	}
 }
+
+func TestRestoreAutoplayMetadata(t *testing.T) {
+	q, _ := testQueue(t, &fakeProvider{}, &fakeHooks{})
+	items := tracks("missing", "manual", "LOCAL:/file", "known")
+	for i := range items {
+		items[i].Autoplay = i != 1
+		if i != 3 {
+			items[i].Artists = ""
+		}
+	}
+	q.state.items = items
+	q.state.shuffleOrig = cloneTracks(items)
+	q.RestoreAutoplayMetadata(func(ctx context.Context, ids []string) ([]model.Track, error) {
+		if len(ids) != 1 || ids[0] != "missing" {
+			t.Errorf("unexpected lookup: %v", ids)
+		}
+		return []model.Track{{VideoID: "missing", Artists: "Band", Title: "replacement"}}, nil
+	})
+	q.wg.Wait()
+	for _, rows := range [][]model.Track{q.state.items, q.state.shuffleOrig} {
+		if rows[0].Artists != "Band" || !rows[0].Autoplay || rows[0].Title != "missing" || rows[3].Artists != "artist" {
+			t.Fatal(rows)
+		}
+	}
+}
+
+func TestSingleLocalAutoplay(t *testing.T) {
+	p := &fakeProvider{id: model.ProviderLocal, next: tracks("LOCAL:/one", "LOCAL:/two")}
+	q, _ := testQueue(t, p, &fakeHooks{autoplay: true})
+	if err := q.Play(t.Context(), tracks("LOCAL:/one")[0]); err != nil {
+		t.Fatal(err)
+	}
+	q.wg.Wait()
+	items := q.Snapshot().Items
+	if len(items) != 2 || items[1].VideoID != "LOCAL:/two" || !items[1].Autoplay {
+		t.Fatalf("single play queue: %v", ids(items))
+	}
+	if err := q.PlayPlaylist(t.Context(), tracks("LOCAL:/one", "LOCAL:/three"), nil, nil, nil, false, nil); err != nil {
+		t.Fatal(err)
+	}
+	q.wg.Wait()
+	if len(q.Snapshot().Items) != 2 {
+		t.Fatal("extended a local playlist")
+	}
+}
+
+func TestNewSongDoesNotWaitForOldAutoplay(t *testing.T) {
+	old := &fakeProvider{blockNext: true, nextStarted: make(chan struct{})}
+	q, _ := testQueue(t, old, &fakeHooks{autoplay: true})
+	q.registry = provider.NewRegistry(old, &fakeProvider{id: model.ProviderLocal, next: tracks("LOCAL:/two")})
+	if err := q.Play(t.Context(), tracks("old")[0]); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-old.nextStarted:
+	case <-time.After(time.Second):
+		t.Fatal("first request did not start")
+	}
+	if err := q.Play(t.Context(), tracks("LOCAL:/one")[0]); err != nil {
+		t.Fatal(err)
+	}
+	deadline := time.Now().Add(time.Second)
+	for len(q.Snapshot().Items) < 2 && time.Now().Before(deadline) {
+		time.Sleep(time.Millisecond)
+	}
+	if got := q.Snapshot().Items; len(got) != 2 || got[1].VideoID != "LOCAL:/two" {
+		t.Fatalf("new queue: %v", ids(got))
+	}
+}
+
+func TestMoveInQueueAcrossSections(t *testing.T) {
+	q, _ := testQueue(t, &fakeProvider{}, &fakeHooks{})
+	q.state.items = tracks("history", "playing", "manual", "playlist", "recommended")
+	q.state.current = 1
+	q.state.items[2].Queued = true
+	q.state.items[4].Autoplay = true
+	if err := q.MoveInQueue(4, 2); err != nil {
+		t.Fatal(err)
+	}
+	items := q.Snapshot().Items
+	if items[2].VideoID != "recommended" || !items[2].Queued || items[2].Autoplay {
+		t.Fatalf("destination section not applied: %+v", items[2])
+	}
+	if err := q.MoveInQueue(2, 4); err != nil {
+		t.Fatal(err)
+	}
+	items = q.Snapshot().Items
+	if items[4].VideoID != "recommended" || items[4].Queued || items[4].Autoplay {
+		t.Fatalf("destination section not applied: %+v", items[4])
+	}
+	for _, move := range [][3]int{{4, 1, 2}, {0, 4, 1}, {1, 3, 3}, {3, 0, 0}} {
+		if err := q.MoveInQueue(move[0], move[1]); err != nil {
+			t.Fatal(err)
+		}
+		s := q.Snapshot()
+		if s.CurrentIndex != move[2] || s.Items[s.CurrentIndex].VideoID != "playing" {
+			t.Fatalf("lost playing track after %v", move)
+		}
+	}
+}

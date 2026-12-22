@@ -852,8 +852,12 @@ the head's foot from 13 to `W - 13`. Switching tabs swaps the body over
   separates rows from x 40. The playing row is a select wash with a play
   glyph in `Accent.Ink` (fg3 when paused) in its lead. Row wash and lean under
   the pointer. Click plays from that row; right click opens the item menu;
-  dragging the grip reorders with a pointer grab and the press wash, applied
-  on release with `move_in_queue`. A removed row collapses over
+  dragging an upcoming row or its grip grabs the mouse after movement and
+  draws a floating row preview at the pointer. Upcoming rows and headings
+  shift around the landing gap, including across groups; hold near the edge
+  to scroll. Both queue surfaces apply the reorder on release with
+  `move_in_queue`, adopting the destination group. The current track and
+  history do not move. A removed row collapses over
   `Motion.HubUnfold` (260, OutCubic) before the daemon is told; an added row
   shows an `Accent.Ink` notch (12) at its top-left that fades over
   `Motion.Notch`. The head's more menu: Stop after this track (or Keep

@@ -195,6 +195,7 @@ func New(ctx context.Context, bootstrapLog *slog.Logger) (_ *App, err error) {
 	go func() {
 		defer a.background.Done()
 		a.restoreBrowserSessions(appCtx)
+		a.Queue.RestoreAutoplayMetadata(a.YouTube.QueueMetadata)
 		a.followLikes(appCtx)
 	}()
 	a.background.Add(1)

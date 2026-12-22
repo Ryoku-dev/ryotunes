@@ -406,7 +406,8 @@ func (q *Queue) extendAutoplaySeed(ctx context.Context) int {
 
 func (q *Queue) extendAutoplayFrom(ctx context.Context, seedOnly bool) int {
 	q.mu.Lock()
-	if q.autoplayFetching || q.hooks == nil || !q.hooks.Autoplay() || q.state.repeat != model.RepeatOff || len(q.state.items) == 0 || (!seedOnly && len(q.state.items)-q.state.current > 2) {
+	fetching := q.autoplayFetch != nil && *q.autoplayFetch == q.generation
+	if fetching || q.hooks == nil || !q.hooks.Autoplay() || q.state.repeat != model.RepeatOff || len(q.state.items) == 0 || (!seedOnly && len(q.state.items)-q.state.current > 2) {
 		q.mu.Unlock()
 		return 0
 	}
@@ -419,7 +420,10 @@ func (q *Queue) extendAutoplayFrom(ctx context.Context, seedOnly bool) int {
 			}
 		}
 	}
-	if kind := model.ProviderOf(seed.VideoID); kind == model.ProviderLocal || kind == model.ProviderRadio {
+	// Keep explicit local collections finite, but continue single-song playback.
+	kind := model.ProviderOf(seed.VideoID)
+	single := len(q.state.items) == 1 || q.state.sourceID == nil && q.state.radioSeed == q.state.items[0].VideoID
+	if kind == model.ProviderRadio || kind == model.ProviderLocal && !single {
 		q.mu.Unlock()
 		return 0
 	}
@@ -430,11 +434,13 @@ func (q *Queue) extendAutoplayFrom(ctx context.Context, seedOnly bool) int {
 		existing[item.VideoID] = struct{}{}
 	}
 	gen := q.generation
-	q.autoplayFetching = true
+	q.autoplayFetch = &gen
 	q.mu.Unlock()
 	defer func() {
 		q.mu.Lock()
-		q.autoplayFetching = false
+		if q.autoplayFetch == &gen {
+			q.autoplayFetch = nil
+		}
 		q.mu.Unlock()
 	}()
 	p, ok := q.registry.ForTrack(seed.VideoID)

@@ -1,6 +1,7 @@
 package queue
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -40,7 +41,7 @@ type Queue struct {
 
 	volume           int
 	stopAfterCurrent bool
-	autoplayFetching bool
+	autoplayFetch    *uint64
 	position         float64
 	duration         float64
 	playing          bool
@@ -101,6 +102,58 @@ func New(o Options) (*Queue, error) {
 	q.start(func(context.Context) { q.pump() })
 	q.emitRestored()
 	return q, nil
+}
+
+// RestoreAutoplayMetadata repairs saved mixes from before queue bylines were parsed.
+func (q *Queue) RestoreAutoplayMetadata(fetch func(context.Context, []string) ([]model.Track, error)) {
+	q.mu.Lock()
+	var ids []string
+	for _, t := range q.state.items {
+		if t.Autoplay && t.Artists == "" && model.ProviderOf(t.VideoID) == model.ProviderYouTube {
+			ids = append(ids, t.VideoID)
+		}
+	}
+	q.mu.Unlock()
+	if len(ids) == 0 {
+		return
+	}
+	q.start(func(ctx context.Context) {
+		for batch := range slices.Chunk(ids, autoplayBatch) {
+			rows, err := fetch(ctx, batch)
+			if err != nil {
+				q.log.Info("could not restore autoplay metadata", "error", err)
+				return
+			}
+			byID := make(map[string]model.Track, len(rows))
+			for _, t := range rows {
+				byID[t.VideoID] = t
+			}
+			q.mu.Lock()
+			changed, current := false, false
+			for index, items := range [][]model.Track{q.state.items, q.state.shuffleOrig} {
+				for i := range items {
+					t := &items[i]
+					m := byID[t.VideoID]
+					if !t.Autoplay || t.Artists != "" || m.Artists == "" {
+						continue
+					}
+					t.Artists, t.ArtistID, t.ArtistRuns = m.Artists, m.ArtistID, m.ArtistRuns
+					t.Album, t.AlbumID = cmp.Or(t.Album, m.Album), cmp.Or(t.AlbumID, m.AlbumID)
+					t.PlayCount, t.Likes = cmp.Or(t.PlayCount, m.PlayCount), cmp.Or(t.Likes, m.Likes)
+					t.Duration, t.Thumbnail = cmp.Or(t.Duration, m.Duration), cmp.Or(t.Thumbnail, m.Thumbnail)
+					changed = true
+					current = current || index == 0 && i == q.state.current
+				}
+			}
+			q.mu.Unlock()
+			if changed {
+				q.changed()
+			}
+			if current {
+				q.bus.Emit(protocol.EventNowPlaying, q.Playback().Now)
+			}
+		}
+	})
 }
 
 // Close cancels and joins every queue-owned background operation.
@@ -319,16 +372,46 @@ func (q *Queue) reprime(generation uint64) {
 	q.start(func(ctx context.Context) { q.prime(ctx, generation) })
 }
 
-// MoveInQueue moves one upcoming row without moving history or the current row.
+// MoveInQueue keeps playback attached to the same track across a move.
 func (q *Queue) MoveInQueue(from, to int) error {
 	q.mu.Lock()
-	if from <= q.state.current || to <= q.state.current || from >= len(q.state.items) || to >= len(q.state.items) {
+	if from < 0 || to < 0 || from >= len(q.state.items) || to >= len(q.state.items) {
 		q.mu.Unlock()
-		return errors.New("only upcoming queue items can be moved")
+		return errors.New("queue index out of range")
 	}
 	item := q.state.items[from]
+	current := q.state.current
+	target := q.state.items[to]
+	if from < current && to == current {
+		target = model.Track{Queued: true}
+	}
+	if from != current && to >= current && (item.Queued != target.Queued || item.QueuedEnd != target.QueuedEnd || item.Autoplay != target.Autoplay) {
+		if !target.Queued && !target.QueuedEnd {
+			item.QueuedFrom, item.QueuedBy = nil, nil
+		}
+		item.Queued, item.QueuedEnd, item.Autoplay = target.Queued, target.QueuedEnd, target.Autoplay
+	}
 	q.state.items = slices.Delete(q.state.items, from, from+1)
 	q.state.items = slices.Insert(q.state.items, to, item)
+	switch {
+	case from == current:
+		q.state.current = to
+		for i := to + 1; i <= current; i++ {
+			t := &q.state.items[i]
+			t.Queued, t.QueuedEnd, t.Autoplay = true, false, false
+		}
+	case from < current && to >= current:
+		q.state.current--
+	case from > current && to <= current:
+		q.state.current++
+	}
+	switch {
+	case from < q.state.playedFrom && to >= q.state.playedFrom:
+		q.state.playedFrom--
+	case from >= q.state.playedFrom && to < q.state.playedFrom:
+		q.state.playedFrom++
+	}
+	q.state.playedFrom = min(q.state.playedFrom, max(0, q.state.current))
 	q.generation++
 	gen := q.generation
 	q.mu.Unlock()

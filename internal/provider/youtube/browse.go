@@ -505,6 +505,15 @@ func (c *Client) libraryGrid(ctx context.Context, id string) ([]model.BrowseItem
 	return items, nil
 }
 
+// QueueMetadata reads saved autoplay rows in one request without reseeding radio.
+func (c *Client) QueueMetadata(ctx context.Context, ids []string) ([]model.Track, error) {
+	root, err := c.do(ctx, "WEB_REMIX", "music/get_queue", map[string]any{"videoIds": ids}, true)
+	if err != nil {
+		return nil, err
+	}
+	return parseTracks(root), nil
+}
+
 // Next returns audio-only autoplay rows after seed, excluding already played IDs.
 func (c *Client) Next(ctx context.Context, seed model.Track, played []string) ([]model.Track, error) {
 	root, err := c.next(ctx, seed.VideoID, "RDAMVM"+seed.VideoID)
