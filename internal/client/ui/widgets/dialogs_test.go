@@ -4,6 +4,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/ryoku-dev/ryotunes/internal/client/ui/env"
 	"github.com/ryoku-dev/ryotunes/internal/model"
 )
 
@@ -25,5 +26,19 @@ func TestPickerPlaylistsFiltersSpotify(t *testing.T) {
 	want := []string{"spotify:playlist:mine", "spotify:playlist:shared", model.LocalPlaylistPrefix + "trip", "VLPL_yt"}
 	if !slices.Equal(ids, want) {
 		t.Fatalf("picker = %v, want %v", ids, want)
+	}
+}
+
+func TestAddDialogReusesSidebarPlaylists(t *testing.T) {
+	dialog := AddToPlaylistDialog{}
+	dialog.load(&env.Env{LibraryPlaylists: []model.BrowseItem{
+		{Kind: "playlist", ID: "VLPL_yt", Title: "YouTube mix"},
+		{Kind: "playlist", ID: model.OnRepeatPlaylistID, Title: "On Repeat"},
+	}})
+	if !dialog.loaded || dialog.loading {
+		t.Fatalf("loaded = %v loading = %v", dialog.loaded, dialog.loading)
+	}
+	if len(dialog.playlists) != 1 || dialog.playlists[0].ID != "VLPL_yt" {
+		t.Fatalf("playlists = %#v", dialog.playlists)
 	}
 }

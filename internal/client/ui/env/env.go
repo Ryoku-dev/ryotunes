@@ -137,6 +137,8 @@ type Env struct {
 	Confirm func(title, body, action, typeToConfirm string, onConfirm func())
 	// Menu opens an item menu for a track or card at the pointer position.
 	Menu func(target MenuTarget)
+	// LibraryPlaylists is the sidebar playlist list already in memory.
+	LibraryPlaylists []model.BrowseItem
 }
 
 // Desktop is the look the Ryoku desktop asks for, live: design, colours,

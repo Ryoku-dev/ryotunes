@@ -63,6 +63,11 @@ func (sidebar *Sidebar) initialize() {
 	}
 }
 
+// LibraryPlaylists is the playlist list the sidebar already loaded.
+func (sidebar *Sidebar) LibraryPlaylists() []model.BrowseItem {
+	return sidebar.playlists
+}
+
 func sidebarLikedPlaylist(provider model.Provider) string {
 	switch provider {
 	case model.ProviderSpotify:
