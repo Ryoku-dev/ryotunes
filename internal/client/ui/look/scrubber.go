@@ -26,8 +26,7 @@ const wheelSettle = 300 * time.Millisecond
 // ScrubberStyle configures seek and volume scrubbers.
 type ScrubberStyle struct {
 	Fill         color.NRGBA
-	AlwaysHandle bool
-	LevelBubble  bool
+	AlwaysHandle bool // volume: horizontal scroll follows the handle; bubble reads the current level
 	Bubble       func(f float32) string
 	WheelStep    float32
 	Disabled     bool
@@ -172,6 +171,9 @@ func (s *Scrubber) updatePointer(gtx layout.Context, value float32, width int, s
 			delta := e.Scroll.Y
 			if delta == 0 {
 				delta = e.Scroll.X
+				if style.AlwaysHandle {
+					delta = -delta
+				}
 			}
 			if delta == 0 {
 				continue
@@ -343,11 +345,13 @@ func (s *Scrubber) Layout(gtx layout.Context, th *Theme, value float32, style Sc
 	if style.Bubble != nil && !style.Disabled && handleAlpha > 0 && (s.hovered || s.active || s.wheelPending) {
 		at := s.pointer
 		bubbleValue := scrubberFraction(float32(at.X), width)
-		if s.active || style.LevelBubble || s.wheelPending {
+		if style.AlwaysHandle {
+			bubbleValue = s.shown
+		} else if s.active || s.wheelPending {
 			at = image.Pt(handleX+handleWidth/2, size.Y/2)
 			bubbleValue = s.shown
 		}
-		Bubble(gtx, th, at, style.Bubble(bubbleValue), handleAlpha)
+		bubble(gtx, th, at, style.Bubble(bubbleValue), handleAlpha, !style.AlwaysHandle)
 	}
 	return layout.Dimensions{Size: size}
 }

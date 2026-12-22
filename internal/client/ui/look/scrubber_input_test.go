@@ -72,7 +72,7 @@ func TestVolumeWheelBubbleTracksClampedTargetUntilSettle(t *testing.T) {
 	now := time.Unix(4000, 0)
 	value := float32(.35)
 	bubble := float32(-1)
-	style := ScrubberStyle{AlwaysHandle: true, LevelBubble: true, WheelStep: .05, Bubble: func(fraction float32) string {
+	style := ScrubberStyle{AlwaysHandle: true, WheelStep: .05, Bubble: func(fraction float32) string {
 		bubble = fraction
 		return ""
 	}}

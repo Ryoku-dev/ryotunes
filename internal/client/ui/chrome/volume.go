@@ -81,7 +81,6 @@ func (v *volumeControl) Layout(gtx layout.Context, e *env.Env, width int) layout
 			return v.scrubber.Layout(gtx, e.Th, shown, look.ScrubberStyle{
 				Fill:         e.Th.R.Fg2,
 				AlwaysHandle: true,
-				LevelBubble:  true,
 				Bubble: func(fraction float32) string {
 					return strconv.Itoa(int(math.Round(float64(fraction*100)))) + "%"
 				},
