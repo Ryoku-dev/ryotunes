@@ -39,6 +39,8 @@ const (
 	MethodEnqueueCollection = "enqueue_collection"
 	// MethodEnqueueDownload queues one track for download.
 	MethodEnqueueDownload = "enqueue_download"
+	// MethodExcludeLocalFolder hides a subfolder without unwatching its root.
+	MethodExcludeLocalFolder = "exclude_local_folder"
 	// MethodExportPlaylistFile writes a portable playlist file.
 	MethodExportPlaylistFile = "export_playlist_file"
 	// MethodGetAccount returns the YouTube account snapshot.
@@ -312,6 +314,7 @@ var Methods = []Method{
 	def[EditPlaylistDetailsParams, Null](MethodEditPlaylistDetails, "Edit playlist metadata."),
 	def[EnqueueCollectionParams, model.DownloadCollectionResult](MethodEnqueueCollection, "Queue a collection for download."),
 	def[EnqueueDownloadParams, model.DownloadEntry](MethodEnqueueDownload, "Queue one track for download."),
+	def[PathParams, model.LocalLibrary](MethodExcludeLocalFolder, "Hide a subfolder of a watched music folder."),
 	def[ExportPlaylistFileParams, bool](MethodExportPlaylistFile, "Write a portable playlist file."),
 	def[Null, model.Account](MethodGetAccount, "Return the YouTube account snapshot."),
 	def[Null, model.AccountIdentities](MethodGetAccountIdentities, "Return selectable YouTube identities."),

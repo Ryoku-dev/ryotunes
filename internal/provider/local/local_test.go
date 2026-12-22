@@ -129,3 +129,9 @@ func TestAlbumOrderGoesDiscByDisc(t *testing.T) {
 		t.Fatalf("order = %v, want %v", got, want)
 	}
 }
+
+func TestExcludedBoundary(t *testing.T) {
+	if !pathWithin("/Music/A/Disc", "/Music/A") || pathWithin("/Music/AB", "/Music/A") {
+		t.Fatal("bad directory boundary")
+	}
+}

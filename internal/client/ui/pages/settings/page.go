@@ -153,13 +153,13 @@ type downloadControls struct {
 }
 
 type localControls struct {
-	path         fieldValue
-	add, rescan  kit.Plaque
-	remove       map[string]*kit.Plaque
-	counts       map[string]*look.CountRoll
-	library      model.LocalLibrary
-	loaded, busy bool
-	errorMessage string
+	path                 fieldValue
+	add, exclude, rescan kit.Plaque
+	remove               map[string]*kit.Plaque
+	counts               map[string]*look.CountRoll
+	library              model.LocalLibrary
+	loaded, busy         bool
+	errorMessage         string
 }
 
 type playlistControls struct {

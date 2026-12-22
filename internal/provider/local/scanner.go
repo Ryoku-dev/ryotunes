@@ -80,8 +80,18 @@ func (s *Scanner) Scan(ctx context.Context) (model.LocalLibrary, error) {
 	found := make([]string, 0, len(before))
 	seenFiles := make(map[string]struct{}, len(before))
 	seenDirs := make(map[string]struct{})
+	excluded, err := s.index.ExcludedFolders()
+	if err != nil {
+		return model.LocalLibrary{}, err
+	}
+	for _, dir := range excluded {
+		seenDirs[dir] = struct{}{}
+	}
 	for _, folder := range folders {
 		err = walkAudio(ctx, folder, 0, seenDirs, func(path string, info os.FileInfo) error {
+			if PathExcluded(path, excluded) {
+				return nil
+			}
 			if _, duplicate := seenFiles[path]; duplicate {
 				return nil
 			}
@@ -131,7 +141,7 @@ func (s *Scanner) Scan(ctx context.Context) (model.LocalLibrary, error) {
 	}
 	sortStrings(removed)
 	return model.LocalLibrary{
-		Folders: append([]string(nil), folders...),
+		Folders: append([]string(nil), folders...), Excluded: append([]string(nil), excluded...),
 		Albums:  albumsOf(after),
 		Artists: artistsOf(after),
 		Songs:   songsOf(after),
@@ -189,6 +199,20 @@ func canonicalDirectory(path string) string {
 		path = absolute
 	}
 	return filepath.Clean(path)
+}
+
+// PathExcluded checks both the indexed path and its target when reached through a symlink.
+func PathExcluded(path string, excluded []string) bool {
+	if len(excluded) == 0 {
+		return false
+	}
+	canonical := canonicalDirectory(path)
+	for _, dir := range excluded {
+		if pathWithin(path, dir) || pathWithin(canonical, dir) {
+			return true
+		}
+	}
+	return false
 }
 
 func acceptedAudio(path string) bool {

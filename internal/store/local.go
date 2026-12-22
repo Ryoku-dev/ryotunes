@@ -83,27 +83,35 @@ func (s *Store) PruneMissingLocalTracks(foundPaths []string) ([]string, error) {
 }
 
 // LocalFolders returns the persisted canonical scan roots.
-func (s *Store) LocalFolders() ([]string, error) {
-	raw, ok := s.Setting("local_folders")
+func (s *Store) LocalFolders() ([]string, error) { return s.folders("local_folders") }
+func (s *Store) SetLocalFolders(folders []string) error {
+	return s.setFolders("local_folders", folders)
+}
+func (s *Store) ExcludedFolders() ([]string, error) { return s.folders("local_excluded") }
+func (s *Store) SetExcludedFolders(folders []string) error {
+	return s.setFolders("local_excluded", folders)
+}
+
+func (s *Store) folders(key string) ([]string, error) {
+	raw, ok := s.Setting(key)
 	if !ok || raw == "" {
 		return []string{}, nil
 	}
 	var folders []string
 	if err := json.Unmarshal([]byte(raw), &folders); err != nil {
-		return nil, fmt.Errorf("decode local folders: %w", err)
+		return nil, fmt.Errorf("decode %s: %w", key, err)
 	}
 	return folders, nil
 }
 
-// SetLocalFolders replaces the persisted canonical scan roots.
-func (s *Store) SetLocalFolders(folders []string) error {
+func (s *Store) setFolders(key string, folders []string) error {
 	folders = append([]string(nil), folders...)
 	sort.Strings(folders)
 	raw, err := json.Marshal(folders)
 	if err != nil {
-		return fmt.Errorf("encode local folders: %w", err)
+		return fmt.Errorf("encode %s: %w", key, err)
 	}
-	return s.setRaw("local_folders", string(raw))
+	return s.setRaw(key, string(raw))
 }
 
 // LocalScanVersion returns the scanner metadata version.
@@ -267,8 +275,12 @@ func (s *Store) RemoveLocalPlaylistTrack(playlistID, trackID string) error {
 	return nil
 }
 
-// LocalPlaylistTracks returns members in playlist order.
+// LocalPlaylistTracks returns visible members in playlist order without changing membership.
 func (s *Store) LocalPlaylistTracks(playlistID string) ([]model.Track, error) {
+	excluded, err := s.ExcludedFolders()
+	if err != nil {
+		return nil, err
+	}
 	rows, err := s.db.Query("SELECT song_json FROM local_playlist_tracks WHERE playlist_id=? ORDER BY position", playlistID)
 	if err != nil {
 		return nil, fmt.Errorf("query local playlist tracks: %w", err)
@@ -283,6 +295,9 @@ func (s *Store) LocalPlaylistTracks(playlistID string) ([]model.Track, error) {
 		var track model.Track
 		if err := json.Unmarshal([]byte(raw), &track); err != nil {
 			return nil, fmt.Errorf("decode local playlist track: %w", err)
+		}
+		if path, ok := providerlocal.PathFromID(track.VideoID); ok && providerlocal.PathExcluded(path, excluded) {
+			continue
 		}
 		out = append(out, track)
 	}
