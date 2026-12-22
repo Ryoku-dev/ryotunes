@@ -2,6 +2,8 @@ package protocol
 
 import (
 	"encoding/json"
+	"path/filepath"
+	"strings"
 
 	"github.com/ryoku-dev/ryotunes/internal/model"
 )
@@ -311,7 +313,23 @@ type RemoveFromPlaylistParams struct {
 
 // CreatePlaylistParams names a new playlist.
 type CreatePlaylistParams struct {
-	Title string `json:"title"`
+	Title     string `json:"title"`
+	LocalOnly bool   `json:"localOnly,omitempty"`
+}
+
+// IsM3U identifies the local-file transfer formats on both ends of the wire.
+func IsM3U(path string) bool {
+	ext := strings.ToLower(filepath.Ext(filepath.Clean(path)))
+	return ext == ".m3u" || ext == ".m3u8"
+}
+
+// CreateParams keeps imported local tracks on this PC even with an online provider selected.
+func (r ImportPlaylistFileResult) CreateParams(path string) CreatePlaylistParams {
+	title := strings.TrimSpace(r.Title)
+	if title == "" {
+		title = "Imported playlist"
+	}
+	return CreatePlaylistParams{Title: title, LocalOnly: IsM3U(path)}
 }
 
 // PlaylistIDResult is the created playlist ID.

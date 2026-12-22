@@ -18,7 +18,7 @@ import (
 func (p *page) layoutPlaylists(gtx layout.Context, e *env.Env, snapshot state.State) layout.Dimensions {
 	p.playlists.exportPath.sync("ryotunes-queue.json")
 	return p.settingRows(gtx,
-		p.settingRow(e.Th, "Import a playlist", "Choose a Ryotunes playlist file; its tracks land in a new library playlist. Sign in first.", func(gtx layout.Context) layout.Dimensions {
+		p.settingRow(e.Th, "Import a playlist", "JSON for online songs; M3U/M3U8 for local files. Keep the music beside the playlist.", func(gtx layout.Context) layout.Dimensions {
 			p.playlists.importPath.field.Mono = true
 			p.playlists.importPath.field.Placeholder = "/home/you/Music/playlist.json"
 			p.playlists.importButton.Kind, p.playlists.importButton.Small, p.playlists.importButton.Label, p.playlists.importButton.Busy = kit.PlaqueQuiet, true, "Import", p.playlists.busy
@@ -32,7 +32,7 @@ func (p *page) layoutPlaylists(gtx layout.Context, e *env.Env, snapshot state.St
 			}
 			return transferControl(gtx, e, &p.playlists.importPath.field, &p.playlists.importButton)
 		}),
-		p.settingRow(e.Th, "Export the queue", "Write the tracks now in your queue to a portable JSON file.", func(gtx layout.Context) layout.Dimensions {
+		p.settingRow(e.Th, "Export the queue", "JSON for online songs; M3U/M3U8 for local files. Keep the music beside the playlist.", func(gtx layout.Context) layout.Dimensions {
 			p.playlists.exportPath.field.Mono = true
 			p.playlists.exportPath.field.Placeholder = "ryotunes-queue.json"
 			p.playlists.exportButton.Kind, p.playlists.exportButton.Small, p.playlists.exportButton.Label, p.playlists.exportButton.Busy = kit.PlaqueQuiet, true, "Export", p.playlists.busy
@@ -82,14 +82,16 @@ func (p *page) importPlaylist(e *env.Env, path string) {
 			e.Toast("That playlist file has no tracks", env.ToastError)
 			return
 		}
-		title := strings.TrimSpace(transfer.Title)
-		if title == "" {
-			title = "Imported playlist"
-		}
-		act.Call[protocol.PlaylistIDResult](e, protocol.MethodCreatePlaylist, protocol.CreatePlaylistParams{Title: title}, func(id protocol.PlaylistIDResult, err error) {
+		params := transfer.CreateParams(path)
+		act.Call[protocol.PlaylistIDResult](e, protocol.MethodCreatePlaylist, params, func(id protocol.PlaylistIDResult, err error) {
 			if err != nil {
 				p.playlists.busy = false
 				toastError(e, err, "Could not create the imported playlist")
+				return
+			}
+			if params.LocalOnly && !strings.HasPrefix(string(id), model.LocalPlaylistPrefix) {
+				p.playlists.busy = false
+				e.Toast("Could not create a playlist on this PC.", env.ToastError)
 				return
 			}
 			p.addImportedTracks(e, string(id), transfer.Items, 0)

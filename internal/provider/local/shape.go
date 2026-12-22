@@ -9,7 +9,8 @@ import (
 	"github.com/ryoku-dev/ryotunes/internal/model"
 )
 
-func trackToModel(track LocalTrack) model.Track {
+// Model returns the indexed song with the same metadata used by the local library.
+func (track LocalTrack) Model() model.Track {
 	var duration *string
 	if track.DurationSecs > 0 {
 		formatted := formatDuration(track.DurationSecs)
@@ -34,7 +35,7 @@ func trackToModel(track LocalTrack) model.Track {
 func songsOf(tracks []LocalTrack) []model.Track {
 	out := make([]model.Track, len(tracks))
 	for i, track := range tracks {
-		out[i] = trackToModel(track)
+		out[i] = track.Model()
 	}
 	return out
 }
@@ -170,7 +171,7 @@ func primaryArtist(artist string) string {
 }
 
 func playlistCard(row model.DevicePlaylist, items []model.Track) model.BrowseItem {
-	subtitle := fmt.Sprintf("%d track%s · On this device", row.TrackCount, plural(int(row.TrackCount)))
+	subtitle := fmt.Sprintf("%d track%s", len(items), plural(len(items)))
 	return model.BrowseItem{
 		Kind:      "playlist",
 		ID:        row.ID,

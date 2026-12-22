@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"math"
+	"strings"
 
 	"github.com/ryoku-dev/ryotunes/internal/model"
 	"github.com/ryoku-dev/ryotunes/internal/protocol"
@@ -181,7 +182,7 @@ func getAudioFx(_ context.Context, a *App, _ protocol.Null) (model.AudioFx, erro
 	return a.Player.Fx(), nil
 }
 func startRadio(ctx context.Context, a *App, p protocol.StartRadioParams) (protocol.Null, error) {
-	if _, ok := radio.UUIDFromID(p.ID); ok || model.ProviderOf(p.ID) == model.ProviderLocal || len(p.ID) >= len(model.LocalPlaylistPrefix) && p.ID[:len(model.LocalPlaylistPrefix)] == model.LocalPlaylistPrefix {
+	if _, ok := radio.UUIDFromID(p.ID); ok || model.ProviderOf(p.ID) == model.ProviderLocal || strings.HasPrefix(p.ID, model.LocalPlaylistPrefix) {
 		return protocol.Null{}, fmt.Errorf("This item does not have a YouTube Music radio seed.")
 	}
 	pr := providerForID(a, p.ID)
@@ -278,6 +279,9 @@ func rateOnDevice(ctx context.Context, a *App, p protocol.RateParams) error {
 }
 
 func providerForID(a *App, id string) provider.Provider {
+	if strings.HasPrefix(id, model.LocalPlaylistPrefix) {
+		return a.Local
+	}
 	if p, ok := a.Providers.ForTrack(id); ok {
 		return p
 	}

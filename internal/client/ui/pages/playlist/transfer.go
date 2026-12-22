@@ -62,7 +62,7 @@ func (d *exportDialog) Layout(gtx layout.Context, e *env.Env, p *Page) layout.Di
 	}
 	d.path.Label = "File path"
 	d.path.Placeholder = "/home/you/Music/playlist.json"
-	d.path.Help = "Ryotunes playlist files end in .json."
+	d.path.Help = "JSON for online songs; M3U/M3U8 for local files. Keep the music beside the playlist."
 	d.path.Error = d.err
 	d.path.Mono = true
 	d.cancel.Kind, d.cancel.Label = kit.PlaqueQuiet, "Cancel"

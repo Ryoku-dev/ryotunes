@@ -356,7 +356,7 @@ func (p *Provider) Next(ctx context.Context, seed model.Track, played []string) 
 			continue
 		}
 		if _, duplicate := seen[id]; !duplicate {
-			out = append(out, trackToModel(candidate))
+			out = append(out, candidate.Model())
 		}
 	}
 	return out, nil
@@ -538,7 +538,7 @@ func (p *Provider) AddToPlaylist(ctx context.Context, playlistID, trackID string
 	}
 	for _, track := range all {
 		if track.Path == path {
-			_, err = p.AddTrackToPlaylist(ctx, playlistID, trackToModel(track))
+			_, err = p.AddTrackToPlaylist(ctx, playlistID, track.Model())
 			return err
 		}
 	}

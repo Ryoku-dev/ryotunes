@@ -4,10 +4,12 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"time"
 	"unicode"
 
@@ -52,44 +54,51 @@ func isSmartPlaylist(id string) bool {
 
 func getLibrary(ctx context.Context, a *App, _ protocol.Null) ([]model.BrowseItem, error) {
 	pr := selectedProvider(a)
-	if pr.ID() == model.ProviderTidal || pr.ID() == model.ProviderSoundCloud {
-		return []model.BrowseItem{}, nil
+	var library model.Library
+	var onlineErr error
+	if pr.ID() != model.ProviderTidal && pr.ID() != model.ProviderSoundCloud {
+		library, onlineErr = pr.Library(ctx)
 	}
-	library, err := pr.Library(ctx)
-	if err != nil {
-		return nil, providerError(pr.ID(), err)
-	}
-	if pr.ID() != model.ProviderYouTube {
-		if pr.ID() == model.ProviderSpotify {
-			// A cover set here overrides Spotify's own; copy the cached cards
-			// before stamping so the provider's library is not changed.
-			playlists := append([]model.BrowseItem(nil), library.Playlists...)
-			for i := range playlists {
-				if cover, coverErr := a.Store.PlaylistArtwork(playlists[i].ID); coverErr == nil && cover != "" {
-					playlists[i].Thumbnail = &cover
-				}
-			}
-			return playlists, nil
-		}
-		return library.Playlists, nil
+	if pr.ID() == model.ProviderLocal {
+		return library.Playlists, providerError(pr.ID(), onlineErr)
 	}
 	device, err := a.Store.LocalPlaylists()
 	if err != nil {
 		return nil, err
 	}
-	items := make([]model.BrowseItem, 0, len(device)+len(library.Playlists)+3)
-	smart, err := smartPlaylistCards(ctx, a)
-	if err != nil {
-		return nil, err
+	// Device playlists remain available when the selected account is offline.
+	if onlineErr != nil && len(device) == 0 {
+		return nil, providerError(pr.ID(), onlineErr)
 	}
-	items = append(items, smart...)
+	items := make([]model.BrowseItem, 0, len(device)+len(library.Playlists)+3)
+	if pr.ID() == model.ProviderYouTube && onlineErr == nil {
+		smart, err := smartPlaylistCards(ctx, a)
+		if err != nil {
+			return nil, err
+		}
+		items = append(items, smart...)
+	}
 	for _, row := range device {
-		subtitle := fmt.Sprintf("%d tracks · Stored on this device", row.TrackCount)
+		subtitle := fmt.Sprintf("%d tracks", row.TrackCount)
 		item := model.BrowseItem{Kind: "playlist", ID: row.ID, Title: row.Title, Subtitle: &subtitle}
 		if cover, coverErr := a.Store.PlaylistArtwork(row.ID); coverErr == nil && cover != "" {
 			item.Thumbnail = &cover
 		}
 		items = append(items, item)
+	}
+	if pr.ID() != model.ProviderYouTube {
+		playlists := library.Playlists
+		if pr.ID() == model.ProviderSpotify {
+			// A cover set here overrides Spotify's own; copy the cached cards
+			// before stamping so the provider's library is not changed.
+			playlists = append([]model.BrowseItem(nil), library.Playlists...)
+			for i := range playlists {
+				if cover, coverErr := a.Store.PlaylistArtwork(playlists[i].ID); coverErr == nil && cover != "" {
+					playlists[i].Thumbnail = &cover
+				}
+			}
+		}
+		return append(items, playlists...), nil
 	}
 	for i := range library.Playlists {
 		if cover, coverErr := a.Store.PlaylistArtwork(library.Playlists[i].ID); coverErr == nil && cover != "" {
@@ -216,6 +225,10 @@ func createPlaylist(ctx context.Context, a *App, p protocol.CreatePlaylistParams
 		return "", fmt.Errorf("Playlist name cannot be empty.")
 	}
 	title = truncateRunes(title, 150)
+	if p.LocalOnly {
+		id, err := a.Local.CreatePlaylist(ctx, title)
+		return protocol.PlaylistIDResult(id), err
+	}
 	pr := selectedProvider(a)
 	editor, ok := pr.(provider.PlaylistEditor)
 	if pr.ID() == model.ProviderYouTube {
@@ -401,19 +414,30 @@ func setAlbumSaved(ctx context.Context, a *App, p protocol.SetAlbumSavedParams) 
 }
 
 const maxTransferBytes = 12 << 20
+const maxTransferItems = 5000
 
 func exportPlaylistFile(_ context.Context, _ *App, p protocol.ExportPlaylistFileParams) (bool, error) {
-	if len(p.Items) > 5000 {
+	if len(p.Items) > maxTransferItems {
 		return false, fmt.Errorf("Export is limited to 5,000 tracks.")
-	}
-	for _, item := range p.Items {
-		if !portableTrack(item) {
-			return false, fmt.Errorf("Portable playlist export supports YouTube Music tracks only; local files and live radio stay on this device.")
-		}
 	}
 	path, err := transferPath(p.Path)
 	if err != nil {
 		return false, err
+	}
+	if protocol.IsM3U(path) {
+		data, err := encodeM3U(path, p.Items)
+		if err != nil {
+			return false, err
+		}
+		if err := store.WriteFileAtomic(path, data, 0600); err != nil {
+			return false, err
+		}
+		return true, nil
+	}
+	for _, item := range p.Items {
+		if !portableTrack(item) {
+			return false, fmt.Errorf("JSON export supports YouTube Music tracks only. Use M3U/M3U8 for local files.")
+		}
 	}
 	items := make([]model.Track, len(p.Items))
 	for i, item := range p.Items {
@@ -429,27 +453,71 @@ func exportPlaylistFile(_ context.Context, _ *App, p protocol.ExportPlaylistFile
 	}
 	return true, nil
 }
-func importPlaylistFile(_ context.Context, _ *App, p protocol.PathParams) (protocol.ImportPlaylistFileResult, error) {
+func importPlaylistFile(ctx context.Context, a *App, p protocol.PathParams) (protocol.ImportPlaylistFileResult, error) {
 	path, err := transferPath(p.Path)
 	if err != nil {
 		return protocol.ImportPlaylistFileResult{}, err
 	}
-	info, err := os.Stat(path)
+	// Do not block if the supplied path is a FIFO.
+	f, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NONBLOCK, 0)
 	if err != nil {
 		return protocol.ImportPlaylistFileResult{}, err
+	}
+	defer f.Close()
+	info, err := f.Stat()
+	if err != nil {
+		return protocol.ImportPlaylistFileResult{}, err
+	}
+	if !info.Mode().IsRegular() {
+		return protocol.ImportPlaylistFileResult{}, fmt.Errorf("Choose a regular playlist file.")
 	}
 	if info.Size() > maxTransferBytes {
 		return protocol.ImportPlaylistFileResult{}, fmt.Errorf("That playlist file is too large.")
 	}
-	bytes, err := os.ReadFile(path)
+	bytes, err := io.ReadAll(io.LimitReader(f, maxTransferBytes+1))
 	if err != nil {
 		return protocol.ImportPlaylistFileResult{}, err
+	}
+	if len(bytes) > maxTransferBytes {
+		return protocol.ImportPlaylistFileResult{}, fmt.Errorf("That playlist file is too large.")
+	}
+	if protocol.IsM3U(path) {
+		var empty protocol.ImportPlaylistFileResult
+		names, err := m3uNames(bytes)
+		if err != nil {
+			return empty, err
+		}
+		rows, err := a.Store.AllLocalTracks()
+		if err != nil {
+			return empty, err
+		}
+		paths := make([]string, len(rows))
+		for i, row := range rows {
+			paths[i] = row.Path
+		}
+		seen := make(map[int]bool)
+		var items []model.Track
+		for _, name := range names {
+			if err := ctx.Err(); err != nil {
+				return empty, err
+			}
+			i := matchFile(paths, name)
+			if i < 0 {
+				return empty, fmt.Errorf("Scan missing music or disambiguate duplicate file names first.")
+			}
+			if !seen[i] {
+				items = append(items, rows[i].Model())
+				seen[i] = true
+			}
+		}
+		title := strings.TrimSuffix(filepath.Base(path), filepath.Ext(path))
+		return protocol.ImportPlaylistFileResult{Title: transferTitle(title), Items: items}, nil
 	}
 	var transfer model.PlaylistTransfer
 	if err := json.Unmarshal(bytes, &transfer); err != nil {
 		return protocol.ImportPlaylistFileResult{}, fmt.Errorf("That is not a Ryotunes playlist file.")
 	}
-	if transfer.Version != 1 || len(transfer.Items) > 5000 {
+	if transfer.Version != 1 || len(transfer.Items) > maxTransferItems {
 		return protocol.ImportPlaylistFileResult{}, fmt.Errorf("That playlist file version or size is not supported.")
 	}
 	for _, item := range transfer.Items {
@@ -461,22 +529,30 @@ func importPlaylistFile(_ context.Context, _ *App, p protocol.PathParams) (proto
 	for i, item := range transfer.Items {
 		items[i] = cleanTransferTrack(item)
 	}
-	title := truncateRunes(strings.Map(func(r rune) rune {
+	return protocol.ImportPlaylistFileResult{Title: transferTitle(transfer.Title), Items: items}, nil
+}
+func transferTitle(title string) string {
+	return truncateRunes(strings.Map(func(r rune) rune {
 		if unicode.IsControl(r) {
 			return -1
 		}
 		return r
-	}, strings.TrimSpace(transfer.Title)), 150)
-	return protocol.ImportPlaylistFileResult{Title: title, Items: items}, nil
+	}, strings.TrimSpace(title)), 150)
 }
 func transferPath(raw string) (string, error) {
+	if strings.TrimSpace(raw) == "" || strings.HasSuffix(raw, string(filepath.Separator)) {
+		return "", fmt.Errorf("Choose a playlist file path.")
+	}
 	path := filepath.Clean(raw)
+	if path == "." || filepath.Base(path) == ".." {
+		return "", fmt.Errorf("Choose a playlist file path.")
+	}
 	ext := strings.ToLower(filepath.Ext(path))
 	if ext == "" {
 		return path + ".json", nil
 	}
-	if ext != ".json" {
-		return "", fmt.Errorf("Ryotunes playlist files must end in .json")
+	if ext != ".json" && !protocol.IsM3U(path) {
+		return "", fmt.Errorf("Playlist files must end in .json, .m3u or .m3u8")
 	}
 	return path, nil
 }
