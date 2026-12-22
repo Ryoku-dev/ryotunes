@@ -196,14 +196,18 @@ func (q *Queue) nextIndexLocked(manual bool) (int, bool) {
 	if q.state.repeat == model.RepeatOne && !manual {
 		return q.state.current, true
 	}
+	from := q.state.current
+	if manual {
+		from = q.targetLocked()
+	}
 	autoplay := manual || q.hooks != nil && q.hooks.Autoplay()
-	for i := q.state.current + 1; i < len(q.state.items); i++ {
+	for i := from + 1; i < len(q.state.items); i++ {
 		if autoplay || !q.state.items[i].Autoplay {
 			return i, true
 		}
 	}
 	if q.state.repeat == model.RepeatAll || (manual && q.state.repeat == model.RepeatOne) {
-		for i := 0; i <= q.state.current; i++ {
+		for i := 0; i <= from; i++ {
 			if autoplay || !q.state.items[i].Autoplay {
 				return i, true
 			}

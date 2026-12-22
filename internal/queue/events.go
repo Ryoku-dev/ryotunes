@@ -134,6 +134,16 @@ func (q *Queue) updatePlaying() {
 
 func (q *Queue) handleEOF(event player.Event) {
 	q.mu.Lock()
+	if q.loading != nil {
+		// the song ended while another one loads: that one plays next, and mpv may
+		// already have started it from the lookahead
+		primed, target, gen := q.primed, q.targetLocked(), q.generation
+		q.mu.Unlock()
+		if primed != nil && primed.generation == gen && q.adoptPrimed(primed.index, gen) && primed.index == target {
+			q.dropLoad(target)
+		}
+		return
+	}
 	if q.stopAfterCurrent {
 		q.stopAfterCurrent = false
 		q.playing = false
@@ -243,10 +253,17 @@ func (q *Queue) recoverPlayerFailure(ctx context.Context, message string) {
 		q.bus.Emit(protocol.EventPlaybackError, protocol.MessageEvent{Message: message})
 		return
 	}
+	if q.loading != nil {
+		// another song is already on its way
+		q.mu.Unlock()
+		return
+	}
 	index := q.state.current
 	track := q.state.items[index]
 	generation := q.generation
 	position := q.position
+	loadCtx, load := q.claimLoadLocked(ctx, index, false)
+	defer q.releaseLoad(load)
 	retry := q.retriedTrackID != track.VideoID
 	if retry {
 		q.retriedTrackID = track.VideoID
@@ -255,7 +272,10 @@ func (q *Queue) recoverPlayerFailure(ctx context.Context, message string) {
 	q.log.Info("player reported playback failure", "track_id", track.VideoID, "title", track.Title, "error", message)
 	botBlocked := false
 	if retry {
-		stream, _, err := q.resolveFresh(ctx, track)
+		stream, _, err := q.resolveFresh(loadCtx, track)
+		if q.superseded(load) {
+			return
+		}
 		if errors.Is(err, provider.ErrSignInRequired) {
 			_ = q.player.Pause()
 			q.bus.Emit(protocol.EventPlaybackError, protocol.MessageEvent{Message: signInMessage(model.ProviderOf(track.VideoID))})
@@ -283,9 +303,12 @@ func (q *Queue) recoverPlayerFailure(ctx context.Context, message string) {
 			}
 			q.mu.Unlock()
 			if valid {
-				q.player.SetLoudness(stream.LoudnessDB)
-				if q.player.Load(ctx, stream, position, false) == nil {
+				err := q.open(loadCtx, load, stream, position)
+				if err == nil {
 					q.start(func(ctx context.Context) { q.prime(ctx, generation) })
+					return
+				}
+				if q.superseded(load) {
 					return
 				}
 			}

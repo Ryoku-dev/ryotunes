@@ -34,18 +34,47 @@ func (q *Queue) playIndex(ctx context.Context, index int, paused bool) error {
 }
 
 func (q *Queue) playIndexAt(ctx context.Context, index int, paused bool, position *float64) error {
+	q.mu.Lock()
+	if index < 0 || index >= len(q.state.items) {
+		q.mu.Unlock()
+		return errors.New("queue index out of range")
+	}
+	if position == nil && q.loading != nil && q.loading.generation == q.generation && q.loading.index == index {
+		// already on its way: starting over would only make it slower
+		q.loading.paused = paused
+		q.mu.Unlock()
+		return nil
+	}
+	ctx, load := q.claimLoadLocked(ctx, index, paused)
+	q.mu.Unlock()
+	defer q.releaseLoad(load)
+	// a song replaced by a newer choice did not fail, so it says nothing
+	replaced := func() error {
+		if position != nil {
+			return context.Canceled
+		}
+		return nil
+	}
 	retries := 0
 	for {
 		q.mu.Lock()
+		if q.loading != load {
+			q.mu.Unlock()
+			return replaced()
+		}
 		if index < 0 || index >= len(q.state.items) {
 			q.mu.Unlock()
 			return errors.New("queue index out of range")
 		}
 		item := q.state.items[index]
 		gen := q.generation
+		load.index, load.generation = index, gen
 		q.mu.Unlock()
 
 		stream, cached, err := q.resolve(ctx, item, true)
+		if q.superseded(load) {
+			return replaced()
+		}
 		if err != nil {
 			q.log.Info("track resolve failed", "track_id", item.VideoID, "title", item.Title, "error", err)
 			if errors.Is(err, provider.ErrSignInRequired) {
@@ -66,6 +95,9 @@ func (q *Queue) playIndexAt(ctx context.Context, index int, paused bool, positio
 				if retries < networkRetries {
 					select {
 					case <-ctx.Done():
+						if q.superseded(load) {
+							return replaced()
+						}
 						return ctx.Err()
 					case <-time.After(networkRetryDelay << retries):
 					}
@@ -74,10 +106,7 @@ func (q *Queue) playIndexAt(ctx context.Context, index int, paused bool, positio
 					moved := q.generation != gen
 					q.mu.Unlock()
 					if moved {
-						if position != nil {
-							return context.Canceled
-						}
-						return nil
+						return replaced()
 					}
 					continue
 				}
@@ -147,14 +176,15 @@ func (q *Queue) playIndexAt(ctx context.Context, index int, paused bool, positio
 		// armed before Load because mpv can report the file loaded before Load returns
 		q.pendingStart = start
 		q.mu.Unlock()
-		q.player.SetLoudness(stream.LoudnessDB)
-		err = q.player.Load(ctx, stream, startAt, paused)
+		err = q.open(ctx, load, stream, startAt)
 		if err != nil && cached {
 			stream, _, resolveErr := q.resolveFresh(ctx, item)
 			if resolveErr == nil {
-				q.player.SetLoudness(stream.LoudnessDB)
-				err = q.player.Load(ctx, stream, startAt, paused)
+				err = q.open(ctx, load, stream, startAt)
 			}
+		}
+		if err != nil && q.superseded(load) {
+			return replaced()
 		}
 		if err != nil {
 			q.log.Info("track load failed", "track_id", item.VideoID, "title", item.Title, "cached", cached, "error", err)
@@ -175,10 +205,10 @@ func (q *Queue) playIndexAt(ctx context.Context, index int, paused bool, positio
 		q.mu.Lock()
 		if q.generation != gen {
 			q.mu.Unlock()
-			if position != nil {
-				return context.Canceled
-			}
-			return nil
+			return replaced()
+		}
+		if q.loading == load {
+			q.loading = nil
 		}
 		q.state.current = index
 		q.state.playedFrom = min(q.state.playedFrom, index)
@@ -240,7 +270,8 @@ func (q *Queue) resolveFresh(ctx context.Context, track model.Track) (model.Stre
 		return model.Stream{}, false, err
 	}
 	kind := model.ProviderOf(track.VideoID)
-	if q.hooks != nil && kind != model.ProviderSpotify && kind != model.ProviderTidal && kind != model.ProviderLocal && cacheAlive(stream, q.now()) {
+	// a cancelled resolve may return a link nobody checked
+	if ctx.Err() == nil && q.hooks != nil && kind != model.ProviderSpotify && kind != model.ProviderTidal && kind != model.ProviderLocal && cacheAlive(stream, q.now()) {
 		q.hooks.StreamCachePut(track.VideoID, stream)
 	}
 	return stream, false, nil
@@ -417,7 +448,7 @@ func (q *Queue) extendAutoplayFrom(ctx context.Context, startGeneration *uint64)
 	hasRadio := slices.ContainsFunc(q.state.items, func(item model.Track) bool { return item.Autoplay })
 	if startGeneration != nil && !hasRadio && q.state.current == 0 && q.state.radioSeed == q.state.items[0].VideoID {
 		seed = q.state.items[0]
-	} else if len(q.state.items)-q.state.current > 2 {
+	} else if len(q.state.items)-q.targetLocked() > 2 {
 		q.mu.Unlock()
 		return 0
 	}
