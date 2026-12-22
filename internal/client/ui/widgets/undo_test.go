@@ -129,6 +129,45 @@ func awaitRate(t *testing.T, requests <-chan protocol.Request, pump func()) mode
 	}
 }
 
+func TestRadioSuggestionMenuSendsAddToQueue(t *testing.T) {
+	socket, requests := recordingDaemon(t)
+	e := &env.Env{Th: hubTheme(), Conn: connect(t, socket), Store: state.NewEmpty(), Go: func(fn func(context.Context)) { go fn(context.Background()) }}
+	track := model.Track{VideoID: "dQw4w9WgXcQ", Title: "Night drive"}
+	var menu ItemMenu
+	target := env.MenuTarget{Track: &track, Context: "queue", QueueIndex: 1}
+	entries := targetEntries(&menu, e, target)
+	if entries[0].item.Label != "Play next" || entries[1].item.Label != "Add to queue" {
+		t.Fatal("manual row lost its queue actions")
+	}
+	track.Autoplay = true
+	entries = targetEntries(&menu, e, target)
+	if entries[0].item.Label != "Add to queue" {
+		t.Fatal("radio suggestion did not offer promotion")
+	}
+	entries[0].run()
+	deadline := time.After(5 * time.Second)
+	for {
+		select {
+		case request := <-requests:
+			switch request.Method {
+			case protocol.MethodPlayNext:
+				t.Fatal("radio suggestion was sent to Play next")
+			case protocol.MethodAddToQueue:
+				var params protocol.AddToQueueParams
+				if err := json.Unmarshal(request.Params, &params); err != nil {
+					t.Fatal(err)
+				}
+				if len(params.Items) != 1 || params.Items[0].VideoID != track.VideoID {
+					t.Fatalf("Add to queue params = %+v", params)
+				}
+				return
+			}
+		case <-deadline:
+			t.Fatal("no Add to queue request reached the daemon")
+		}
+	}
+}
+
 func TestUnlikeFromTheItemMenuOffersUndoThatLikesAgain(t *testing.T) {
 	socket, requests := recordingDaemon(t)
 	client := connect(t, socket)

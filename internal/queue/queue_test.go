@@ -133,8 +133,11 @@ type fakeProvider struct {
 	resolveErr    error
 	failIDs       map[string]error
 	nextStarted   chan struct{}
+	nextSeed      chan string
 	spotifyStatus *model.SpotifyStatus
 	blockNext     bool
+	nextRelease   chan struct{}
+	playlistMore  []model.Track
 }
 
 func (f *fakeProvider) ID() model.Provider {
@@ -177,7 +180,7 @@ func (f *fakeProvider) Playlist(context.Context, string, model.PlaylistSort, boo
 	return model.PlaylistPage{}, nil
 }
 func (f *fakeProvider) PlaylistMore(context.Context, string) (model.PlaylistTracksPage, error) {
-	return model.PlaylistTracksPage{}, nil
+	return model.PlaylistTracksPage{Items: f.playlistMore}, nil
 }
 func (f *fakeProvider) Library(context.Context) (model.Library, error) { return model.Library{}, nil }
 func (f *fakeProvider) Resolve(_ context.Context, track model.Track, _ model.Quality) (model.Stream, error) {
@@ -190,10 +193,27 @@ func (f *fakeProvider) Resolve(_ context.Context, track model.Track, _ model.Qua
 	}
 	return model.Stream{URL: "https://stream/" + track.VideoID}, nil
 }
-func (f *fakeProvider) Next(ctx context.Context, _ model.Track, _ []string) ([]model.Track, error) {
+func (f *fakeProvider) Next(ctx context.Context, seed model.Track, _ []string) ([]model.Track, error) {
 	f.nextCalls.Add(1)
 	if f.blockNext {
-		close(f.nextStarted)
+		if f.nextSeed != nil {
+			select {
+			case f.nextSeed <- seed.VideoID:
+			case <-ctx.Done():
+				return nil, ctx.Err()
+			}
+		}
+		if f.nextStarted != nil {
+			close(f.nextStarted)
+		}
+		if f.nextRelease != nil {
+			select {
+			case <-f.nextRelease:
+			case <-ctx.Done():
+				return nil, ctx.Err()
+			}
+			return cloneTracks(f.next), nil
+		}
 		<-ctx.Done()
 		return nil, ctx.Err()
 	}
@@ -478,6 +498,71 @@ func TestQueueChangeDropsStaleLookahead(t *testing.T) {
 	}
 }
 
+func TestRadioBeforeEnd(t *testing.T) {
+	for _, manual := range []int{0, 1, 2} {
+		t.Run(fmt.Sprintf("manual=%d", manual), func(t *testing.T) {
+			p := &fakeProvider{blockNext: true, nextSeed: make(chan string, 2)}
+			q, _ := testQueue(t, p, &fakeHooks{autoplay: true})
+			q.state.items = tracks("old", "one", "two")[:1+manual]
+			for i := 1; i <= manual; i++ {
+				q.state.items[i].QueuedEnd = true
+			}
+			for _, id := range []string{"a", "b"} {
+				var err error
+				if id == "a" {
+					err = q.Play(context.Background(), tracks(id)[0])
+				} else {
+					err = q.PlayPlaylist(context.Background(), tracks(id), nil, nil, nil, false, nil)
+				}
+				if err != nil {
+					t.Fatal(err)
+				}
+				select {
+				case seed := <-p.nextSeed:
+					if seed != id {
+						t.Fatalf("radio seed = %q, want %q", seed, id)
+					}
+				case <-time.After(time.Second):
+					t.Fatalf("no radio for %q before EOF", id)
+				}
+			}
+			q.Close()
+			if got := p.nextCalls.Load(); got != 2 {
+				t.Fatalf("%d radio requests for two starts", got)
+			}
+		})
+	}
+}
+
+func TestPromoteSuggested(t *testing.T) {
+	for _, prevent := range []bool{false, true} {
+		t.Run(fmt.Sprintf("prevent=%t", prevent), func(t *testing.T) {
+			q, _ := testQueue(t, &fakeProvider{}, &fakeHooks{prevent: prevent})
+			q.state.items = tracks("history", "now", "next", "manual", "a", "b")
+			q.state.current = 1
+			q.state.items[1].Autoplay = true
+			q.state.items[2].Queued = true
+			q.state.items[3].QueuedEnd = true
+			q.state.items[4].Autoplay = true
+			q.state.items[5].Autoplay = true
+			suggestion := q.state.items[5]
+			q.ToggleShuffle()
+			if err := q.AddToQueue(context.Background(), []model.Track{suggestion}, nil, nil); err != nil {
+				t.Fatal(err)
+			}
+			for _, shuffled := range []bool{true, false} {
+				if !shuffled {
+					q.ToggleShuffle()
+				}
+				got := q.Snapshot()
+				if got.CurrentIndex != 1 || !reflect.DeepEqual(ids(got.Items), []string{"history", "now", "next", "manual", "b", "a"}) || !got.Items[1].Autoplay || !got.Items[4].QueuedEnd || got.Items[4].Autoplay || !got.Items[5].Autoplay {
+					t.Fatalf("shuffled=%t: queue=%v at %d", shuffled, got.Items, got.CurrentIndex)
+				}
+			}
+		})
+	}
+}
+
 func TestAutoplayOnlyNearTail(t *testing.T) {
 	p := &fakeProvider{next: tracks("e")}
 	q, _ := testQueue(t, p, &fakeHooks{autoplay: true})
@@ -489,6 +574,73 @@ func TestAutoplayOnlyNearTail(t *testing.T) {
 	q.state.current = 2
 	if got := q.extendAutoplay(context.Background()); got != 1 || p.nextCalls.Load() != 1 {
 		t.Fatalf("near-tail extension = %d calls=%d", got, p.nextCalls.Load())
+	}
+}
+
+func TestAutoplayOffDoesNotFetchOrAdvanceIntoRadio(t *testing.T) {
+	p := &fakeProvider{next: tracks("unused")}
+	q, transport := testQueue(t, p, &fakeHooks{})
+	if err := q.Play(context.Background(), tracks("now")[0]); err != nil {
+		t.Fatal(err)
+	}
+	q.mu.Lock()
+	q.state.items = append(q.state.items, model.Track{VideoID: "radio", Autoplay: true})
+	q.mu.Unlock()
+	q.handleEOF(player.Event{Kind: player.EndOfFile})
+	q.Close()
+	if !transport.stopped || q.Snapshot().CurrentIndex != 0 || p.nextCalls.Load() != 0 {
+		t.Fatal("autoplay off still continued into radio")
+	}
+}
+
+func TestRadioDropsResultAfterAutoplayIsDisabled(t *testing.T) {
+	p := &fakeProvider{next: tracks("unwanted"), blockNext: true, nextSeed: make(chan string, 1), nextRelease: make(chan struct{})}
+	hooks := &fakeHooks{autoplay: true}
+	q, _ := testQueue(t, p, hooks)
+	q.state.items = tracks("now")
+	done := make(chan int, 1)
+	q.start(func(ctx context.Context) { done <- q.extendAutoplay(ctx) })
+	select {
+	case <-p.nextSeed:
+	case <-time.After(time.Second):
+		t.Fatal("radio did not start")
+	}
+	q.mu.Lock()
+	hooks.autoplay = false
+	q.mu.Unlock()
+	close(p.nextRelease)
+	select {
+	case added := <-done:
+		if added != 0 || len(q.Snapshot().Items) != 1 {
+			t.Fatal("radio appended a late response after opting out")
+		}
+	case <-time.After(time.Second):
+		t.Fatal("radio did not finish")
+	}
+}
+
+func TestRadioAndContinuationDoNotDuplicateTracks(t *testing.T) {
+	for _, radioFirst := range []bool{false, true} {
+		t.Run(fmt.Sprintf("radioFirst=%t", radioFirst), func(t *testing.T) {
+			p := &fakeProvider{next: tracks("now", "both", "suggestion", "suggestion"), playlistMore: tracks("both")}
+			q, _ := testQueue(t, p, &fakeHooks{autoplay: true})
+			q.state.items = tracks("now")
+			q.ToggleShuffle()
+			gen := q.generation
+			fill := func() { q.fillContinuation(context.Background(), gen, "more", true, nil) }
+			if !radioFirst {
+				fill()
+			}
+			q.extendAutoplay(context.Background())
+			if radioFirst {
+				fill()
+			}
+			q.ToggleShuffle()
+			got := q.Snapshot().Items
+			if !reflect.DeepEqual(ids(got), []string{"now", "both", "suggestion"}) || !got[1].QueuedEnd || got[1].Autoplay || !got[2].Autoplay {
+				t.Fatalf("queue = %v", got)
+			}
+		})
 	}
 }
 

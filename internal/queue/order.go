@@ -59,21 +59,16 @@ func manualBoundary(items []model.Track, current int, playNext bool) int {
 func (q *Queue) prepareManualLocked(items []model.Track, from *model.QueueContext, next bool) []model.Track {
 	items = cloneTracks(items)
 	prevent := q.hooks != nil && q.hooks.PreventDuplicates()
-	var seen map[string]struct{}
-	if prevent {
-		seen = make(map[string]struct{}, len(items))
-	}
+	seen := make(map[string]bool, len(items))
 	out := items[:0]
 	for _, item := range items {
 		if item.VideoID == "" {
 			continue
 		}
-		if prevent {
-			if _, exists := seen[item.VideoID]; exists {
-				continue
-			}
-			seen[item.VideoID] = struct{}{}
+		if prevent && seen[item.VideoID] {
+			continue
 		}
+		seen[item.VideoID] = true
 		item.Queued = next
 		item.QueuedEnd = !next
 		item.Autoplay = false
@@ -85,21 +80,33 @@ func (q *Queue) prepareManualLocked(items []model.Track, from *model.QueueContex
 		}
 		out = append(out, item)
 	}
-	if !prevent {
-		return out
-	}
-	for i := len(q.state.items) - 1; i > q.state.current; i-- {
-		item := q.state.items[i]
-		if (!item.Queued && !item.QueuedEnd) || !containsID(out, item.VideoID) {
-			continue
-		}
-		q.state.items = slices.Delete(q.state.items, i, i+1)
-	}
+	q.removeUpcomingDuplicatesLocked(seen, prevent)
 	return out
 }
 
-func containsID(items []model.Track, id string) bool {
-	return slices.ContainsFunc(items, func(item model.Track) bool { return item.VideoID == id })
+func (q *Queue) removeUpcomingDuplicatesLocked(seen map[string]bool, prevent bool) {
+	// Radio suggestions move into the manual block even when manual repeats are allowed.
+	for i := len(q.state.items) - 1; i > q.state.current; i-- {
+		item := q.state.items[i]
+		if !seen[item.VideoID] || !(item.Autoplay || prevent && (item.Queued || item.QueuedEnd)) {
+			continue
+		}
+		q.state.items = slices.Delete(q.state.items, i, i+1)
+		for j := len(q.state.shuffleOrig) - 1; j >= 0; j-- {
+			orig := q.state.shuffleOrig[j]
+			if orig.VideoID == item.VideoID && orig.Autoplay == item.Autoplay && orig.Queued == item.Queued && orig.QueuedEnd == item.QueuedEnd {
+				q.state.shuffleOrig = slices.Delete(q.state.shuffleOrig, j, j+1)
+				break
+			}
+		}
+	}
+}
+
+func (q *Queue) insertShuffleManualLocked(items []model.Track, next bool) {
+	if q.state.shuffleOrig != nil {
+		at := manualBoundary(q.state.shuffleOrig, q.shuffleCurrentLocked(), next)
+		q.state.shuffleOrig = slices.Insert(q.state.shuffleOrig, at, items...)
+	}
 }
 
 func (q *Queue) shuffleUpcomingLocked() {
@@ -139,16 +146,24 @@ func (q *Queue) shuffleUpcomingLocked() {
 	})
 }
 
+func (q *Queue) shuffleCurrentLocked() int {
+	orig := q.state.shuffleOrig
+	playing := q.state.items[q.state.current]
+	index := slices.IndexFunc(orig, func(item model.Track) bool {
+		return item.VideoID == playing.VideoID && item.Autoplay == playing.Autoplay && item.Queued == playing.Queued && item.QueuedEnd == playing.QueuedEnd
+	})
+	if index < 0 {
+		return min(q.state.current, len(orig)-1)
+	}
+	return index
+}
+
 func (q *Queue) unshuffleLocked() {
 	orig := q.state.shuffleOrig
-	playingID := q.state.items[q.state.current].VideoID
+	index := q.shuffleCurrentLocked()
 	heard := make(map[string]struct{}, q.state.current+1)
 	for _, item := range q.state.items[:q.state.current+1] {
 		heard[item.VideoID] = struct{}{}
-	}
-	index := slices.IndexFunc(orig, func(item model.Track) bool { return item.VideoID == playingID })
-	if index < 0 {
-		index = min(q.state.current, len(orig)-1)
 	}
 	items := cloneTracks(orig)
 	for i := len(items) - 1; i > index; i-- {
@@ -181,11 +196,18 @@ func (q *Queue) nextIndexLocked(manual bool) (int, bool) {
 	if q.state.repeat == model.RepeatOne && !manual {
 		return q.state.current, true
 	}
-	if q.state.current+1 < len(q.state.items) {
-		return q.state.current + 1, true
+	autoplay := manual || q.hooks != nil && q.hooks.Autoplay()
+	for i := q.state.current + 1; i < len(q.state.items); i++ {
+		if autoplay || !q.state.items[i].Autoplay {
+			return i, true
+		}
 	}
 	if q.state.repeat == model.RepeatAll || (manual && q.state.repeat == model.RepeatOne) {
-		return 0, true
+		for i := 0; i <= q.state.current; i++ {
+			if autoplay || !q.state.items[i].Autoplay {
+				return i, true
+			}
+		}
 	}
 	return 0, false
 }

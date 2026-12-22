@@ -199,7 +199,7 @@ func (q *Queue) playIndexAt(ctx context.Context, index int, paused bool, positio
 		q.bus.Emit(protocol.EventQueueIndex, queueIndex)
 		q.persistState()
 		q.start(func(ctx context.Context) { q.prime(ctx, gen) })
-		q.start(func(ctx context.Context) { q.extendAutoplay(ctx) })
+		q.start(func(ctx context.Context) { q.extendAutoplayFrom(ctx, &gen) })
 		return nil
 	}
 }
@@ -397,44 +397,43 @@ func (q *Queue) prime(ctx context.Context, generation uint64) {
 }
 
 func (q *Queue) extendAutoplay(ctx context.Context) int {
-	return q.extendAutoplayFrom(ctx, false)
+	return q.extendAutoplayFrom(ctx, nil)
 }
 
-func (q *Queue) extendAutoplaySeed(ctx context.Context) int {
-	return q.extendAutoplayFrom(ctx, true)
-}
-
-func (q *Queue) extendAutoplayFrom(ctx context.Context, seedOnly bool) int {
+func (q *Queue) extendAutoplayFrom(ctx context.Context, startGeneration *uint64) int {
 	q.mu.Lock()
-	if q.autoplayFetching || q.hooks == nil || !q.hooks.Autoplay() || q.state.repeat != model.RepeatOff || len(q.state.items) == 0 || (!seedOnly && len(q.state.items)-q.state.current > 2) {
+	gen := q.generation
+	if (startGeneration != nil && *startGeneration != gen) || (q.autoplayFetch != nil && *q.autoplayFetch == gen) {
+		q.mu.Unlock()
+		return 0
+	}
+	if ctx.Err() != nil || q.hooks == nil || !q.hooks.Autoplay() || q.state.repeat != model.RepeatOff || len(q.state.items) == 0 || q.streamClient == "radio" {
 		q.mu.Unlock()
 		return 0
 	}
 	seed := q.state.items[len(q.state.items)-1]
-	if seedOnly {
-		for _, item := range q.state.items {
-			if item.VideoID == q.state.radioSeed {
-				seed = item
-				break
-			}
-		}
+	// A picked song seeds its own radio even when manual rows follow it.
+	if startGeneration != nil && q.state.current == 0 && q.state.radioSeed == q.state.items[0].VideoID {
+		seed = q.state.items[0]
+	} else if len(q.state.items)-q.state.current > 2 {
+		q.mu.Unlock()
+		return 0
 	}
 	if kind := model.ProviderOf(seed.VideoID); kind == model.ProviderLocal || kind == model.ProviderRadio {
 		q.mu.Unlock()
 		return 0
 	}
 	played := make([]string, 0, len(q.state.items))
-	existing := make(map[string]struct{}, len(q.state.items))
 	for _, item := range q.state.items {
 		played = append(played, item.VideoID)
-		existing[item.VideoID] = struct{}{}
 	}
-	gen := q.generation
-	q.autoplayFetching = true
+	q.autoplayFetch = &gen
 	q.mu.Unlock()
 	defer func() {
 		q.mu.Lock()
-		q.autoplayFetching = false
+		if q.autoplayFetch == &gen {
+			q.autoplayFetch = nil
+		}
 		q.mu.Unlock()
 	}()
 	p, ok := q.registry.ForTrack(seed.VideoID)
@@ -444,6 +443,15 @@ func (q *Queue) extendAutoplayFrom(ctx context.Context, seedOnly bool) int {
 	items, err := p.Next(ctx, seed, played)
 	if err != nil {
 		return 0
+	}
+	q.mu.Lock()
+	if q.generation != gen || q.state.repeat != model.RepeatOff || !q.hooks.Autoplay() || ctx.Err() != nil || q.streamClient == "radio" {
+		q.mu.Unlock()
+		return 0
+	}
+	existing := make(map[string]struct{}, len(q.state.items))
+	for _, item := range q.state.items {
+		existing[item.VideoID] = struct{}{}
 	}
 	appendItems := make([]model.Track, 0, min(len(items), autoplayBatch))
 	for _, item := range items {
@@ -462,18 +470,14 @@ func (q *Queue) extendAutoplayFrom(ctx context.Context, seedOnly bool) int {
 		}
 	}
 	if len(appendItems) == 0 {
-		return 0
-	}
-	q.mu.Lock()
-	if q.generation != gen {
 		q.mu.Unlock()
 		return 0
 	}
-	q.state.items = append(q.state.items, appendItems...)
 	if q.state.shuffleOrig != nil {
-		q.state.shuffleOrig = append(q.state.shuffleOrig, cloneTracks(appendItems)...)
-		q.shuffleUpcomingLocked()
+		q.state.shuffleOrig = append(q.state.shuffleOrig, appendItems...)
+		q.rng.Shuffle(len(appendItems), func(i, j int) { appendItems[i], appendItems[j] = appendItems[j], appendItems[i] })
 	}
+	q.state.items = append(q.state.items, appendItems...)
 	q.mu.Unlock()
 	q.changed()
 	q.start(func(ctx context.Context) { q.prime(ctx, gen) })
@@ -520,6 +524,11 @@ func (q *Queue) fillContinuation(ctx context.Context, generation uint64, token s
 			q.mu.Unlock()
 			return
 		}
+		incoming := make(map[string]bool, len(items))
+		for _, item := range items {
+			incoming[item.VideoID] = true
+		}
+		q.removeUpcomingDuplicatesLocked(incoming, false)
 		if queued {
 			for i := range items {
 				items[i].QueuedEnd = true
@@ -530,6 +539,7 @@ func (q *Queue) fillContinuation(ctx context.Context, generation uint64, token s
 			}
 			at := manualBoundary(q.state.items, q.state.current, false)
 			q.state.items = slices.Insert(q.state.items, at, items...)
+			q.insertShuffleManualLocked(items, false)
 		} else {
 			if q.state.shuffleOrig != nil {
 				q.state.shuffleOrig = append(q.state.shuffleOrig, cloneTracks(items)...)
