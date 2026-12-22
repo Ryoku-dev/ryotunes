@@ -9,7 +9,6 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
-	"os/exec"
 	"sort"
 	"strconv"
 	"strings"
@@ -303,15 +302,16 @@ func expiryFromURL(raw string) *int64 {
 func (c *Client) resolveYTDLP(ctx context.Context, videoID string, quality model.Quality) (model.Stream, error) {
 	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
-	args := []string{"-J", "--no-playlist", "-f", "bestaudio"}
 	c.mu.RLock()
 	proxy := c.proxy
 	c.mu.RUnlock()
-	if proxy != "" {
-		args = append(args, "--proxy", proxy)
+	cookieFile, cleanup := c.prepareYTDLPCookieFile()
+	defer cleanup()
+	out, err := runYTDLP(ctx, ytdlpArgs(proxy, cookieFile, videoID))
+	if err != nil && cookieFile != "" && ctx.Err() == nil {
+		// signed in, yt-dlp drops the clients that need no JavaScript runtime
+		out, err = runYTDLP(ctx, ytdlpArgs(proxy, "", videoID))
 	}
-	args = append(args, "https://music.youtube.com/watch?v="+videoID)
-	out, err := exec.CommandContext(ctx, "yt-dlp", args...).Output()
 	if err != nil {
 		return model.Stream{}, fmt.Errorf("yt-dlp: %w", err)
 	}
