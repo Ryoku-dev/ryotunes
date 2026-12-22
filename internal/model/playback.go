@@ -77,6 +77,8 @@ type PlaybackTrack struct {
 	Plays        *string  `json:"plays,omitempty"`
 	Likes        *string  `json:"likes,omitempty"`
 	Genre        *string  `json:"genre,omitempty"`
+
+	IsCommunityVideo bool `json:"isCommunityVideo,omitempty"`
 }
 
 // PlaybackSnapshot is the complete player wire snapshot.

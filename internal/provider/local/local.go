@@ -230,6 +230,10 @@ func (p *Provider) Playlist(ctx context.Context, id string, _ model.PlaylistSort
 		items[i] = shedQueueContext(items[i])
 		trackID := items[i].VideoID
 		items[i].SetVideoID = &trackID
+		if model.ProviderOf(trackID) == model.ProviderYouTube {
+			// saved with the row and out of date; the daemon knows the current one
+			items[i].Rating = nil
+		}
 	}
 	title := row.Title
 	subtitle := fmt.Sprintf("%d track%s · Stored on this device", len(items), plural(len(items)))

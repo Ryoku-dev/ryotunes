@@ -358,7 +358,7 @@ func (a *App) loadYouTubeLikes(ctx context.Context, account string) error {
 		return err
 	}
 	ids := make([]string, 0, len(page.Items))
-	ids = appendIDs(ids, page.Items)
+	ids = appendIDs(ids, likedMusic, page.Items)
 	token, seen := page.Continuation, make(map[string]bool)
 	for range likesPages {
 		if token == nil || *token == "" || seen[*token] || len(ids) >= likesLimit {
@@ -369,7 +369,7 @@ func (a *App) loadYouTubeLikes(ctx context.Context, account string) error {
 		if err != nil {
 			return err
 		}
-		ids = appendIDs(ids, more.Items)
+		ids = appendIDs(ids, likedMusic, more.Items)
 		token = more.Continuation
 	}
 	if a.ratings.finishLoad(string(model.ProviderYouTube), account, epoch, ids[:min(len(ids), likesLimit)]) {
@@ -392,13 +392,16 @@ func (a *App) loadDeviceLikes(ctx context.Context) {
 		}
 		return
 	}
-	if a.ratings.finishLoad(likesDevice, likesDevice, epoch, appendIDs(nil, page.Items)) {
+	if a.ratings.finishLoad(likesDevice, likesDevice, epoch, appendIDs(nil, model.LocalLikedPlaylistID, page.Items)) {
 		a.ratingsChanged()
 	}
 }
 
-func appendIDs(ids []string, items []model.Track) []string {
+func appendIDs(ids []string, playlistID string, items []model.Track) []string {
 	for _, item := range items {
+		if playlistID == likedMusic && item.Rating != nil && *item.Rating != model.RatingLike {
+			continue
+		}
 		if item.VideoID != "" {
 			ids = append(ids, item.VideoID)
 		}
@@ -437,14 +440,19 @@ func (a *App) wakeLikes() {
 }
 
 // stampRatings fills in the rating of every song in a method's result that came
-// without one, from what the daemon knows of the account's likes. Slices are
-// copied before they change: a provider may keep the page it returned.
+// without one, from what the daemon knows of the account's likes. A YouTube row
+// that has one keeps it, since YouTube's answer is newer than the loaded likes,
+// unless the listener rated that song here. Slices are copied before they
+// change: a provider may keep the page it returned.
 func (b *ratingBook) stampRatings(result any) any {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	switch value := result.(type) {
 	case []model.Track:
 		return b.tracksLocked(value)
+	case model.LocalLibrary:
+		value.Songs = b.tracksLocked(value.Songs)
+		return value
 	case model.SearchPage:
 		value.Items = b.tracksLocked(value.Items)
 		return value
@@ -490,11 +498,11 @@ func (b *ratingBook) stampRatings(result any) any {
 func (b *ratingBook) tracksLocked(items []model.Track) []model.Track {
 	var out []model.Track
 	for i := range items {
-		if items[i].Rating != nil {
-			continue
-		}
 		rating := b.ratingLocked(items[i].VideoID)
 		if rating == nil {
+			continue
+		}
+		if items[i].Rating != nil && !b.ratedHereLocked(items[i].VideoID) {
 			continue
 		}
 		if out == nil {
@@ -506,6 +514,17 @@ func (b *ratingBook) tracksLocked(items []model.Track) []model.Track {
 		return items
 	}
 	return out
+}
+
+// ratedHereLocked reports whether the listener rated this YouTube song in
+// Ryotunes since its likes were loaded.
+func (b *ratingBook) ratedHereLocked(id string) bool {
+	set := b.sets[b.homeLocked(id)]
+	if set == nil || model.ProviderOf(id) != model.ProviderYouTube {
+		return false
+	}
+	_, ok := set.rated[id]
+	return ok
 }
 
 // cardsLocked stamps song cards, reporting whether any changed.

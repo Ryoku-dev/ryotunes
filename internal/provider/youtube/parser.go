@@ -278,25 +278,26 @@ func findStringOrdered(value any, keys ...string) string {
 // A dedicated playlist shelf owns both the rows and pagination, even when
 // its final page has no token and a sibling suggestions shelf does.
 func playlistShelf(root any) map[string]any {
-	var shelf map[string]any
+	var shelf, fallback map[string]any
 	walkMapsOrdered(root, func(m map[string]any) {
 		if shelf == nil {
 			shelf, _ = m["musicPlaylistShelfRenderer"].(map[string]any)
 		}
+		if shelf == nil {
+			shelf, _ = m["musicPlaylistShelfContinuation"].(map[string]any)
+		}
+		if fallback == nil {
+			fallback, _ = m["musicShelfRenderer"].(map[string]any)
+		}
 	})
+	if shelf == nil {
+		return fallback
+	}
 	return shelf
 }
 
 func playlistShelfContinuation(root any) *string {
-	shelf := playlistShelf(root)
-	if shelf == nil {
-		walkMapsOrdered(root, func(m map[string]any) {
-			if shelf == nil {
-				shelf, _ = m["musicShelfRenderer"].(map[string]any)
-			}
-		})
-	}
-	if token := shelfContinuationToken(shelf); token != "" {
+	if token := shelfContinuationToken(playlistShelf(root)); token != "" {
 		return &token
 	}
 	return nil
@@ -383,30 +384,37 @@ func parseTrack(renderer map[string]any) (model.Track, bool) {
 		return model.Track{}, false
 	}
 	track := model.Track{VideoID: videoID}
-	if columns, ok := renderer["flexColumns"].([]any); ok {
-		for i, raw := range columns {
-			column, _ := raw.(map[string]any)
-			text := findFirstText(column)
-			if i == 0 {
-				track.Title = text
-			}
-			for _, run := range findRuns(column) {
-				label := firstString(run, "text")
-				_, browseID, _ := endpointIDs(run)
-				switch {
-				case strings.HasPrefix(browseID, "UC"):
-					id := browseID
-					track.ArtistRuns = append(track.ArtistRuns, model.Artist{Text: label, ID: &id})
-				case strings.HasPrefix(browseID, "MPRE"), strings.HasPrefix(browseID, "OLAK"):
-					if label != "" {
-						setStringPtr(&track.Album, label)
-						setStringPtr(&track.AlbumID, browseID)
-					}
-				case durationPattern.MatchString(label):
-					setStringPtr(&track.Duration, label)
+	readRuns := func(runs []map[string]any) {
+		for _, run := range runs {
+			label := firstString(run, "text")
+			_, browseID, _ := endpointIDs(run)
+			switch {
+			case strings.HasPrefix(browseID, "UC"):
+				id := browseID
+				track.ArtistRuns = append(track.ArtistRuns, model.Artist{Text: label, ID: &id})
+			case strings.HasPrefix(browseID, "MPRE"), strings.HasPrefix(browseID, "OLAK"):
+				if label != "" {
+					setStringPtr(&track.Album, label)
+					setStringPtr(&track.AlbumID, browseID)
 				}
+			case strings.HasSuffix(label, " views"), strings.HasSuffix(label, " plays"):
+				setStringPtr(&track.PlayCount, label)
+			case strings.HasSuffix(label, " likes"):
+				setStringPtr(&track.Likes, label)
+			case durationPattern.MatchString(label):
+				setStringPtr(&track.Duration, label)
 			}
 		}
+	}
+	if columns, ok := renderer["flexColumns"].([]any); ok {
+		for i, raw := range columns {
+			if i == 0 {
+				track.Title = findFirstText(raw)
+			}
+			readRuns(findRuns(raw))
+		}
+	} else {
+		readRuns(textRuns(renderer["longBylineText"]))
 	}
 	if track.Title == "" {
 		track.Title = deepText(renderer["title"])
@@ -436,6 +444,9 @@ func parseTrack(renderer map[string]any) (model.Track, bool) {
 		track.ArtistID = track.ArtistRuns[0].ID
 	}
 	if track.Artists == "" {
+		track.Artists = strings.TrimSpace(deepText(renderer["shortBylineText"]))
+	}
+	if track.Artists == "" {
 		track.Artists = findByLabel(renderer, "ARTIST")
 	}
 	setStringPtr(&track.Thumbnail, itemThumbnail(renderer))
@@ -447,11 +458,38 @@ func parseTrack(renderer map[string]any) (model.Track, bool) {
 	musicVideoType := strings.ToUpper(findString(renderer, "musicVideoType"))
 	track.IsVideo = findBool(renderer, "isVideo") || musicVideoType != "" && !strings.Contains(musicVideoType, "ATV")
 	track.IsUpload = findBool(renderer, "isUpload") || strings.Contains(musicVideoType, "UGC") || strings.Contains(musicVideoType, "UPLOAD")
+	track.IsCommunityVideo = isCommunityVideo(renderer, videoID)
 	track.Explicit = hasBadge(renderer, "EXPLICIT")
-	if rating := parseRating(findString(renderer, "likeStatus")); rating != "" {
+	// Menu actions describe what a click would do, not the current rating.
+	status := firstString(renderer, "likeStatus")
+	if status == "" {
+		walkMapsOrdered(renderer, func(m map[string]any) {
+			if button, ok := m["likeButtonRenderer"].(map[string]any); ok && status == "" {
+				status = firstString(button, "likeStatus")
+			}
+		})
+	}
+	if rating := parseRating(status); rating != "" {
 		track.Rating = &rating
 	}
 	return track, true
+}
+
+func isCommunityVideo(renderer map[string]any, videoID string) bool {
+	if videoID == "" || findBool(renderer, "isUpload") || findBool(renderer, "isPrivate") || findBool(renderer, "isUnlisted") {
+		return false
+	}
+	var community, upload bool
+	walkMaps(renderer, func(m map[string]any) {
+		endpoint, _ := m["watchEndpoint"].(map[string]any)
+		if firstString(endpoint, "videoId") != videoID {
+			return
+		}
+		kind := strings.ToUpper(findString(endpoint, "musicVideoType"))
+		community = community || kind == "MUSIC_VIDEO_TYPE_UGC"
+		upload = upload || strings.Contains(kind, "UPLOAD")
+	})
+	return community && !upload
 }
 
 func valueOrEmpty(value *string) string {
@@ -681,6 +719,7 @@ func parseBrowseItem(renderer map[string]any) (model.BrowseItem, bool) {
 	musicVideoType := strings.ToUpper(findString(endpoint, "musicVideoType"))
 	item.IsVideo = findBool(renderer, "isVideo") || musicVideoType != "" && !strings.Contains(musicVideoType, "ATV")
 	item.IsUpload = findBool(renderer, "isUpload") || strings.Contains(musicVideoType, "UGC") || strings.Contains(musicVideoType, "UPLOAD")
+	item.IsCommunityVideo = kind == "song" && isCommunityVideo(renderer, videoID)
 	item.Explicit = hasBadge(renderer, "EXPLICIT")
 	for _, run := range findRuns(renderer) {
 		_, artistID, _ := endpointIDs(run)

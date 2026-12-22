@@ -6,6 +6,39 @@ import (
 	"testing"
 )
 
+func TestCommunityVideoKeepsSeparateArtworkMetadata(t *testing.T) {
+	for _, tc := range []struct {
+		name, endpoint string
+		community      bool
+	}{
+		{"community", `"videoId":"track","musicVideoType":"MUSIC_VIDEO_TYPE_UGC"`, true},
+		{"personal", `"videoId":"track","musicVideoType":"MUSIC_VIDEO_TYPE_UPLOAD"`, false},
+		{"explicit upload", `"videoId":"track","musicVideoType":"MUSIC_VIDEO_TYPE_UGC","isUpload":true`, false},
+		{"private community video", `"videoId":"track","musicVideoType":"MUSIC_VIDEO_TYPE_UGC","isPrivate":true`, false},
+		{"unlisted community video", `"videoId":"track","musicVideoType":"MUSIC_VIDEO_TYPE_UGC","isUnlisted":true`, false},
+		{"different video", `"videoId":"other","musicVideoType":"MUSIC_VIDEO_TYPE_UGC"`, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			row := browseRoot(t, `{"videoId":"track","title":{"runs":[{"text":"Song"}]},"navigationEndpoint":{"watchEndpoint":{"videoId":"track"}},"related":{"watchEndpoint":{`+tc.endpoint+`}}}`).(map[string]any)
+			track, ok := parseTrack(row)
+			if !ok || track.VideoID != "track" {
+				t.Fatalf("wrong track: %+v", track)
+			}
+			data, err := json.Marshal(track)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var wire struct {
+				IsUpload         bool `json:"is_upload"`
+				IsCommunityVideo bool `json:"is_community_video"`
+			}
+			if err := json.Unmarshal(data, &wire); err != nil || !wire.IsUpload || wire.IsCommunityVideo != tc.community {
+				t.Fatalf("wrong upload/community classification: %+v (err %v)", wire, err)
+			}
+		})
+	}
+}
+
 func browseRoot(t *testing.T, raw string) any {
 	t.Helper()
 	var root any
