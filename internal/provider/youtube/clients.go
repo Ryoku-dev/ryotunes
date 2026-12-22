@@ -27,8 +27,10 @@ var ordinaryStreamClients = []model.StreamClient{
 	model.StreamClientAndroidVR143,
 }
 
+// VISIONOS also serves uploads, so they still play when YouTube turns the TV client away.
 var uploadStreamClients = []model.StreamClient{
 	model.StreamClientTVHTML5,
+	model.StreamClientVisionOS,
 	model.StreamClientWebCreator,
 }
 
