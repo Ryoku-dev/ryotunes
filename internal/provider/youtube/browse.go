@@ -461,7 +461,7 @@ func (c *Client) Library(ctx context.Context) (model.Library, error) {
 	if err != nil {
 		return model.Library{}, err
 	}
-	result := model.Library{Liked: parseTracks(likedRoot)}
+	result := model.Library{Liked: parsePlaylistTracks(likedRoot)}
 	for _, target := range []struct {
 		id  string
 		dst *[]model.BrowseItem
@@ -505,7 +505,16 @@ func (c *Client) libraryGrid(ctx context.Context, id string) ([]model.BrowseItem
 	return items, nil
 }
 
-// Next returns audio-only autoplay rows after seed, excluding already played IDs.
+// QueueMetadata reads saved autoplay rows in one request without reseeding radio.
+func (c *Client) QueueMetadata(ctx context.Context, ids []string) ([]model.Track, error) {
+	root, err := c.do(ctx, "WEB_REMIX", "music/get_queue", map[string]any{"videoIds": ids}, true)
+	if err != nil {
+		return nil, err
+	}
+	return parseTracks(root), nil
+}
+
+// Next prefers audio tracks, but YouTube sometimes returns a video-only mix.
 func (c *Client) Next(ctx context.Context, seed model.Track, played []string) ([]model.Track, error) {
 	root, err := c.next(ctx, seed.VideoID, "RDAMVM"+seed.VideoID)
 	if err != nil {
@@ -516,11 +525,19 @@ func (c *Client) Next(ctx context.Context, seed model.Track, played []string) ([
 	for _, id := range played {
 		excluded[id] = true
 	}
-	var result []model.Track
+	var result, videos []model.Track
 	for _, track := range parseTracks(root) {
-		if (!track.IsVideo || track.VideoID == seed.VideoID) && !excluded[track.VideoID] {
+		if excluded[track.VideoID] {
+			continue
+		}
+		if track.IsVideo {
+			videos = append(videos, track)
+		} else {
 			result = append(result, track)
 		}
+	}
+	if len(result) == 0 {
+		return videos, nil
 	}
 	return result, nil
 }

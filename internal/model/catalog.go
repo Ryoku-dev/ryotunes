@@ -51,6 +51,9 @@ type Track struct {
 	Plays         *string  `json:"plays,omitempty"`
 	Likes         *string  `json:"likes,omitempty"`
 	Genre         *string  `json:"genre,omitempty"`
+
+	// IsCommunityVideo distinguishes YouTube UGC from personal uploads without changing playback routing.
+	IsCommunityVideo bool `json:"is_community_video,omitempty"`
 }
 
 // BrowseItem is a kind-tagged card on home, search, and library surfaces.
@@ -66,6 +69,9 @@ type BrowseItem struct {
 	IsVideo    bool     `json:"isVideo"`
 	IsUpload   bool     `json:"isUpload"`
 	Explicit   bool     `json:"explicit"`
+
+	IsCommunityVideo bool `json:"isCommunityVideo,omitempty"`
+
 	// Editable marks a playlist the signed-in account owns or can edit.
 	Editable bool `json:"editable,omitempty"`
 	// Owned marks a playlist the signed-in account owns, as opposed to

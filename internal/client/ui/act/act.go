@@ -331,6 +331,7 @@ func TrackFromCard(card model.BrowseItem) model.Track {
 		VideoID: card.ID, Title: card.Title, Artists: artistText, ArtistRuns: card.ArtistRuns,
 		Duration: duration, Thumbnail: card.Thumbnail, PlayCount: card.PlayCount,
 		IsVideo: card.IsVideo, IsUpload: card.IsUpload, Explicit: card.Explicit, Rating: card.Rating,
+		IsCommunityVideo: card.IsCommunityVideo,
 	}
 }
 

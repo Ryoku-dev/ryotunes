@@ -1,6 +1,7 @@
 package youtube
 
 import (
+	"net/http"
 	"strings"
 	"testing"
 )
@@ -52,6 +53,50 @@ func listItem(videoID, setID, title, artist, art, artistArt string) map[string]a
 				},
 			},
 		},
+	}
+}
+
+func TestPlaylistLikeActionIsNotARating(t *testing.T) {
+	item := listItem("song", "SET", "Song", "Artist", "cover", "")
+	row := item["musicResponsiveListItemRenderer"].(map[string]any)
+	row["menu"] = map[string]any{"defaultServiceEndpoint": map[string]any{"likeEndpoint": map[string]any{"likeStatus": "LIKE"}}}
+	if got := parsePlaylistTracks(item)[0].Rating; got != nil {
+		t.Fatalf("like action became rating %q", *got)
+	}
+	row["menu"] = map[string]any{"topLevelButtons": []any{map[string]any{"likeButtonRenderer": map[string]any{"likeStatus": "LIKE"}}}}
+	if got := parsePlaylistTracks(item)[0].Rating; got == nil || *got != "like" {
+		t.Fatal("lost the song's like button state")
+	}
+}
+
+func TestLikedMusicExcludesOtherShelves(t *testing.T) {
+	for _, key := range []string{"musicPlaylistShelfContinuation", "musicShelfRenderer"} {
+		page := parsePlaylistPage([]any{
+			map[string]any{key: map[string]any{"contents": []any{listItem("liked", "", "Song", "Artist", "cover", "")}}},
+			map[string]any{"musicShelfRenderer": map[string]any{
+				"contents":      []any{listItem("other", "", "Other", "Artist", "cover", "")},
+				"continuations": []any{map[string]any{"nextContinuationData": map[string]any{"continuation": "wrong"}}},
+			}},
+		})
+		if page.Continuation != nil || len(page.Items) != 1 || page.Items[0].VideoID != "liked" {
+			t.Fatalf("%s included suggestions: %+v", key, page)
+		}
+	}
+}
+
+func TestLibraryLikesExcludeOtherShelves(t *testing.T) {
+	client := newSessionTestClient(t, signedInKV("SAPISID=test", `{"signedIn":true}`), &fakeCookieSource{}, routeYouTube(func(_, _ string) *http.Response {
+		return jsonResponse(http.StatusOK, `{"contents":[
+			{"musicPlaylistShelfRenderer":{"contents":[{"playlistPanelVideoRenderer":{"videoId":"liked","title":"Liked"}}]}},
+			{"musicShelfRenderer":{"contents":[{"playlistPanelVideoRenderer":{"videoId":"other","title":"Other"}}]}}]}`)
+	}), nil)
+	defer client.Close()
+	library, err := client.Library(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(library.Liked) != 1 || library.Liked[0].VideoID != "liked" {
+		t.Fatalf("library likes = %+v", library.Liked)
 	}
 }
 

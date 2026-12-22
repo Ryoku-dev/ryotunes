@@ -69,7 +69,7 @@ func (f *fakeYouTube) Artist(context.Context, string) (model.ArtistPage, error) 
 func (f *fakeYouTube) Playlist(_ context.Context, id string, _ model.PlaylistSort, _ bool) (model.PlaylistPage, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	if id == likedMusic {
+	if id == likedMusic && f.pages[id] == nil {
 		return f.likedPageLocked(0), nil
 	}
 	return model.PlaylistPage{Items: f.pages[id]}, nil
@@ -465,9 +465,65 @@ func TestLikeDuringALoadSurvivesIt(t *testing.T) {
 	}
 }
 
-// Signed out of YouTube Music, a like goes into the device's Liked songs and
-// is carried and announced the same way.
-func TestRateOnTheDeviceCarriesOntoQueueAndAnnounces(t *testing.T) {
+func TestYouTubeLikesExcludeExplicitNonLikes(t *testing.T) {
+	rows := songs("liked", "unspecified", "other", "disliked")
+	like, neutral, dislike := model.RatingLike, model.RatingIndifferent, model.RatingDislike
+	rows[0].Rating, rows[2].Rating, rows[3].Rating = &like, &neutral, &dislike
+	app, _ := ratingsApp(t, &fakeYouTube{signedIn: true, pages: map[string][]model.Track{likedMusic: rows}})
+	if err := app.loadYouTubeLikes(t.Context(), app.followYouTubeAccount()); err != nil {
+		t.Fatal(err)
+	}
+	for id, want := range map[string]string{"liked": "like", "unspecified": "like", "other": "indifferent", "disliked": "indifferent"} {
+		if got := ratingOf(app.ratings.Rating(id)); got != want {
+			t.Errorf("%s = %s, want %s", id, got, want)
+		}
+	}
+}
+
+func TestLocalLibraryUsesDeviceLikes(t *testing.T) {
+	book := newRatingBook()
+	book.setYouTubeAccount("UCtester")
+	book.finishLoad(likesDevice, likesDevice, book.beginLoad(likesDevice, likesDevice), []string{"LOCAL:liked"})
+	library := model.LocalLibrary{Songs: songs("LOCAL:other", "LOCAL:liked")}
+	got := book.stampRatings(library).(model.LocalLibrary)
+	if ratingOf(got.Songs[0].Rating) != "indifferent" || ratingOf(got.Songs[1].Rating) != "like" {
+		t.Fatalf("local ratings = %s, %s", ratingOf(got.Songs[0].Rating), ratingOf(got.Songs[1].Rating))
+	}
+}
+
+func TestDevicePlaylistUsesCurrentYouTubeLikes(t *testing.T) {
+	ctx := context.Background()
+	device, st := ratingsDevice(t)
+	app, _ := ratingsApp(t, &fakeYouTube{signedIn: true, liked: [][]string{{"liked"}}}, device)
+	app.Local, app.Store = device, st
+	if err := app.loadYouTubeLikes(ctx, app.followYouTubeAccount()); err != nil {
+		t.Fatal(err)
+	}
+	id, err := device.CreatePlaylist(ctx, "Mix")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for song, stale := range map[string]model.Rating{"other": model.RatingLike, "liked": model.RatingIndifferent} {
+		if _, err := device.AddTrackToPlaylist(ctx, id, model.Track{VideoID: song, Title: song, Rating: &stale}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	page, err := device.Playlist(ctx, id, model.PlaylistSortDefault, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	page = app.ratings.stampRatings(page).(model.PlaylistPage)
+	got := map[string]string{}
+	for _, song := range page.Items {
+		got[song.VideoID] = ratingOf(song.Rating)
+	}
+	if !equalRatings(got, map[string]string{"other": "indifferent", "liked": "like"}) {
+		t.Fatalf("device playlist ratings = %v", got)
+	}
+}
+
+func ratingsDevice(t *testing.T) (*local.Provider, *store.Store) {
+	t.Helper()
 	root := t.TempDir()
 	st, err := store.Open(store.Dirs{
 		Data: filepath.Join(root, "data"), Cache: filepath.Join(root, "cache"),
@@ -481,6 +537,13 @@ func TestRateOnTheDeviceCarriesOntoQueueAndAnnounces(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	return device, st
+}
+
+// Signed out of YouTube Music, a like goes into the device's Liked songs and
+// is carried and announced the same way.
+func TestRateOnTheDeviceCarriesOntoQueueAndAnnounces(t *testing.T) {
+	device, _ := ratingsDevice(t)
 	youtube := &fakeYouTube{}
 	app, events := ratingsApp(t, youtube, device)
 	app.Local = device

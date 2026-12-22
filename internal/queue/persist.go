@@ -203,6 +203,7 @@ func (q *Queue) nowPlayingLocked() *model.PlaybackTrack {
 		ArtistRuns: append([]model.Artist(nil), track.ArtistRuns...), Thumbnail: track.Thumbnail,
 		Duration: track.Duration, StreamClient: q.streamClient, Rating: track.Rating,
 		Plays: track.Plays, Likes: track.Likes, Genre: track.Genre,
+		IsCommunityVideo: track.IsCommunityVideo,
 	}
 }
 
