@@ -99,8 +99,20 @@ func New(o Options) (*Queue, error) {
 		cancel()
 		return nil, fmt.Errorf("restore volume: %w", err)
 	}
+	var next *model.Track
+	if len(q.state.items) > 0 {
+		if index, ok := q.nextIndexLocked(false); ok && index != q.state.current {
+			track := q.state.items[index]
+			next = &track
+		}
+	}
 	q.start(func(context.Context) { q.pump() })
 	q.emitRestored()
+	if next != nil && model.ProviderOf(next.VideoID) != model.ProviderSpotify {
+		// Only the stream cache is filled: nothing plays yet, so mpv gets no
+		// lookahead, and a row that fails now stays in the queue.
+		q.start(func(ctx context.Context) { _, _, _ = q.resolve(ctx, *next, true) })
+	}
 	return q, nil
 }
 
