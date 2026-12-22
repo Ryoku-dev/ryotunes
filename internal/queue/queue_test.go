@@ -1184,6 +1184,7 @@ func TestNotPremiumLookaheadKeepsTheNextRow(t *testing.T) {
 	if err := q.PlayIndex(context.Background(), 0); err != nil {
 		t.Fatal(err)
 	}
+	q.wg.Wait() // the background prime still reads the provider
 	p.resolveErr = provider.ErrNotPremium
 	notices := 0
 	q.bus = bus.SinkFunc(func(event string, _ any) {
