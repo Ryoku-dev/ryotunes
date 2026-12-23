@@ -17,7 +17,11 @@ const Version = 1
 // MaxLineSize is the largest accepted NDJSON object, including its newline.
 const MaxLineSize = 8 << 20
 
-// ErrLineTooLong reports an NDJSON object larger than MaxLineSize.
+// MaxReplySize is the largest daemon reply a client reads. A local library is one
+// reply, and tens of thousands of songs pass MaxLineSize (#74).
+const MaxReplySize = 256 << 20
+
+// ErrLineTooLong reports an NDJSON object larger than its limit.
 var ErrLineTooLong = errors.New("protocol line exceeds maximum size")
 
 // Request is one client RPC request.
@@ -81,11 +85,16 @@ func (e *Error) Error() string {
 }
 
 // ReadLine reads one bounded NDJSON object and removes its line terminator.
-func ReadLine(r *bufio.Reader) ([]byte, error) {
+func ReadLine(r *bufio.Reader) ([]byte, error) { return readLine(r, MaxLineSize) }
+
+// ReadReply is ReadLine for what the daemon sends to a client.
+func ReadReply(r *bufio.Reader) ([]byte, error) { return readLine(r, MaxReplySize) }
+
+func readLine(r *bufio.Reader, limit int) ([]byte, error) {
 	line := make([]byte, 0, 4096)
 	for {
 		fragment, err := r.ReadSlice('\n')
-		if len(line)+len(fragment) > MaxLineSize {
+		if len(line)+len(fragment) > limit {
 			if !endsLine(fragment) {
 				drainLine(r)
 			}

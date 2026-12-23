@@ -235,7 +235,7 @@ func min3(a, b, c int) int {
 func readCallResponse(conn net.Conn, requestID uint64, stdout, stderr io.Writer, pretty bool) int {
 	reader := bufio.NewReader(conn)
 	for {
-		line, err := protocol.ReadLine(reader)
+		line, err := protocol.ReadReply(reader)
 		if err != nil {
 			fmt.Fprintf(stderr, "ryotunes-cli: read response: %v\n", err)
 			return 1
@@ -281,7 +281,7 @@ func followEvents(conn net.Conn, eventNames []string, stdout, stderr io.Writer) 
 	}
 	reader := bufio.NewReader(conn)
 	for {
-		line, err := protocol.ReadLine(reader)
+		line, err := protocol.ReadReply(reader)
 		if err != nil {
 			if ctx.Err() != nil {
 				return 0

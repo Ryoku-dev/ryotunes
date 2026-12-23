@@ -192,7 +192,7 @@ func Show(ctx context.Context) error {
 	}
 	reader := bufio.NewReader(conn)
 	for {
-		line, err := protocol.ReadLine(reader)
+		line, err := protocol.ReadReply(reader)
 		if err != nil {
 			if ctx.Err() != nil {
 				return ctx.Err()
@@ -255,7 +255,7 @@ func (c *Client) run() {
 func (c *Client) readLoop(conn net.Conn) {
 	reader := bufio.NewReaderSize(conn, 64*1024)
 	for {
-		line, err := protocol.ReadLine(reader)
+		line, err := protocol.ReadReply(reader)
 		if err != nil {
 			c.lose(conn)
 			return

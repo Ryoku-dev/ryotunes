@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- A music folder with tens of thousands of songs loads. Its list was longer than the app would read, so the library stayed empty.
 - Media keys keep working on the first and last song: Previous restarts the first one and Next wraps round while repeat is on, instead of skipping in another player.
 - Drag any row in the queue, on any part of it, to move it; the rows open a gap where it will land. Moving a suggested song into Up next keeps it. The queue also fills in artist names missing from suggestions saved by older versions.
 - With Autoplay on, a song's radio is ready before the song ends, and it no longer repeats songs you queued. Turning Autoplay off stops at the last song you chose.
