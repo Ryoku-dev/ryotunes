@@ -25,7 +25,7 @@ func (p *page) layoutAccount(gtx layout.Context, e *env.Env, snapshot state.Stat
 		p.tidalRow(e, snapshot),
 		func(gtx layout.Context) layout.Dimensions {
 			return p.accounts.more.layout(gtx, e.Th, "More options", func(gtx layout.Context) layout.Dimensions {
-				return p.foldRows(gtx, p.tidalCredentialsRow(e))
+				return p.foldRows(gtx, p.tidalHiResRow(e, snapshot), p.tidalCredentialsRow(e))
 			})
 		})
 }
@@ -197,6 +197,50 @@ func (p *page) tidalRow(e *env.Env, snapshot state.State) layout.Widget {
 				act.SignIn(e, model.ProviderTidal)
 			})
 		})
+	})
+}
+
+// tidalHiResRow offers the second sign-in TIDAL asks for hi-res. It ends on a
+// TIDAL page, not in Ryotunes, so the user brings that page's address back.
+func (p *page) tidalHiResRow(e *env.Env, snapshot state.State) layout.Widget {
+	detail := "TIDAL keeps hi-res behind a second sign-in. Sign in, then paste the address of the page you end on, even if it shows an error."
+	if quality := snapshot.Tidal.Quality; quality != nil && *quality == "HI_RES_LOSSLESS" {
+		detail = "Hi-res is on."
+	}
+	return p.settingRow(e.Th, "TIDAL hi-res", detail, func(gtx layout.Context) layout.Dimensions {
+		c := &p.accounts
+		c.tidalHiResAddress.field.Label, c.tidalHiResAddress.field.Placeholder = "Address of the last page", "https://tidal.com/android/login/auth?code=…"
+		return layout.Flex{Axis: layout.Vertical, Alignment: layout.End}.Layout(gtx,
+			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+				return providerButton(gtx, e, &c.tidalHiResOpen, kit.PlaqueQuiet, "Open sign-in", func() {
+					act.Call[protocol.AuthFlowResult](e, protocol.MethodTidalHiResSignIn, protocol.Null{}, func(result protocol.AuthFlowResult, err error) {
+						if err != nil {
+							toastError(e, err, "Could not start the TIDAL sign-in")
+							return
+						}
+						act.OpenURL(e, result.URL)
+					})
+				})
+			}),
+			layout.Rigid(layout.Spacer{Height: unit.Dp(8)}.Layout),
+			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+				look.EditKeys(gtx, &c.tidalHiResAddress.field.Editor)
+				return c.tidalHiResAddress.field.Layout(gtx, e.Th.Theme)
+			}),
+			layout.Rigid(layout.Spacer{Height: unit.Dp(8)}.Layout),
+			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+				return providerButton(gtx, e, &c.tidalHiResFinish, kit.PlaqueQuiet, "Finish", func() {
+					params := protocol.TidalHiResParams{Address: c.tidalHiResAddress.field.Text()}
+					act.Call[protocol.Null](e, protocol.MethodTidalFinishHiRes, params, func(_ protocol.Null, err error) {
+						if err != nil {
+							toastError(e, err, "Could not finish the TIDAL sign-in")
+							return
+						}
+						c.tidalHiResAddress.field.Editor.SetText("")
+					})
+				})
+			}),
+		)
 	})
 }
 

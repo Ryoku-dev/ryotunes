@@ -140,6 +140,9 @@ type accountControls struct {
 	tidalSave, tidalSignIn        kit.Plaque
 	tidalSignOut                  kit.Plaque
 	tidalFlow                     authFlowControls
+	tidalHiResAddress             fieldValue
+	tidalHiResOpen                kit.Plaque
+	tidalHiResFinish              kit.Plaque
 	more                          disclosure
 }
 

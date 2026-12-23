@@ -277,8 +277,46 @@ func (p *Provider) deviceFlow(ctx context.Context, epoch uint64) error {
 	}
 }
 
-// StartPKCE returns a PKCE authorization URL and its private challenge.
-func (p *Provider) StartPKCE() (PKCEChallenge, string, error) {
+// HiResSignIn returns the address that signs in to TIDAL's hi-res client. TIDAL
+// ends that sign-in on a page of its own site, so the user brings the address of
+// that page back to FinishHiRes. The current session stays until then.
+func (p *Provider) HiResSignIn() (string, error) {
+	challenge, address, err := p.startPKCE()
+	if err != nil {
+		return "", err
+	}
+	p.mu.Lock()
+	p.hiRes = &challenge
+	p.mu.Unlock()
+	return address, nil
+}
+
+// FinishHiRes completes HiResSignIn with the address of the page it ended on.
+func (p *Provider) FinishHiRes(ctx context.Context, address string) error {
+	p.mu.RLock()
+	challenge := p.hiRes
+	p.mu.RUnlock()
+	if challenge == nil {
+		return errors.New("Open the TIDAL hi-res sign-in first.")
+	}
+	parsed, err := url.Parse(strings.TrimSpace(address))
+	if err != nil || parsed.Query().Get("code") == "" {
+		return errors.New("That is not the last page of the sign-in. Its address contains \"code=\".")
+	}
+	if parsed.Query().Get("state") != challenge.State {
+		return errors.New("That address is from an older sign-in. Open the TIDAL hi-res sign-in again.")
+	}
+	if err := p.finishPKCE(ctx, parsed.Query().Get("code"), challenge.State, *challenge); err != nil {
+		return err
+	}
+	p.mu.Lock()
+	p.hiRes = nil
+	p.mu.Unlock()
+	return nil
+}
+
+// startPKCE returns a PKCE authorization URL and its private challenge.
+func (p *Provider) startPKCE() (PKCEChallenge, string, error) {
 	p.mu.RLock()
 	creds := p.credentials
 	epoch := p.epoch
@@ -303,8 +341,8 @@ func (p *Provider) StartPKCE() (PKCEChallenge, string, error) {
 	return PKCEChallenge{Verifier: verifier, Challenge: challenge, State: state, epoch: epoch}, pkceAuthURL + "?" + values.Encode(), nil
 }
 
-// FinishPKCE exchanges a PKCE code and emits the signed-in event.
-func (p *Provider) FinishPKCE(ctx context.Context, code, state string, challenge PKCEChallenge) error {
+// finishPKCE exchanges a PKCE code and emits the signed-in event.
+func (p *Provider) finishPKCE(ctx context.Context, code, state string, challenge PKCEChallenge) error {
 	if state == "" || state != challenge.State {
 		return fmt.Errorf("tidal PKCE state did not match")
 	}

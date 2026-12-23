@@ -62,6 +62,7 @@ The cookie import continues watching after a non-empty URL is returned.
 - `spotify_status`, `spotify_sign_in`, `spotify_cancel_sign_in`, `spotify_sign_out`: Spotify account lifecycle. `spotify-auth` with `state: "url"` carries the PKCE URL; another sign-in request while pending re-emits the same event. `spotify_cancel_sign_in` stops the pending flow without touching the session; `state: "profile"` carries a plan or name change.
 - `soundcloud_status`, `soundcloud_sign_in`, `soundcloud_sign_out`: SoundCloud account lifecycle. Browser input uses `https://soundcloud.com/signin`.
 - `tidal_status`, `tidal_set_credentials`, `tidal_sign_in`, `tidal_sign_out`: TIDAL credentials and account lifecycle. A `tidal-auth` waiting event carries `{"state":"waiting","url":string,"code":string}`; `url` is the complete verification URI when TIDAL supplies it, otherwise the verification URI.
+- `tidal_hires_sign_in`, `tidal_finish_hires`: the second sign-in TIDAL asks for hi-res. The first returns `{"url":string}` to open in a browser; the second takes `{"address":string}`, the address of the page the browser ended on, and answers with a `tidal-auth` event.
 
 ## Lyrics and integrations
 

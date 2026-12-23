@@ -199,6 +199,11 @@ type TidalCredentialsParams struct {
 	PKCERedirect *string `json:"pkceRedirect,omitempty"`
 }
 
+// TidalHiResParams carries the address of the page a hi-res sign-in ended on.
+type TidalHiResParams struct {
+	Address string `json:"address"`
+}
+
 // HomeParams optionally filters the YouTube home feed.
 type HomeParams struct {
 	Params *string `json:"params,omitempty"`

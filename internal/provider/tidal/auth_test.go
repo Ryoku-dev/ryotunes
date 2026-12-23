@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -427,5 +428,44 @@ func TestTidalRenewedTokenRefusedIsNotRefreshedOnEveryCall(t *testing.T) {
 	}
 	if !provider.Status().SignedIn {
 		t.Fatal("refused API calls signed the account out")
+	}
+}
+
+func TestHiResSignInTakesTheLastAddress(t *testing.T) {
+	refresh := "refresh"
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if err := r.ParseForm(); err != nil || r.Form.Get("code") != "abc" || r.Form.Get("code_verifier") == "" {
+			t.Errorf("form = %v", r.Form)
+		}
+		_ = json.NewEncoder(w).Encode(tokenResponse{AccessToken: "access", RefreshToken: &refresh})
+	}))
+	defer server.Close()
+	provider, err := New(Options{KV: baseprovider.MapKV{}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	provider.tokenURL = server.URL
+	const page = "https://tidal.com/android/login/auth?code=abc&state="
+	if err := provider.FinishHiRes(context.Background(), page); err == nil {
+		t.Fatal("finished a sign-in that never started")
+	}
+	address, err := provider.HiResSignIn()
+	if err != nil {
+		t.Fatal(err)
+	}
+	parsed, err := url.Parse(address)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, wrong := range []string{"", "nonsense", address, page + "old"} {
+		if err := provider.FinishHiRes(context.Background(), wrong); err == nil {
+			t.Fatalf("accepted %q", wrong)
+		}
+	}
+	if err := provider.FinishHiRes(context.Background(), " "+page+url.QueryEscape(parsed.Query().Get("state"))+"\n"); err != nil {
+		t.Fatal(err)
+	}
+	if status := provider.Status(); !status.SignedIn || status.Quality == nil || *status.Quality != "HI_RES_LOSSLESS" {
+		t.Fatalf("status = %+v", status)
 	}
 }

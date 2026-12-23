@@ -48,6 +48,7 @@ type Provider struct {
 	auth        *Auth
 	signingIn   bool
 	epoch       uint64
+	hiRes       *PKCEChallenge
 	refreshLock sync.Mutex
 	// refusedFresh is an access token TIDAL refused right after a refresh.
 	// Refreshing again cannot help, so a 401 with it skips the refresh until

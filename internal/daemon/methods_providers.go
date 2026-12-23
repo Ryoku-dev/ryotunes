@@ -27,6 +27,8 @@ func init() {
 	register(protocol.MethodSoundCloudSignOut, typed(soundCloudSignOut))
 	register(protocol.MethodTidalStatus, typed(tidalStatus))
 	register(protocol.MethodTidalSignIn, typed(tidalSignIn))
+	register(protocol.MethodTidalHiResSignIn, typed(tidalHiResSignIn))
+	register(protocol.MethodTidalFinishHiRes, typed(tidalFinishHiRes))
 	register(protocol.MethodTidalSignOut, typed(tidalSignOut))
 	register(protocol.MethodTidalSetCredentials, typed(tidalSetCredentials))
 }
@@ -136,6 +138,13 @@ func tidalStatus(_ context.Context, a *App, _ protocol.Null) (model.TidalStatus,
 }
 func tidalSignIn(ctx context.Context, a *App, _ protocol.Null) (protocol.StartedResult, error) {
 	return protocol.StartedResult{Started: a.Tidal.SignIn(ctx)}, nil
+}
+func tidalHiResSignIn(_ context.Context, a *App, _ protocol.Null) (protocol.AuthFlowResult, error) {
+	address, err := a.Tidal.HiResSignIn()
+	return protocol.AuthFlowResult{URL: address}, providerError(model.ProviderTidal, err)
+}
+func tidalFinishHiRes(ctx context.Context, a *App, p protocol.TidalHiResParams) (protocol.Null, error) {
+	return protocol.Null{}, providerError(model.ProviderTidal, a.Tidal.FinishHiRes(ctx, p.Address))
 }
 func tidalSignOut(_ context.Context, a *App, _ protocol.Null) (protocol.SignedOutResult, error) {
 	return protocol.SignedOutResult{SignedIn: false}, providerError(model.ProviderTidal, a.Tidal.SignOut())

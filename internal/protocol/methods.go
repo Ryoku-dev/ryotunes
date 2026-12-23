@@ -278,6 +278,10 @@ const (
 	MethodTidalSetCredentials = "tidal_set_credentials"
 	// MethodTidalSignIn begins TIDAL authorization.
 	MethodTidalSignIn = "tidal_sign_in"
+	// MethodTidalHiResSignIn begins TIDAL's separate hi-res authorization.
+	MethodTidalHiResSignIn = "tidal_hires_sign_in"
+	// MethodTidalFinishHiRes completes it with the address it ended on.
+	MethodTidalFinishHiRes = "tidal_finish_hires"
 	// MethodTidalSignOut clears TIDAL authorization.
 	MethodTidalSignOut = "tidal_sign_out"
 	// MethodTidalStatus returns TIDAL account state.
@@ -433,6 +437,8 @@ var Methods = []Method{
 	def[Null, model.PlaylistIndex](MethodSyncPlaylistIndex, "Refresh playlist memberships."),
 	def[TidalCredentialsParams, model.TidalStatus](MethodTidalSetCredentials, "Update TIDAL flow credentials."),
 	def[Null, StartedResult](MethodTidalSignIn, "Begin TIDAL authorization."),
+	def[Null, AuthFlowResult](MethodTidalHiResSignIn, "Begin TIDAL hi-res authorization."),
+	def[TidalHiResParams, Null](MethodTidalFinishHiRes, "Complete TIDAL hi-res authorization."),
 	def[Null, SignedOutResult](MethodTidalSignOut, "Clear TIDAL authorization."),
 	def[Null, model.TidalStatus](MethodTidalStatus, "Return TIDAL account state."),
 	def[Null, Null](MethodTogglePause, "Toggle playback pause."),
