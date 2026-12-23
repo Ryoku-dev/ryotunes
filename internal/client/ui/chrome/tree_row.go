@@ -35,7 +35,7 @@ const (
 	treeIndent      unit.Dp = 22
 	treeGuide       unit.Dp = 16
 	treeBranch      unit.Dp = 8
-	treeRowCut      unit.Dp = 6
+	treeRowCut      unit.Dp = 4
 	treeTail        unit.Dp = 10
 	treeChevron     unit.Dp = 16
 	treeCover       unit.Dp = 32

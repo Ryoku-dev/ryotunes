@@ -124,6 +124,7 @@ func (nav *BottomNav) Layout(gtx layout.Context, e *env.Env) layout.Dimensions {
 		return layout.Dimensions{}
 	}
 	nav.initialize()
+	gtx = look.On(gtx, e.Th, e.Th.Planes().Side)
 	for index := range nav.items {
 		if nav.items[index].row.click.Clicked(gtx) {
 			sidebarNavigate(e, env.Route{Kind: nav.items[index].kind, Title: nav.items[index].place.Name})
@@ -133,11 +134,8 @@ func (nav *BottomNav) Layout(gtx layout.Context, e *env.Env) layout.Dimensions {
 	size := image.Pt(width, height)
 	gtx.Constraints = layout.Exact(size)
 	area := clip.Rect(image.Rectangle{Max: size}).Push(gtx.Ops)
-	// one paper: the bar is the window's own, drawn off the page by a hairline
+	// the bar is the window's own ground
 	plain := !e.Th.Engraved()
-	if !plain {
-		hline(gtx, 0, width, 0, e.Th.R.Vein)
-	}
 	selected := bottomNavIndex(e.Nav.Current())
 	column := width / len(nav.items)
 	inset := gtx.Dp(4)

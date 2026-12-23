@@ -17,8 +17,8 @@ import (
 	"github.com/ryoku-dev/ryotunes/internal/model"
 )
 
-// slab lays a station tile on the design's card plane, drawn by its hairline in Lithic
-// and Fluent, with the Hub's hover wash over it (hover 0..1).
+// slab lays a station tile on the design's card plane, a step off the page and outlined in
+// Fluent, with the Hub's hover wash over it (hover 0..1).
 func (t *stationTile) slab(gtx layout.Context, e *env.Env, hover float32, body layout.Widget) layout.Dimensions {
 	th := e.Th
 	size := gtx.Constraints.Max
@@ -37,14 +37,11 @@ func (t *stationTile) slab(gtx layout.Context, e *env.Env, hover float32, body l
 	}
 	kit.Fill(gtx, th.Theme, bounds, cut, planes.Card)
 	if hover > 0 {
-		kit.Fill(gtx, th.Theme, bounds, cut, palette.WithAlpha(th.R.Hover(), hover))
+		roles := th.R
+		roles.Ground = planes.Card
+		kit.Fill(gtx, th.Theme, bounds, cut, palette.WithAlpha(roles.Hover(), hover))
 	}
-	if stroke := planes.CardStroke; stroke.A != 0 {
-		kit.Stroke(gtx, th.Theme, bounds, cut, max(1, gtx.Dp(1)), stroke)
-	} else {
-		kit.Stroke(gtx, th.Theme, bounds, cut, max(1, gtx.Dp(1)), th.R.Line())
-	}
-	body(gtx)
+	body(look.On(gtx, th, planes.Card))
 	return layout.Dimensions{Size: size}
 }
 

@@ -65,24 +65,6 @@ func (h *motionHarness) settled(name string, draw func(gtx layout.Context)) {
 
 func near(a, b float32) bool { return math.Abs(float64(a-b)) < 1e-3 }
 
-func TestEaseOutBackOvershootsAndLands(t *testing.T) {
-	for name, ease := range map[string]func(float32) float32{"chevron": EaseOutBackChevron, "node": EaseOutBackNode} {
-		if ease(0) != 0 || ease(1) != 1 {
-			t.Fatalf("%s ends at %v and %v, want 0 and 1", name, ease(0), ease(1))
-		}
-		peak := float32(0)
-		for step := 1; step < 100; step++ {
-			peak = max(peak, ease(float32(step)/100))
-		}
-		if peak <= 1 {
-			t.Fatalf("%s never passes its target (peak %v)", name, peak)
-		}
-	}
-	if EaseOutBackNode(.7) <= EaseOutBackChevron(.7) {
-		t.Fatal("the node's overshoot 2 should pass further than the chevron's 1.6")
-	}
-}
-
 func TestRowWashHubTimingsLeanAndPress(t *testing.T) {
 	h := newMotionHarness(t)
 	var wash RowWash
@@ -121,8 +103,10 @@ func TestRowWashHubTimingsLeanAndPress(t *testing.T) {
 	if press != 1 || !near(wash.GlyphScale(), glyphPressed) {
 		t.Fatalf("pressed = %v glyph %v, want 1 and .86", press, wash.GlyphScale())
 	}
-	if ink := wash.Ink(h.theme); ink != h.theme.R.Press() {
-		t.Fatalf("pressed ink %v, want the press wash %v", ink, h.theme.R.Press())
+	page := h.theme.R
+	page.Ground = h.theme.Planes().Pane
+	if ink := wash.Ink(h.theme); ink != page.Press() {
+		t.Fatalf("pressed ink %v, want the press wash on the page %v", ink, page.Press())
 	}
 	hovered, pressed = false, false
 	h.frame(draw)
@@ -187,15 +171,10 @@ func TestSelectWashStandsTravelsAndLands(t *testing.T) {
 	if rect.Min.Y != 200 || opacity != 0 || rect.Dx() >= 200 || rect.Dx() < 100 {
 		t.Fatalf("landing start = %v at %v, want at the new line, faded, narrower", rect, opacity)
 	}
-	h.advance(h.theme.Motion.Move)
+	h.advance(max(selectLandScale, h.theme.Motion.Move))
 	h.frame(draw)
-	if opacity != 1 || rect.Dx() >= 200 {
-		t.Fatalf("landing at Move = %v at %v, want opaque and still widening", rect, opacity)
-	}
-	h.advance(selectLandScale - h.theme.Motion.Move)
-	h.frame(draw)
-	if rect != target {
-		t.Fatalf("landed at %v, want %v", rect, target)
+	if rect != target || opacity != 1 {
+		t.Fatalf("landed at %v at %v, want %v opaque", rect, opacity, target)
 	}
 	h.settled("selection wash", draw)
 

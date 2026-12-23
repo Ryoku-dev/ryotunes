@@ -60,8 +60,13 @@ func artPath(gtx layout.Context, th *Theme, size image.Point, shape Shape) clip.
 		corners = [4]bool{true, true, true, true}
 	}
 	corner := gtx.Dp(shape.Cut)
-	if round && shape.Cut > 0 {
+	switch part := &th.Spec().Corner; {
+	case round && shape.Cut > 0:
 		corner = artRadius(gtx, th, size)
+	case shape.Cut >= 16:
+		corner = gtx.Dp(unit.Dp(part.Pane))
+	case shape.Cut >= 7:
+		corner = gtx.Dp(unit.Dp(part.Card))
 	}
 	var at [4]int // northwest, northeast, southeast, southwest
 	for index, enabled := range corners {

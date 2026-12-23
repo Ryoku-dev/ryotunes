@@ -2,6 +2,7 @@ package widgets
 
 import (
 	"image"
+	"image/color"
 
 	"gioui.org/io/event"
 	"gioui.org/io/pointer"
@@ -40,6 +41,8 @@ type Card struct {
 	art        look.ArtView
 	wash       look.RowWash
 	playWash   look.RowWash
+	lift       kit.Lift
+	light      kit.EdgeLight
 	contextTag int
 	context    contextRelease
 	menu       ItemMenu
@@ -56,7 +59,7 @@ func cardPlane(gtx layout.Context, th *look.Theme, bounds image.Rectangle, corne
 		return
 	}
 	planes := th.Theme.Planes()
-	if planes.Card.A != 0 && planes.Card != th.R.Slab {
+	if planes.Card.A != 0 && (th.Engraved() || planes.Card != th.R.Slab) {
 		kit.FillCorners(gtx, th.Theme, bounds, corners[0], corners[1], corners[2], corners[3], palette.WithAlpha(planes.Card, amount))
 	}
 	if planes.CardStroke.A != 0 {
@@ -75,7 +78,7 @@ func playPlateLayout(gtx layout.Context, th *look.Theme, pixels int, hover, pres
 			return drawScaledIcon(gtx, th, look.Icon.Play, th.R.OnGold, glyph, 1)
 		})
 	}
-	cut := gtx.Dp(th.Cut.Small) + int(float32(gtx.Dp(cardPressCut))*press+.5)
+	cut := gtx.Dp(th.PlateCut()) + int(float32(gtx.Dp(cardPressCut))*press+.5)
 	kit.Fill(gtx, th.Theme, bounds, cut, palette.Mix(th.R.Stone4, th.R.Gold, hover))
 	ink := palette.Mix(th.R.Fg, th.R.OnGold, hover)
 	scale := float32(1 - .14*press)
@@ -209,11 +212,15 @@ func (c *Card) Layout(gtx layout.Context, e *env.Env, item model.BrowseItem, wid
 
 	cardGTX := gtx
 	cardGTX.Constraints = layout.Exact(size)
-	dims := c.click.Layout(cardGTX, func(gtx layout.Context) layout.Dimensions {
+	body := func(gtx layout.Context) layout.Dimensions {
 		bounds := image.Rectangle{Max: size}
 		cut := gtx.Dp(e.Th.Cut.Mid)
 		cardPlane(gtx, e.Th, bounds, [4]int{cut, cut, cut, cut}, reveal)
-		c.wash.PaintOn(gtx, e.Th, &c.click, bounds, cut)
+		if e.Th.Engraved() {
+			c.light.Layout(gtx, e.Th.Theme, bounds, e.Th.Spec().Corner.Card)
+		} else {
+			c.wash.PaintOn(gtx, e.Th, &c.click, bounds, cut)
+		}
 		insetGTX := gtx
 		insetGTX.Constraints = layout.Exact(image.Pt(artSize, max(0, size.Y-2*padding)))
 		offset := op.Offset(image.Pt(padding, padding)).Push(gtx.Ops)
@@ -235,6 +242,15 @@ func (c *Card) Layout(gtx layout.Context, e *env.Env, item model.BrowseItem, wid
 			plateOffset.Pop()
 		}
 		return layout.Dimensions{Size: size}
+	}
+	dims := c.click.Layout(cardGTX, func(gtx layout.Context) layout.Dimensions {
+		if !e.Th.Engraved() {
+			return body(gtx)
+		}
+		// Lithic's card lifts under the pointer, its edge lit where the pointer is
+		return c.lift.Layout(gtx, e.Th.Theme, hot, pressed, color.NRGBA{}, func(gtx layout.Context, _ float32) layout.Dimensions {
+			return body(gtx)
+		})
 	})
 	pass := pointer.PassOp{}.Push(gtx.Ops)
 	area := clip.Rect(image.Rectangle{Max: dims.Size}).Push(gtx.Ops)
@@ -473,10 +489,7 @@ func (q *QuickTile) Layout(gtx layout.Context, e *env.Env, item model.BrowseItem
 	dims := q.click.Layout(childGTX, func(gtx layout.Context) layout.Dimensions {
 		bounds := image.Rectangle{Max: size}
 		cut := gtx.Dp(e.Th.Cut.Small)
-		corners, artCorners := [4]int{cut, 0, 0, 0}, [4]bool{true, false, false, false}
-		if !e.Th.Engraved() {
-			corners, artCorners = [4]int{cut, cut, cut, cut}, [4]bool{true, false, false, true}
-		}
+		corners, artCorners := [4]int{cut, cut, cut, cut}, [4]bool{true, false, false, true}
 		cardPlane(gtx, e.Th, bounds, corners, 1)
 		if !e.Th.Engraved() {
 			q.wash.PaintOn(gtx, e.Th, &q.click, bounds, cut)

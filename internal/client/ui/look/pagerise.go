@@ -11,7 +11,7 @@ import (
 )
 
 // PageRise is the Hub's page change (anim.Rise, Hub.qml:1004-1022): the page
-// that just opened fades in over 240 ms while it slides in from 14 dp to the
+// that just opened fades in while it slides in from 14 dp to the
 // right over 300, both on OutCubic, and the page it replaced leaves at once.
 // The first page stands; under reduced motion nothing plays, and a settled
 // page draws as it is and asks for no frame.

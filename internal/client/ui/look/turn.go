@@ -15,7 +15,7 @@ import (
 )
 
 // Chevron is a folder chevron's quarter turn, as the Hub's tree turns it: 0
-// degrees closed, 90 open, over 240 ms (th.Motion.Move) on OutBack 1.6, so it
+// degrees closed, 90 open, over th.Motion.Move on the style's small spring, so it
 // passes open a little and settles. The first state stands; a settled chevron
 // asks for no frame, and under reduced motion it turns at once.
 type Chevron struct {
@@ -39,7 +39,7 @@ func (c *Chevron) Angle(gtx layout.Context, th *Theme, open bool) float32 {
 }
 
 // CloseTurn is the window close glyph as the Hub's IconButton moves it: a
-// quarter turn while hovered, 240 ms on OutCubic (th.Motion.Move), and .85 of
+// quarter turn while hovered over th.Motion.Move, and .85 of
 // its size while pressed, 120 ms (th.Motion.Quick). Under reduced motion the
 // glyph does not turn and the press scale is immediate.
 type CloseTurn struct {

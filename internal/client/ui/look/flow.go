@@ -90,7 +90,7 @@ func (f *FlowChoice) Layout(gtx layout.Context, th *Theme) layout.Dimensions {
 	target := image.Rectangle{Min: f.positions[f.Selected], Max: f.positions[f.Selected].Add(image.Pt(f.sizes[f.Selected].X, gtx.Dp(unit.Dp(tokens.SizeFilterHeight))))}
 	selection, opacity := f.selection.Step(gtx, th, target, 0)
 	if opacity > 0 && !th.Spec().Look.Layer {
-		kit.Fill(gtx, th.Theme, selection, gtx.Dp(th.Cut.Small), flowDisabled(gtx, palette.WithAlpha(th.R.Select(), opacity)))
+		kit.Fill(gtx, th.Theme, selection, gtx.Dp(unit.Dp(th.Spec().Corner.Chip)), flowDisabled(gtx, th.SelectInk(gtx, opacity)))
 	}
 
 	for i, call := range f.calls {
@@ -107,7 +107,7 @@ func (f *FlowChoice) layoutChip(gtx layout.Context, th *Theme, index int, label 
 	if th.Spec().Look.Layer {
 		return chip.layoutPlate(gtx, th, label, selected)
 	}
-	cut := gtx.Dp(th.Cut.Small)
+	cut := gtx.Dp(unit.Dp(th.Spec().Corner.Chip))
 	dimensions := chip.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 		semantic.Button.Add(gtx.Ops)
 		semantic.LabelOp(label).Add(gtx.Ops)
@@ -115,13 +115,14 @@ func (f *FlowChoice) layoutChip(gtx layout.Context, th *Theme, index int, label 
 		semantic.EnabledOp(gtx.Source.Enabled()).Add(gtx.Ops)
 
 		press := flowSpring(gtx, &chip.press, chip.Pressed(), pressSpring)
-		cut = gtx.Dp(th.Cut.Small) + int(float32(gtx.Dp(unit.Dp(tokens.SizeControlPressCutGrow)))*press+.5)
+		cut = gtx.Dp(unit.Dp(th.Spec().Corner.Chip)) + int(float32(gtx.Dp(unit.Dp(tokens.SizeControlPressCutGrow)))*press+.5)
 		sink := int(float32(gtx.Dp(unit.Dp(tokens.SizeControlPressSink)))*press + .5)
 		hover := flowSpring(gtx, &chip.hover, chip.Hovered() && !selected, hoverSpring)
 
 		ink := flowDisabled(gtx, th.R.Fg2)
-		fill := flowDisabled(gtx, WashInk(th.R, hover, press))
-		outline := flowDisabled(gtx, th.R.Vein)
+		roles := th.R
+		roles.Ground = kit.Under(gtx, th.Theme)
+		fill := flowDisabled(gtx, WashInk(roles, hover, press))
 		if selected {
 			ink = flowDisabled(gtx, th.R.Fg)
 		}
@@ -135,7 +136,6 @@ func (f *FlowChoice) layoutChip(gtx layout.Context, th *Theme, index int, label 
 		size := gtx.Constraints.Constrain(image.Pt(content.Size.X, gtx.Dp(unit.Dp(tokens.SizeFilterHeight))))
 		bounds := image.Rectangle{Max: size}
 		kit.Fill(gtx, th.Theme, bounds, cut, fill)
-		kit.Stroke(gtx, th.Theme, bounds, cut, max(1, gtx.Dp(unit.Dp(tokens.SizeHairline))), outline)
 		offset := op.Offset(image.Pt((size.X-content.Size.X)/2, (size.Y-content.Size.Y)/2+sink)).Push(gtx.Ops)
 		call.Add(gtx.Ops)
 		offset.Pop()

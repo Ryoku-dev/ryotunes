@@ -23,7 +23,7 @@ const (
 // SelectWash is the one mark of where you are, as the Hub's tree and lists
 // draw it: a wash of the selection (Roles.Select, sel at .16 dark / .14
 // light) under the chosen line, with fg ink on it. Within one group it
-// travels to the next line over 240 ms on OutCubic (th.Motion.Move). Arriving
+// travels to the next line over th.Motion.Move. Arriving
 // in another group (a folder, a list) it lands instead: it stands at the new
 // line and fades in while it grows from .6 of its width to full over 320 ms.
 // The first placement stands at once; a settled wash asks for no frame, and
@@ -43,16 +43,16 @@ type SelectWash struct {
 func (s *SelectWash) Layout(gtx layout.Context, th *Theme, target image.Rectangle, group, cut int) image.Rectangle {
 	rect, opacity := s.Step(gtx, th, target, group)
 	if opacity > 0 && !rect.Empty() {
-		kit.Fill(gtx, th.Theme, rect, cut, th.SelectInk(opacity))
+		kit.Fill(gtx, th.Theme, rect, cut, th.SelectInk(gtx, opacity))
 	}
 	return rect
 }
 
 // SelectInk is the selection's plane at opacity: Lithic's wash, the style's
 // own chosen row elsewhere.
-func (theme *Theme) SelectInk(opacity float32) color.NRGBA {
+func (theme *Theme) SelectInk(gtx layout.Context, opacity float32) color.NRGBA {
 	if theme.Engraved() {
-		return palette.WithAlpha(theme.R.Select(), opacity)
+		return palette.WithAlpha(theme.Paint(theme.Spec().Paint.RowOn, kit.Under(gtx, theme.Theme)), opacity)
 	}
 	ink := theme.Paint(theme.Spec().Paint.RowOn, theme.R.Slab)
 	return palette.WithAlpha(ink, opacity)

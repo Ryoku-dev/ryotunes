@@ -257,7 +257,7 @@ func TestHeaderSpecValuesRollAndRest(t *testing.T) {
 	if _, ok := frame.router.WakeupTime(); !ok {
 		t.Fatal("a rolling count asked for no frame")
 	}
-	frame.advance(300 * time.Millisecond)
+	frame.advance(theme.Motion.Move + 60*time.Millisecond)
 	frame.run(head)
 	frame.run(head)
 	if wake, ok := frame.router.WakeupTime(); ok || header.rolls[0].Rolling() {

@@ -83,7 +83,7 @@ func (p *PlayArt) Layout(gtx layout.Context, e *env.Env, url string, size image.
 	at := image.Pt((dimensions.Size.X-side)/2, (dimensions.Size.Y-side)/2)
 	offset := op.Offset(at).Push(gtx.Ops)
 	opacity := paint.PushOpacity(gtx.Ops, min(alpha, 1))
-	look.FillPart(gtx, e.Th, image.Rectangle{Max: image.Pt(side, side)}, gtx.Dp(e.Th.Cut.Small), e.Th.Spec().Corner.IconButton, palette.WithAlpha(e.Th.R.Stone4, .9))
+	look.FillPart(gtx, e.Th, image.Rectangle{Max: image.Pt(side, side)}, gtx.Dp(e.Th.PlateCut()), e.Th.Spec().Corner.IconButton, palette.WithAlpha(e.Th.R.Stone4, .9))
 	glyph := side / 2
 	pressed := p.press.Value(gtx, e.Th, p.click.Pressed())
 	DrawPressedGlyph(gtx, image.Pt(side, side), pressed, func(gtx layout.Context) layout.Dimensions {

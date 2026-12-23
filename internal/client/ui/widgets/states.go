@@ -91,14 +91,9 @@ func waitFor(gtx layout.Context, e *env.Env, shape LoadingShape) (time.Duration,
 	return elapsed, clock
 }
 
-// outline draws a block in the shape of what will arrive: a vein outline in
-// Lithic, a quiet tonal plate in the other styles.
+// outline draws a block in the shape of what will arrive: a quiet tonal plate.
 func outline(gtx layout.Context, e *env.Env, bounds image.Rectangle, cut unit.Dp) {
-	if !e.Th.Engraved() {
-		kit.Fill(gtx, e.Th.Theme, bounds, gtx.Dp(cut), e.Th.R.Field)
-		return
-	}
-	kit.Stroke(gtx, e.Th.Theme, bounds, gtx.Dp(cut), max(1, gtx.Dp(1)), e.Th.R.Vein)
+	kit.Fill(gtx, e.Th.Theme, bounds, gtx.Dp(cut), e.Th.R.Field)
 }
 
 // workLine is the wait's line: the three flakes and a word, and past ten

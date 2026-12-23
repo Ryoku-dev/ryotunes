@@ -220,6 +220,7 @@ func (top *TopBar) Layout(gtx layout.Context, e *env.Env, frame Frame) layout.Di
 		return layout.Dimensions{}
 	}
 	top.maximized = frame.Maximized
+	gtx = look.On(gtx, e.Th, e.Th.Planes().Side)
 
 	width := gtx.Constraints.Max.X
 	height := gtx.Dp(look.TopBar)

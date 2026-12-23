@@ -148,15 +148,11 @@ func (card *nowPlayingCard) layoutSlab(gtx layout.Context, e *env.Env) layout.Di
 	content := record.Stop()
 	bounds := image.Rectangle{Max: dimensions.Size}
 	cut := gtx.Dp(e.Th.Cut.Mid)
-	other := 0
-	if !e.Th.Engraved() {
-		other = cut
-	}
 	planes := e.Th.Planes()
-	kit.FillCorners(gtx, e.Th.Theme, bounds, cut, other, cut, other, planes.Card)
-	card.backdrop.Paint(gtx, e.Th, e.Art, homeString(card.track.Thumbnail), planes.Card, bounds, [4]int{cut, other, cut, other})
+	kit.FillCorners(gtx, e.Th.Theme, bounds, cut, cut, cut, cut, planes.Card)
+	card.backdrop.Paint(gtx, e.Th, e.Art, homeString(card.track.Thumbnail), planes.Card, bounds, [4]int{cut, cut, cut, cut})
 	if planes.CardStroke.A != 0 {
-		kit.StrokeCorners(gtx, e.Th.Theme, bounds, cut, other, cut, other, max(1, gtx.Dp(1)), planes.CardStroke)
+		kit.StrokeCorners(gtx, e.Th.Theme, bounds, cut, cut, cut, cut, max(1, gtx.Dp(1)), planes.CardStroke)
 	}
 	content.Add(gtx.Ops)
 	return dimensions
@@ -404,9 +400,6 @@ func (card *nowPlayingCard) layoutInstrument(gtx layout.Context, e *env.Env) lay
 			bounds := image.Rectangle{Max: size}
 			cut := gtx.Dp(e.Th.Cut.Small)
 			kit.Fill(gtx, e.Th.Theme, bounds, cut, e.Th.R.Stone2)
-			if e.Th.Engraved() {
-				kit.Stroke(gtx, e.Th.Theme, bounds, cut, max(1, gtx.Dp(1)), e.Th.R.Vein)
-			}
 			content.Add(gtx.Ops)
 			return layout.Dimensions{Size: size}
 		})

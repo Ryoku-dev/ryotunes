@@ -452,5 +452,5 @@ func (sidebar *Sidebar) Layout(gtx layout.Context, e *env.Env, class look.Class,
 		sidebar.loadedSignedIn != providerSignedIn(snapshot, snapshot.Provider) {
 		sidebar.refresh(e, snapshot)
 	}
-	return sidebar.layoutTree(gtx, e, rail, snapshot)
+	return sidebar.layoutTree(look.On(gtx, e.Th, e.Th.Planes().Side), e, rail, snapshot)
 }

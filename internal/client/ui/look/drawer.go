@@ -24,8 +24,8 @@ const (
 )
 
 // Drawer is a sheet that slides over the page from an edge, as the Hub's
-// narrow drawer does (Hub.qml:1024-1048): in and out over 240 ms on OutCubic
-// (th.Motion.Move), over the scrim (Roles.Scrim), which fades with it. A
+// narrow drawer does (Hub.qml:1024-1048): in and out over
+// th.Motion.Move, over the scrim (Roles.Scrim), which fades with it. A
 // press on the scrim reports Dismissed; presses on the sheet stay in it. A
 // closed drawer draws nothing and asks for no frame; under reduced motion it
 // opens and closes at once.

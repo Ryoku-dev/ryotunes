@@ -281,12 +281,11 @@ func ruledHead(gtx layout.Context, th *look.Theme, name, lead, mark string, tall
 }
 
 // hairlineSlab lays body out on a card of the desktop's planes, as the Hub
-// lays its slabs: in Lithic the card is the pane's own tone, drawn by its
-// vein hairline alone; Material lifts it a step with no line; Adwaita and
-// Fluent fill it, Fluent with a fainter line. The cut is the mid cut.
+// lays its slabs: a step off the pane, with a faint line in Fluent. The cut is
+// the mid cut.
 func hairlineSlab(gtx layout.Context, th *look.Theme, inset unit.Dp, body layout.Widget) layout.Dimensions {
 	record := op.Record(gtx.Ops)
-	dimensions := layout.UniformInset(inset).Layout(gtx, body)
+	dimensions := layout.UniformInset(inset).Layout(look.On(gtx, th, th.Planes().Card), body)
 	call := record.Stop()
 	bounds := image.Rectangle{Max: dimensions.Size}
 	cut := gtx.Dp(th.Cut.Mid)

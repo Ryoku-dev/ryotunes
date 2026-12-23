@@ -8,8 +8,8 @@ import (
 	"gioui.org/unit"
 
 	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/kit"
+	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/palette"
 	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/symbols"
-	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/tokens"
 )
 
 var choiceChevron = kit.Icon(symbols.ExpandMore)
@@ -58,16 +58,11 @@ func (choice *Choice) Layout(gtx layout.Context, theme *Theme, overlays *Overlay
 	if choice.ready && choice.value >= 0 && choice.value < len(options) {
 		label = options[choice.value]
 	}
-	height, left, right, arrow := gtx.Dp(40), unit.Dp(13), unit.Dp(10), unit.Dp(tokens.SizePickerArrow)
-	plain := !theme.Engraved()
-	if plain {
-		size := &theme.Spec().Size
-		height, arrow = gtx.Dp(unit.Dp(size.PickerHeightRow)), unit.Dp(min(size.PickerArrow, 20))
-		left, right = unit.Dp(size.PickerInset), unit.Dp(size.PickerInset)
-	}
+	size := &theme.Spec().Size
+	height, inset, arrow := gtx.Dp(unit.Dp(size.PickerHeightRow)), unit.Dp(size.PickerInset), unit.Dp(min(size.PickerArrow, 20))
 	body := func(gtx layout.Context) layout.Dimensions {
 		gtx.Constraints.Min.Y, gtx.Constraints.Max.Y = height, height
-		return layout.Inset{Left: left, Right: right}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+		return layout.Inset{Left: inset, Right: inset}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 			return choiceCenterY(gtx, func(gtx layout.Context) layout.Dimensions {
 				return layout.Flex{Axis: layout.Horizontal, Alignment: layout.Middle}.Layout(gtx,
 					layout.Flexed(1, kit.Text(theme.Theme, theme.T.Label, theme.R.Fg, label)),
@@ -83,19 +78,17 @@ func (choice *Choice) Layout(gtx layout.Context, theme *Theme, overlays *Overlay
 	call := record.Stop()
 	bounds, cut := image.Rectangle{Max: dimensions.Size}, gtx.Dp(theme.Cut.Small)
 	hover, _ := choice.wash.Update(gtx, theme, choice.click.Hovered(), choice.click.Pressed())
-	if plain {
-		fill, focus := theme.R.Field, float32(0)
-		if hover > .5 {
-			fill = theme.R.Hover()
+	fill, focus := theme.R.Field, float32(0)
+	if hover > .5 {
+		fill = theme.R.Hover()
+		if theme.Engraved() {
+			fill = palette.Mix(theme.R.Field, theme.R.Fg, theme.Spec().Alpha.HoverPlane)
 		}
-		if gtx.Focused(&choice.click.Clickable) || overlays != nil && overlays.IsOpen(&choice.click.Clickable) {
-			focus = 1
-		}
-		kit.FieldSurface(gtx, theme.Theme, bounds, cut, fill, focus, false)
-	} else {
-		kit.Fill(gtx, theme.Theme, bounds, cut, theme.R.Stone3)
-		choice.wash.PaintOn(gtx, theme, &choice.click, bounds, cut)
 	}
+	if gtx.Focused(&choice.click.Clickable) || overlays != nil && overlays.IsOpen(&choice.click.Clickable) {
+		focus = 1
+	}
+	kit.FieldSurface(gtx, theme.Theme, bounds, cut, fill, focus, false)
 	call.Add(gtx.Ops)
 	choice.size = dimensions.Size
 	return dimensions

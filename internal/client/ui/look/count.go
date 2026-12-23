@@ -49,7 +49,7 @@ func (c *CountUp) Of(n float64) float64 {
 
 // CountRoll shows a count that rolls when it changes: the new figure comes up
 // from half a line below while the old one leaves half a line above, fading
-// across, over 240 ms on OutCubic (th.Motion.Move), as the Hub's folio rolls
+// across, over th.Motion.Move, as the Hub's folio rolls
 // its number. The first value stands; at rest it draws one label and asks for
 // no frame; under reduced motion the figure swaps at once.
 type CountRoll struct {

@@ -41,6 +41,8 @@ type RowWash struct {
 	ready         bool
 	hovered       float32
 	pressed       float32
+	// under is the plane the row lies on, which Lithic's washes are solved for
+	under color.NRGBA
 	// still: the style neither leans a row nor shrinks its glyph
 	still bool
 	lit   bool
@@ -57,7 +59,10 @@ func (w *RowWash) Update(gtx layout.Context, th *Theme, hovered, pressed bool) (
 		w.hover.Snap(0)
 		w.press.Snap(0)
 	}
-	w.still, w.lit = !th.Engraved(), hovered
+	w.still, w.lit, w.under = !th.Engraved(), hovered, th.R.Ground
+	if th.Engraved() {
+		w.under = kit.Under(gtx, th.Theme)
+	}
 	w.hover.Set(boolValue(hovered))
 	w.press.Set(boolValue(pressed))
 	w.hovered, w.pressed = w.hover.Value(gtx), w.press.Value(gtx)
@@ -67,7 +72,9 @@ func (w *RowWash) Update(gtx layout.Context, th *Theme, hovered, pressed bool) (
 // Ink is the wash at its current amounts: the hover wash, turning into the
 // press wash as the row is pressed.
 func (w *RowWash) Ink(th *Theme) color.NRGBA {
-	return WashInk(th.R, w.hovered, w.pressed)
+	roles := th.R
+	roles.Ground = w.under
+	return WashInk(roles, w.hovered, w.pressed)
 }
 
 // Paint fills bounds with the wash in the theme's design, cut being the row's

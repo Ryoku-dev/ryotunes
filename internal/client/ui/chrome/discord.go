@@ -121,10 +121,10 @@ func (discord *discordToggle) layout(gtx layout.Context, e *env.Env) layout.Dime
 		return discord.click.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 			th := e.Th
 			bounds := image.Rectangle{Max: size}
-			cut := gtx.Dp(6)
+			cut := gtx.Dp(th.PlateCut())
 			usable := gtx.Source.Enabled()
 			hover, _ := discord.wash.Update(gtx, th, usable && discord.click.Hovered(), usable && discord.click.Pressed())
-			// on: the selection's wash and the accent glyph; off: a hairline. The two
+			// on: the selection's wash and the accent glyph; off: the glyph alone. The two
 			// cross over th.Motion.Quick.
 			discord.on.Duration = th.Motion.Quick
 			if enabled {
@@ -143,9 +143,6 @@ func (discord *discordToggle) layout(gtx layout.Context, e *env.Env) layout.Dime
 			discord.on.Set(gtx, target)
 			on := discord.on.Value(gtx)
 			corner := th.Spec().Corner.IconButton
-			if on < 1 && th.Engraved() {
-				kit.Stroke(gtx, th.Theme, bounds, cut, max(1, gtx.Dp(1)), palette.WithAlpha(th.R.Vein, 1-on))
-			}
 			if on > 0 {
 				look.FillPart(gtx, th, bounds, cut, corner, palette.WithAlpha(th.R.Select(), on))
 			}

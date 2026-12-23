@@ -111,6 +111,9 @@ func (s *uiShell) layout(gtx layout.Context, e *env.Env, widthDP float32) layout
 	rects := resolveFrameRects(size, topHeight, panesBottom, margin, gap, sidebarWidth, panelWidth)
 	contentRect, panelRect := rects.Content, rects.Panel
 	paneTop, paneBottom := gtx.Dp(e.Th.Cut.Large), gtx.Dp(e.Th.Cut.Mid)
+	if e.Th.Engraved() {
+		paneBottom = paneTop
+	}
 
 	// the open Settings page hangs its sections in the tree while the tree is unfolded and
 	// tall enough to hold them; otherwise the page keeps its own section chips
@@ -464,7 +467,6 @@ func (s *uiShell) layoutSidebarSheet(gtx layout.Context, e *env.Env, medium bool
 			return s.sidebarSheet.Layout(gtx, e, look.Expanded, 0)
 		}
 		paint.FillShape(gtx.Ops, e.Th.Planes().Side, clip.Rect(bounds).Op())
-		paint.FillShape(gtx.Ops, e.Th.R.Vein, clip.Rect(image.Rect(bounds.Max.X-max(1, gtx.Dp(1)), 0, bounds.Max.X, bounds.Max.Y)).Op())
 		return s.sidebarSheet.Layout(gtx, e, look.Expanded, 0)
 	})
 	if s.sidebarSheet.ConsumeNavigation() || s.sidebarDrawer.Dismissed() {

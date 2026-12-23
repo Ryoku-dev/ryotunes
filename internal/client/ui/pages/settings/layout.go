@@ -330,9 +330,8 @@ func scrollspySection(first, offset, viewportHeight int, sectionHeights []int, a
 func (p *page) readProgress() float32 { return p.scroll.Progress() }
 
 // settingRows stacks a section's rows in its slab: the design's card plane
-// (th.Planes, the Hub's Tone.card) inside the mid cut, as Lithic draws it by
-// its hairline alone, Material and Adwaita lift it a tone off the pane, and
-// Fluent outlines a lifted card.
+// (th.Planes, the Hub's Tone.card) inside the mid cut, a tone off the pane,
+// which Fluent outlines.
 func (p *page) settingRows(gtx layout.Context, rows ...layout.Widget) layout.Dimensions {
 	th := p.th
 	if !th.Engraved() {
@@ -342,7 +341,7 @@ func (p *page) settingRows(gtx layout.Context, rows ...layout.Widget) layout.Dim
 		return stackRows(gtx, rows)
 	}
 	record := op.Record(gtx.Ops)
-	dims := layout.UniformInset(unit.Dp(tokens.SizeSlabInset)).Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+	dims := layout.UniformInset(unit.Dp(tokens.SizeSlabInset)).Layout(look.On(gtx, th, th.Planes().Card), func(gtx layout.Context) layout.Dimensions {
 		gtx.Constraints.Min.X = gtx.Constraints.Max.X
 		return stackRows(gtx, rows)
 	})
@@ -356,7 +355,7 @@ func (p *page) settingRows(gtx layout.Context, rows ...layout.Widget) layout.Dim
 func paintCard(gtx layout.Context, th *look.Theme, bounds image.Rectangle) {
 	planes := th.Planes()
 	cut := gtx.Dp(th.Cut.Mid)
-	if planes.Card != th.R.Slab {
+	if th.Engraved() || planes.Card != th.R.Slab {
 		kit.Fill(gtx, th.Theme, bounds, cut, planes.Card)
 	}
 	if planes.CardStroke.A > 0 {
@@ -399,7 +398,7 @@ func stackRows(gtx layout.Context, rows []layout.Widget) layout.Dimensions {
 }
 
 // disclosure is the Hub's "More options" fold at a slab's foot: a quiet row
-// whose chevron turns (240 ms, OutBack 1.6) as the rows under it unfold
+// whose chevron turns as the rows under it unfold
 // (Lithic's unfold, growing and fading in). The rows are laid out only while
 // the fold shows them, so they are made the first time it opens. Hovered,
 // the head washes and leans like a row.

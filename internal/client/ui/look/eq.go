@@ -350,7 +350,7 @@ func EQShapeGlyph(gtx layout.Context, th *Theme, kind model.EQBandType, ink colo
 
 // ValueRoll is an instrument readout (a dB, a frequency, a Q). When its value
 // steps (a preset lands, a wheel notch, a key, a reset) the figure rolls as
-// the Hub's counts do (CountRoll: 240 ms on OutCubic); while the pointer holds
+// the Hub's counts do (CountRoll); while the pointer holds
 // the control it follows the value exactly, with no roll, so a drag reads true.
 // The text is formatted only when the value changes, so a readout at rest
 // allocates nothing and asks for no frame.

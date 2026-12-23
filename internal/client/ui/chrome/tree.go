@@ -414,7 +414,7 @@ func (sidebar *Sidebar) layoutBody(gtx layout.Context, e *env.Env, body image.Re
 		}
 	}
 	wash, washAlpha := t.bodyWash.Step(gtx, e.Th, target2, group)
-	washInk := palette.WithAlpha(e.Th.R.Select(), washAlpha)
+	washInk := e.Th.SelectInk(gtx, washAlpha)
 	corner := e.Th.Spec().Corner.Nav
 	if m.plain {
 		washInk = palette.WithAlpha(e.Th.R.Paint(e.Th.Spec().Paint.NavOn), washAlpha)

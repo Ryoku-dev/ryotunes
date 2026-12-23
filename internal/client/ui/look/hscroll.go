@@ -14,7 +14,7 @@ import (
 //
 // It keeps R8's cue to the caller (step plaques at the shelf's ends and the
 // last item cut off at its edge) and pages with the Hub's travel: Page glides
-// one shelf width over 240 ms (th.Motion.Move) on OutCubic, through the list
+// one shelf width over th.Motion.Move, through the list
 // so every item it passes is laid out at its real size (R9), and real input
 // stops the glide where it stands. Under reduced motion a page jumps.
 type HScroller struct {

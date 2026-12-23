@@ -86,7 +86,7 @@ func (cache *curveCache) get(equalizer model.Equalizer) ([]float64, float64) {
 // over a 45 degree hatch between it and 0 dB. Its nodes are sharp diamonds.
 // Outside Lithic the hatch is a tint and the nodes are dots. Hovering one grows it and draws its guides to the scales over 120 ms on
 // OutCubic (240 out); the selected one is filled sel and carries a register
-// mark that lands (fades in while it closes from wide) over 240 ms. A node the
+// mark that lands (fades in while it closes from wide) over th.Motion.Move. A node the
 // pointer holds stands exactly under it (R2); one the keys step glides to its
 // value through anim.Chase, the curve with it, never overshooting. At rest it
 // asks for no frame; only the spectrum, while music plays, moves it.

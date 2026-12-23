@@ -50,22 +50,39 @@ func (theme *Theme) Waves() bool { return theme.Spec().Look.Slider != "knob" }
 // fit takes the style's times and curves for the app's own motion, and drops
 // the gloss where nothing is engraved.
 func (theme *Theme) fit() {
-	theme.Ease, theme.EaseTint = anim.EaseOutCubic, anim.EaseChisel
-	theme.EaseMove, theme.EaseBack = anim.EaseOutCubic, EaseOutBackChevron
-	theme.EaseOpen, theme.EaseClose = EaseEmphasizedDecelerate, EaseEmphasizedAccelerate
-	if theme.Engraved() {
-		return
-	}
 	motion := &theme.Spec().Motion
 	curve := func(c [4]float32) func(float32) float32 {
 		return func(t float32) float32 { return anim.Bezier(c, t) }
 	}
-	theme.Desktop.Gloss = false
-	theme.Ease, theme.EaseTint = curve(motion.CurveTint), curve(motion.CurveTint)
 	theme.EaseMove, theme.EaseBack = curve(motion.CurveMove), curve(motion.CurveMark)
 	theme.EaseOpen, theme.EaseClose = curve(motion.CurveOpen), curve(motion.CurveClose)
-	theme.Motion.Quick, theme.Motion.Move = motion.EffectsFast, motion.Spatial
-	theme.Motion.HubUnfold = motion.Unfold
+	theme.Motion.Move, theme.Motion.HubUnfold = motion.Spatial, motion.Unfold
+	if theme.Engraved() {
+		theme.Ease, theme.EaseTint = anim.EaseOutCubic, anim.EaseChisel
+		theme.Cut.Large = unit.Dp(theme.Spec().Corner.Pane)
+		return
+	}
+	theme.Desktop.Gloss = false
+	theme.Ease, theme.EaseTint = curve(motion.CurveTint), curve(motion.CurveTint)
+	theme.Motion.Quick = motion.EffectsFast
+}
+
+// PlateCut is the cut of a small button's plate: Lithic's icon button, and the
+// small cut elsewhere, which the kit turns into the style's own corner.
+func (theme *Theme) PlateCut() unit.Dp {
+	if theme.Engraved() {
+		return unit.Dp(theme.Spec().Corner.IconButton)
+	}
+	return theme.Cut.Small
+}
+
+// On is kit.On in Lithic, whose planes are a ladder of tones: what is laid out
+// with it solves its washes for plane. The other styles' planes are a step apart.
+func On(gtx layout.Context, th *Theme, plane color.NRGBA) layout.Context {
+	if !th.Engraved() {
+		return gtx
+	}
+	return kit.On(gtx, th.Theme, plane)
 }
 
 // Num is the type of a figure in a row (a length, a count): Lithic's mono, the

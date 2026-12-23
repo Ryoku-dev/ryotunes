@@ -51,7 +51,7 @@ const (
 	pageFoot     unit.Dp = 34
 	cardInset    unit.Dp = 13
 	columnCut    unit.Dp = 6
-	shapeCut     unit.Dp = 5
+	shapeCut     unit.Dp = 4
 	headroomGap  unit.Dp = 13
 	equalizerKan         = "調音"
 )
@@ -323,7 +323,7 @@ func (p *Page) layoutStrip(gtx layout.Context, e *env.Env) layout.Dimensions {
 		p.strip.Page(gtx, 1)
 	}
 	// the selection wash travels a pitch per band, as the Hub's mark moves
-	// between lines: 240 ms on OutCubic
+	// between lines
 	selected := p.graph.Selected()
 	p.stripSelection.Duration = e.Th.Motion.Move
 	p.stripSelection.Ease = e.Th.Ease
@@ -482,7 +482,7 @@ func stripColumn(gtx layout.Context, pitch, index int, selectionAt float32, th *
 	wash.Paint(gtx, th, column, cut)
 	x := left + int((selectionAt-float32(index))*float32(pitch))
 	if selected := image.Rect(x, 0, x+content, size.Y); selected.Overlaps(image.Rectangle{Max: size}) {
-		ink := th.R.Select()
+		ink := th.SelectInk(gtx, 1)
 		if !th.Engraved() {
 			// the style's own selection is the colour of a fader's track
 			ink = th.R.Press()
@@ -706,7 +706,9 @@ func (p *Page) layoutShapeButton(gtx layout.Context, e *env.Env, index int, cont
 		bounds := image.Rectangle{Max: size}
 		cut := gtx.Dp(shapeCut)
 		control.shapeWash.Paint(gtx, e.Th, bounds, cut)
-		kit.Stroke(gtx, e.Th.Theme, bounds, cut, max(1, gtx.Dp(1)), e.Th.R.Vein)
+		if !e.Th.Engraved() {
+			kit.Stroke(gtx, e.Th.Theme, bounds, cut, max(1, gtx.Dp(1)), e.Th.R.Vein)
+		}
 		glyph := gtx.Dp(18)
 		scale := control.shapeWash.GlyphScale()
 		centre := f32.Pt(float32(size.X)/2, float32(size.Y)/2)

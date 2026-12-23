@@ -369,7 +369,7 @@ func (overlays *Overlays) layoutEntry(gtx layout.Context, theme *Theme, entry *o
 		measure.Constraints.Min.X = min(measure.Constraints.Max.X, gtx.Dp(entry.placement.MinWidth))
 	}
 	record := op.Record(gtx.Ops)
-	dimensions := inset.Layout(measure, entry.content)
+	dimensions := inset.Layout(On(measure, theme, theme.R.Paint(spec.Paint.Menu)), entry.content)
 	call := record.Stop()
 	position, actual := placeOverlay(overlays.window, entry.anchor, dimensions.Size, gtx.Dp(entry.placement.Gap), 8, entry.placement.Prefer, entry.placement.Align)
 	travel := float32(gtx.Dp(tokens.SizePopoverEnterTravel))

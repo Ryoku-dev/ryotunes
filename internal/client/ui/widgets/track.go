@@ -804,7 +804,7 @@ func (t *TrackTable) Row(gtx layout.Context, e *env.Env, items []model.Track, in
 			y := int(math.Round(float64((selectionAt - float32(index)) * float32(height))))
 			w := int(float32(size.X)*selectionWidth + .5)
 			x := (size.X - w) / 2
-			kit.Fill(gtx, e.Th.Theme, image.Rect(x, y, x+w, y+height), cut, e.Th.SelectInk(selectionOpacity))
+			kit.Fill(gtx, e.Th.Theme, image.Rect(x, y, x+w, y+height), cut, e.Th.SelectInk(gtx, selectionOpacity))
 		}
 		row.wash.PaintRow(gtx, e.Th, &row.click, bounds, cut, index == 0, index == len(items)-1, selected)
 		lean := op.Offset(image.Pt(row.wash.Lean(gtx), 0)).Push(gtx.Ops)

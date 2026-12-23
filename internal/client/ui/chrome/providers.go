@@ -141,7 +141,7 @@ func providerGlyphCell(gtx layout.Context, e *env.Env, cell *providerCell, provi
 		enabled := gtx.Source.Enabled()
 		hover, _ := cell.wash.Update(gtx, e.Th, enabled && cell.click.Hovered() && !active, enabled && cell.click.Pressed())
 		bounds := image.Rectangle{Max: size}
-		cut := gtx.Dp(e.Th.Cut.Small)
+		cut := gtx.Dp(e.Th.PlateCut())
 		corner := e.Th.Spec().Corner.IconButton
 		if e.Th.Engraved() {
 			cell.wash.Paint(gtx, e.Th, bounds, cut)
@@ -192,9 +192,9 @@ func (switcher *providerSwitcher) layoutExpanded(gtx layout.Context, e *env.Env)
 	size := image.Pt(width, height)
 	gtx.Constraints = layout.Exact(size)
 	area := clip.Rect(image.Rectangle{Max: size}).Push(gtx.Ops)
-	// one paper: the switcher is drawn by its hairline, the chosen provider by its plate
+	// in Lithic the switcher is a tray, and the chosen provider its plate
 	if e.Th.Engraved() {
-		kit.Stroke(gtx, e.Th.Theme, image.Rectangle{Max: size}, gtx.Dp(6), max(1, gtx.Dp(1)), e.Th.R.Vein)
+		kit.FillPart(gtx, e.Th.Theme, image.Rectangle{Max: size}, e.Th.Spec().Corner.Button, e.Th.R.Slab)
 	}
 
 	cellWidth, cellHeight, gap := gtx.Dp(40), gtx.Dp(32), gtx.Dp(4)
@@ -206,10 +206,7 @@ func (switcher *providerSwitcher) layoutExpanded(gtx layout.Context, e *env.Env)
 		plateAt := switcher.plate.Value(gtx)
 		plateX := gtx.Dp(4) + int(plateAt*float32(cellWidth+gap)+.5)
 		plateRect := image.Rect(plateX, gtx.Dp(4), plateX+cellWidth, gtx.Dp(4)+cellHeight)
-		look.FillPart(gtx, e.Th, plateRect, gtx.Dp(e.Th.Cut.Small), e.Th.Spec().Corner.IconButton, palette.Mix(e.Th.Planes().Side, e.Th.Src.Fill, .22))
-		if e.Th.Engraved() {
-			kit.Stroke(gtx, e.Th.Theme, plateRect, gtx.Dp(e.Th.Cut.Small), max(1, gtx.Dp(1)), palette.WithAlpha(e.Th.Src.Ink, .55))
-		}
+		look.FillPart(gtx, e.Th, plateRect, gtx.Dp(e.Th.PlateCut()), e.Th.Spec().Corner.IconButton, palette.Mix(e.Th.Planes().Side, e.Th.Src.Fill, .22))
 	}
 
 	for index, provider := range topProviders {
@@ -257,7 +254,7 @@ func (switcher *providerSwitcher) layoutCompact(gtx layout.Context, e *env.Env, 
 		gtx.Constraints = layout.Exact(size)
 		bounds := image.Rectangle{Max: size}
 		if e.Th.Engraved() {
-			kit.Stroke(gtx, e.Th.Theme, bounds, gtx.Dp(6), max(1, gtx.Dp(1)), e.Th.R.Vein)
+			kit.FillPart(gtx, e.Th.Theme, bounds, e.Th.Spec().Corner.Button, e.Th.R.Slab)
 		}
 		return providerGlyphCell(gtx, e, &switcher.compact, active, true, size)
 	})

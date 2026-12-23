@@ -44,7 +44,7 @@ func (plaque *SidebarPlaque) Clicked(gtx layout.Context) bool {
 func (plaque *SidebarPlaque) Layout(gtx layout.Context, th *Theme) layout.Dimensions {
 	original := gtx
 	size := gtx.Dp(unit.Dp(tokens.SizeIconPlaqueSmall))
-	cut := gtx.Dp(th.Cut.Small)
+	cut := gtx.Dp(th.PlateCut())
 	dimensions := plaque.Click.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 		semantic.Button.Add(gtx.Ops)
 		semantic.DescriptionOp(plaque.Description).Add(gtx.Ops)
@@ -53,7 +53,7 @@ func (plaque *SidebarPlaque) Layout(gtx layout.Context, th *Theme) layout.Dimens
 		enabled := gtx.Source.Enabled()
 		plaque.wash.Update(original, th, enabled && plaque.Hovered(), enabled && plaque.Pressed())
 		pressed := controlTransition(original, &plaque.press, plaque.Pressed(), th.Motion.Press, th.Motion.Press)
-		cut = gtx.Dp(th.Cut.Small) + int(float32(gtx.Dp(unit.Dp(tokens.SizeControlPressCutGrow)))*pressed+.5)
+		cut = gtx.Dp(th.PlateCut()) + int(float32(gtx.Dp(unit.Dp(tokens.SizeControlPressCutGrow)))*pressed+.5)
 		sink := int(float32(gtx.Dp(unit.Dp(tokens.SizeControlPressSink)))*pressed + .5)
 		bounds := image.Rectangle{Max: gtx.Constraints.Constrain(image.Pt(size, size))}
 		plaque.wash.Paint(gtx, th, bounds, cut)
