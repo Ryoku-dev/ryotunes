@@ -71,9 +71,11 @@ music's colours tween.
 
 The window is one paper (the design's side plane). The sidebar tree, the top
 bar and the compact bottom nav stand bare on it. The page, the docked panel,
-the player bar and the mini window are panes: the design's pane plane with
-its hairline, cut 16 at the top and 7 at the foot. Slabs inside a pane (Home's
-card, tiles, Settings and equalizer cards) use the design's card plane.
+the player bar and the mini window are panes: the design's pane plane, a tone
+above the window in Lithic with no hairline, cut 14 on every corner. Slabs inside a pane (Home's
+card, tiles, Settings and equalizer cards) use the design's card plane, a tone up
+again. Lay out what stands on the window or on a card with `look.On`, so its
+hover and chosen washes are solved for that plane.
 
 ### The four styles
 
