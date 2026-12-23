@@ -146,6 +146,7 @@ func (nav *BottomNav) Layout(gtx layout.Context, e *env.Env) layout.Dimensions {
 		look.FillPart(gtx, e.Th, mark, 0, e.Th.Spec().Corner.RailItem, palette.WithAlpha(e.Th.R.Paint(e.Th.Spec().Paint.RailOn), alpha))
 		inset = 0
 	} else {
+		nav.wash.Place = true
 		nav.wash.Layout(gtx, e.Th, target, 0, gtx.Dp(treeRowCut))
 	}
 	for index := range nav.items {

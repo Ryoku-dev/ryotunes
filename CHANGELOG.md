@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- In the Lithic style the window has depth: a dark side, a lighter page and cards a step above it, all in your wallpaper's hue. Corners are cut less, outlines are gone, and cards lift under the pointer.
+- In the Lithic style the window has depth: a dark side, a lighter page and cards a step above it, all in your wallpaper's hue. Corners are cut less, one fine line runs round the page and its cards and lights up near the pointer, and the open place is a quiet raised tone.
 - A music folder with tens of thousands of songs loads. Its list was longer than the app would read, so the library stayed empty.
 - Media keys keep working on the first and last song: Previous restarts the first one and Next wraps round while repeat is on, instead of skipping in another player.
 - Drag any row in the queue, on any part of it, to move it; the rows open a gap where it will land. Moving a suggested song into Up next keeps it. The queue also fills in artist names missing from suggestions saved by older versions.

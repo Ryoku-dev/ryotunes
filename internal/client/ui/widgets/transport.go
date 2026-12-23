@@ -222,6 +222,9 @@ func PlaqueInk(gtx layout.Context, th *look.Theme, kind kit.PlaqueKind) color.NR
 	switch kind {
 	case kit.PlaqueOn:
 		ink = th.R.OnSel
+		if th.Engraved() {
+			ink = th.R.OnContainer
+		}
 	case kit.PlaqueGold:
 		ink = th.R.OnGold
 	case kit.PlaqueTonal:

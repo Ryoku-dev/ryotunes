@@ -127,12 +127,12 @@ func (s *uiShell) layout(gtx layout.Context, e *env.Env, widthDP float32) layout
 	if e.Nav.NowPlaying() {
 		contentRect = image.Rect(rects.Content.Min.X, topHeight, size.X-margin, panesBottom)
 	}
-	s.layoutPane(gtx, e, contentRect, paneTop, paneBottom, func(gtx layout.Context) layout.Dimensions {
+	s.layoutPane(gtx, e, &s.pageLight, contentRect, paneTop, paneBottom, func(gtx layout.Context) layout.Dimensions {
 		return s.layoutContent(gtx, e)
 	})
 	if panelWidth > 0 && !e.Nav.NowPlaying() {
 		opacity := paint.PushOpacity(gtx.Ops, panelProgress)
-		s.layoutPane(gtx, e, panelRect, paneTop, paneBottom, func(gtx layout.Context) layout.Dimensions {
+		s.layoutPane(gtx, e, &s.panelLight, panelRect, paneTop, paneBottom, func(gtx layout.Context) layout.Dimensions {
 			return s.rightPanel.Layout(gtx, e)
 		})
 		opacity.Pop()
@@ -144,7 +144,7 @@ func (s *uiShell) layout(gtx layout.Context, e *env.Env, widthDP float32) layout
 		playerRects := resolvePlayerReveal(size.X, margin, playerY, playerBottom, playerHeight)
 		reveal := clip.Rect(playerRects.Visible).Push(gtx.Ops)
 		s.player.SetTop(playerY)
-		s.layoutPane(gtx, e, playerRects.Full, paneTop, paneBottom, func(gtx layout.Context) layout.Dimensions {
+		s.layoutPane(gtx, e, &s.playerLight, playerRects.Full, paneTop, paneBottom, func(gtx layout.Context) layout.Dimensions {
 			if class == look.Compact {
 				return s.player.LayoutCompact(gtx, e)
 			}
@@ -487,8 +487,8 @@ func sheetStroke(th *look.Theme) color.NRGBA {
 
 // layoutPane draws a pane at rectangle: the design's pane plane with its stroke, cut top
 // at the top corners and bottom at the foot (round in the round designs), body clipped to
-// its shape.
-func (s *uiShell) layoutPane(gtx layout.Context, e *env.Env, rectangle image.Rectangle, top, bottom int, body layout.Widget) {
+// its shape. Lithic lights the outline near the pointer.
+func (s *uiShell) layoutPane(gtx layout.Context, e *env.Env, light *kit.EdgeLight, rectangle image.Rectangle, top, bottom int, body layout.Widget) {
 	if rectangle.Empty() {
 		return
 	}
@@ -496,7 +496,9 @@ func (s *uiShell) layoutPane(gtx layout.Context, e *env.Env, rectangle image.Rec
 	layoutAt(gtx, rectangle.Min, rectangle.Size(), func(gtx layout.Context) layout.Dimensions {
 		bounds := image.Rectangle{Max: gtx.Constraints.Max}
 		paintPlane(gtx, e.Th, bounds, top, bottom, planes.Pane, planes.PaneStroke)
-		return clipped(gtx, e.Th, bounds, top, bottom, body)
+		dims := clipped(gtx, e.Th, bounds, top, bottom, body)
+		light.Layout(gtx, e.Th.Theme, bounds, e.Th.Spec().Corner.Pane)
+		return dims
 	})
 }
 

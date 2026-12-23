@@ -62,7 +62,7 @@ func TestPlaqueInkFollowsTheKitsKinds(t *testing.T) {
 	gtx := layout.Context{Ops: new(op.Ops), Source: router.Source()}
 	cases := map[kit.PlaqueKind]bool{
 		kit.PlaqueQuiet: PlaqueInk(gtx, th, kit.PlaqueQuiet) == th.R.Fg2,
-		kit.PlaqueOn:    PlaqueInk(gtx, th, kit.PlaqueOn) == th.R.OnSel,
+		kit.PlaqueOn:    PlaqueInk(gtx, th, kit.PlaqueOn) == th.R.OnContainer,
 		kit.PlaqueGold:  PlaqueInk(gtx, th, kit.PlaqueGold) == th.R.OnGold,
 	}
 	for kind, ok := range cases {

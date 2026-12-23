@@ -21,14 +21,16 @@ const (
 )
 
 // SelectWash is the one mark of where you are, as the Hub's tree and lists
-// draw it: a wash of the selection (Roles.Select, sel at .16 dark / .14
-// light) under the chosen line, with fg ink on it. Within one group it
+// draw it: a wash of the selection under the chosen line, neutral for a place and
+// tinted for a picked row, with fg ink on it. Within one group it
 // travels to the next line over th.Motion.Move. Arriving
 // in another group (a folder, a list) it lands instead: it stands at the new
 // line and fades in while it grows from .6 of its width to full over 320 ms.
 // The first placement stands at once; a settled wash asks for no frame, and
 // under reduced motion every move is immediate.
 type SelectWash struct {
+	// Place marks where you are, not what you picked: Lithic draws it neutral
+	Place       bool
 	x, y, w, h  anim.Tween
 	fade, scale anim.Tween
 	group       int
@@ -43,7 +45,11 @@ type SelectWash struct {
 func (s *SelectWash) Layout(gtx layout.Context, th *Theme, target image.Rectangle, group, cut int) image.Rectangle {
 	rect, opacity := s.Step(gtx, th, target, group)
 	if opacity > 0 && !rect.Empty() {
-		kit.Fill(gtx, th.Theme, rect, cut, th.SelectInk(gtx, opacity))
+		ink := th.SelectInk(gtx, opacity)
+		if s.Place {
+			ink = th.PlaceInk(gtx, opacity)
+		}
+		kit.Fill(gtx, th.Theme, rect, cut, ink)
 	}
 	return rect
 }
@@ -56,6 +62,15 @@ func (theme *Theme) SelectInk(gtx layout.Context, opacity float32) color.NRGBA {
 	}
 	ink := theme.Paint(theme.Spec().Paint.RowOn, theme.R.Slab)
 	return palette.WithAlpha(ink, opacity)
+}
+
+// PlaceInk is the plane of the open place or view: neutral in Lithic, the
+// selection's own elsewhere.
+func (theme *Theme) PlaceInk(gtx layout.Context, opacity float32) color.NRGBA {
+	if theme.Engraved() {
+		return palette.WithAlpha(theme.Paint(theme.Spec().Paint.NavOn, kit.Under(gtx, theme.Theme)), opacity)
+	}
+	return theme.SelectInk(gtx, opacity)
 }
 
 // Step moves the wash toward target without painting, returning where it

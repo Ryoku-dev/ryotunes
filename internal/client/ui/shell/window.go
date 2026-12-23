@@ -90,6 +90,9 @@ type uiShell struct {
 	sidebarMotionReady bool
 	pageRise           look.PageRise
 	masthead           sheet.Masthead
+	pageLight          kit.EdgeLight
+	panelLight         kit.EdgeLight
+	playerLight        kit.EdgeLight
 	colophon           sheet.Colophon
 
 	classReady      bool

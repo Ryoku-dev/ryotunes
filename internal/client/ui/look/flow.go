@@ -90,7 +90,7 @@ func (f *FlowChoice) Layout(gtx layout.Context, th *Theme) layout.Dimensions {
 	target := image.Rectangle{Min: f.positions[f.Selected], Max: f.positions[f.Selected].Add(image.Pt(f.sizes[f.Selected].X, gtx.Dp(unit.Dp(tokens.SizeFilterHeight))))}
 	selection, opacity := f.selection.Step(gtx, th, target, 0)
 	if opacity > 0 && !th.Spec().Look.Layer {
-		kit.Fill(gtx, th.Theme, selection, gtx.Dp(unit.Dp(th.Spec().Corner.Chip)), flowDisabled(gtx, th.SelectInk(gtx, opacity)))
+		kit.Fill(gtx, th.Theme, selection, gtx.Dp(unit.Dp(th.Spec().Corner.Chip)), flowDisabled(gtx, th.PlaceInk(gtx, opacity)))
 	}
 
 	for i, call := range f.calls {
