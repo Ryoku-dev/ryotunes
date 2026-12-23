@@ -14,7 +14,7 @@ require (
 	github.com/gorilla/websocket v1.5.3
 	github.com/klauspost/compress v1.20.3
 	github.com/mozillazg/go-pinyin v0.21.0
-	github.com/ryoku-dev/ryoku/docs/lithic/library/go v0.0.0-20261223101723-e378d2982622
+	github.com/ryoku-dev/ryoku/docs/lithic/library/go v0.0.0-20261223221107-9ef936c51dfe
 	golang.org/x/image v0.47.0
 	golang.org/x/net v0.64.0
 	golang.org/x/oauth2 v0.37.0
