@@ -232,13 +232,14 @@ func (p *Provider) searchTracks(ctx context.Context, q string, offset int) (mode
 	if err := p.get(ctx, "/search/tracks", values, false, &page); err != nil {
 		return model.SearchPage{}, err
 	}
-	items := make([]model.Track, 0, len(page.Collection))
-	for _, item := range page.Collection {
+	found := len(page.Collection)
+	items := make([]model.Track, 0, found)
+	for _, item := range playable(page.Collection) {
 		items = append(items, trackModel(item))
 	}
 	var next *string
-	if page.NextHref != nil && len(items) != 0 {
-		v := encodeToken(searchToken{Kind: "tracks", Query: q, Offset: offset + len(items)})
+	if page.NextHref != nil && found != 0 {
+		v := encodeToken(searchToken{Kind: "tracks", Query: q, Offset: offset + found})
 		next = &v
 	}
 	return model.SearchPage{Items: items, Continuation: next}, nil
@@ -327,7 +328,7 @@ func (p *Provider) mixedSearch(ctx context.Context, q string) ([]track, []user, 
 		switch kind.Kind {
 		case "track":
 			var v track
-			if json.Unmarshal(item, &v) == nil {
+			if json.Unmarshal(item, &v) == nil && !protected(v) {
 				tracks = append(tracks, v)
 			}
 		case "user":
@@ -409,7 +410,7 @@ func (p *Provider) Artist(ctx context.Context, id string) (model.ArtistPage, err
 				continue
 			}
 			var value track
-			if json.Unmarshal(raw, &value) == nil && value.ID != 0 {
+			if json.Unmarshal(raw, &value) == nil && value.ID != 0 && !protected(value) {
 				items = append(items, trackCard(value))
 			}
 		}
@@ -418,7 +419,7 @@ func (p *Provider) Artist(ctx context.Context, id string) (model.ArtistPage, err
 		}
 	}
 	top := make([]model.Track, 0, len(tracks.Collection))
-	for _, v := range tracks.Collection {
+	for _, v := range playable(tracks.Collection) {
 		top = append(top, trackModel(v))
 	}
 	name := profile.Username
@@ -445,7 +446,7 @@ func (p *Provider) Playlist(ctx context.Context, id string, _ model.PlaylistSort
 		title := sp.Title
 		subtitle := "SoundCloud"
 		items := make([]model.Track, 0, len(tracks))
-		for _, t := range tracks {
+		for _, t := range playable(tracks) {
 			items = append(items, trackModel(t))
 		}
 		art := artwork(sp.CalculatedArtworkURL)
@@ -603,6 +604,15 @@ func (p *Provider) Resolve(ctx context.Context, m model.Track, _ model.Quality) 
 	return model.Stream{URL: resolved.URL, UserAgent: userAgent, Codec: codec}, nil
 }
 
+// protected reports a song SoundCloud serves only encrypted. Ryotunes cannot
+// play it, so lists that suggest songs leave it out. A list the user made keeps
+// it, and so does a song that arrived without its media.
+func protected(t track) bool {
+	return len(t.Media.Transcodings) > 0 && chooseTranscoding(t.Media.Transcodings) == nil
+}
+
+func playable(tracks []track) []track { return slices.DeleteFunc(tracks, protected) }
+
 func chooseTranscoding(ts []transcoding) *transcoding {
 	for _, fragment := range []string{"mp4", "mpeg", ""} {
 		for i := range ts {
@@ -629,7 +639,7 @@ func (p *Provider) Next(ctx context.Context, seed model.Track, played []string) 
 		seen[id] = struct{}{}
 	}
 	out := make([]model.Track, 0, len(page.Collection))
-	for _, t := range page.Collection {
+	for _, t := range playable(page.Collection) {
 		m := trackModel(t)
 		if _, ok := seen[m.VideoID]; !ok {
 			out = append(out, m)

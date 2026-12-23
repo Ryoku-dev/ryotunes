@@ -741,3 +741,19 @@ func soundCloudResponse(status int, body string) *http.Response {
 		Body:       io.NopCloser(strings.NewReader(body)),
 	}
 }
+
+// Many label songs are served only encrypted: search listed them and Play failed.
+func TestProtectedSongsAreNotSuggested(t *testing.T) {
+	t.Parallel()
+	var tracks []track
+	if err := json.Unmarshal([]byte(`[
+		{"id": 1, "media": {"transcodings": [{"format": {"protocol": "ctr-encrypted-hls"}}, {"format": {"protocol": "cbc-encrypted-hls"}}]}},
+		{"id": 2, "media": {"transcodings": [{"format": {"protocol": "ctr-encrypted-hls"}}, {"format": {"protocol": "hls", "mime_type": "audio/mpeg"}}]}},
+		{"id": 3}
+	]`), &tracks); err != nil {
+		t.Fatal(err)
+	}
+	if got := playable(tracks); len(got) != 2 || got[0].ID != 2 || got[1].ID != 3 {
+		t.Fatalf("kept %+v", got)
+	}
+}
