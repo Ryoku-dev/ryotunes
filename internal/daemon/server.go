@@ -276,6 +276,7 @@ func (c *serverConn) subscribe() {
 	c.server.clients++
 	c.server.mu.Unlock()
 	c.server.app.Output.SetPositionCadence(250 * time.Millisecond)
+	c.server.app.warmSpotify()
 }
 
 // Emit implements bus.Sink for one subscribed connection.

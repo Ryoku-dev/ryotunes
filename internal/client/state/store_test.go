@@ -341,3 +341,28 @@ func TestQueueGroupsMidPlaylistStartMarksEarlierUnplayed(t *testing.T) {
 		}
 	}
 }
+
+func TestTheClockWaitsWhileASongLoads(t *testing.T) {
+	base := time.Unix(3000, 0)
+	store := New(protocol.Snapshot{Playback: model.PlaybackSnapshot{Duration: 200}, AudioFx: model.AudioFx{Speed: 1}})
+	for _, step := range []struct {
+		name, data string
+		at         time.Duration
+	}{
+		{protocol.EventNowPlaying, `{"video_id":"a","title":"A","artists":"B","duration":"3:20"}`, 0},
+		{protocol.EventPlaybackState, `"loading"`, 0},
+	} {
+		if err := store.ApplyAt(step.name, json.RawMessage(step.data), base.Add(step.at)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := store.PositionAt(base.Add(15 * time.Second)); got != 0 {
+		t.Fatalf("15 silent seconds counted as %v", got)
+	}
+	if err := store.ApplyAt(protocol.EventPlaybackState, json.RawMessage(`"playing"`), base.Add(15*time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	if got := store.PositionAt(base.Add(17 * time.Second)); got != 2 {
+		t.Fatalf("two seconds of sound read %v", got)
+	}
+}

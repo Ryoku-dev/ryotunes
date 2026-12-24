@@ -66,6 +66,9 @@ type Spotify struct {
 	forceWeb         bool
 	// refusals counts the audio keys Spotify refused in a row.
 	refusals atomic.Int32
+	// refusedBefore remembers, across restarts, that the count settled it.
+	refusedBefore atomic.Bool
+	refusedPath   string
 
 	mu      sync.RWMutex
 	sess    *session.Session
@@ -145,11 +148,15 @@ func New(opts Options) (*Spotify, error) {
 		root: root, credPath: filepath.Join(root, "credentials.json"),
 		devicePath: filepath.Join(root, "device.id"), hashPath: filepath.Join(root, "pathfinder.json"),
 		legacyCredPath: filepath.Join(legacyRoot, "credentials.json"), legacyDevicePath: filepath.Join(legacyRoot, "device.id"),
-		migratedPath: filepath.Join(root, "1x-migrated"), libraryPath: filepath.Join(root, "library.json"), webAPI: "https://api.spotify.com",
+		migratedPath: filepath.Join(root, "1x-migrated"), libraryPath: filepath.Join(root, "library.json"), refusedPath: filepath.Join(root, "keys-refused"), webAPI: "https://api.spotify.com",
 		events: opts.Events, log: opts.Log, http: opts.HTTPClient, restoreTimeout: opts.RestoreTimeout,
 		web: opts.Web, forceWeb: opts.ForceWeb,
 	}
 	p.liblog = &librespotLogger{log: opts.Log}
+	if fileExists(p.refusedPath) {
+		p.refusedBefore.Store(true)
+		p.refusals.Store(refusalsUntilWeb - 1)
+	}
 	if err := p.migrateLegacyCache(); err != nil {
 		opts.Log.Warn("Spotify 1.x session was not fully migrated", "error", err)
 	}

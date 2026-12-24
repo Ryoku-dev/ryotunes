@@ -179,6 +179,7 @@ func (q *Queue) playIndexAt(ctx context.Context, index int, paused bool, positio
 		}
 		// armed before Load because mpv can report the file loaded before Load returns
 		q.pendingStart = start
+		q.silent = true
 		q.mu.Unlock()
 		err = q.open(ctx, load, stream, startAt)
 		if err != nil && cached {
@@ -197,6 +198,7 @@ func (q *Queue) playIndexAt(ctx context.Context, index int, paused bool, positio
 			if q.pendingStart == start {
 				q.pendingStart = nil
 			}
+			q.silent = false
 			if position != nil || index+1 >= len(q.state.items) {
 				q.mu.Unlock()
 				return err
@@ -232,6 +234,7 @@ func (q *Queue) playIndexAt(ctx context.Context, index int, paused bool, positio
 		q.persistPosition(true)
 		q.bus.Emit(protocol.EventNowPlaying, now)
 		q.bus.Emit(protocol.EventQueueIndex, queueIndex)
+		q.updatePlaying()
 		q.persistState()
 		q.start(func(ctx context.Context) { q.prime(ctx, gen) })
 		q.start(func(ctx context.Context) { q.extendAutoplayFrom(ctx, &gen) })

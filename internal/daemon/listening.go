@@ -38,7 +38,7 @@ func (a *App) trackListening(ctx context.Context) {
 			return
 		case now := <-ticker.C:
 			playback := a.Queue.Playback()
-			playing := playback.Now != nil && !playback.Paused
+			playing := playback.Now != nil && playback.Advancing()
 			if !playing {
 				accrue(now)
 				video, since = "", time.Time{}

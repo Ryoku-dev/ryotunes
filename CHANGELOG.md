@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- A song that is still loading says so: a moving bar takes the place of the seek bar and the time waits at the start until there is sound, instead of counting. Spotify's own player opens together with the window on accounts that need it, so the first song starts in a second or two.
 - Spotify artist pages, Home, search and lyrics load again. Spotify had started to refuse the way Ryotunes asked for them, and its song search came back empty. Home shows your own shelves, such as Jump back in and New releases for you, instead of one fixed page, and brings new picks when it is older than half an hour. A Spotify song without lyrics on Spotify gets them from the other lyrics sources. A search that fails is no longer asked again many times a second.
 - Spotify keeps playing on accounts it stopped giving audio keys to, where every song used to be skipped. Those songs play through Spotify's own player, which Ryotunes runs without a window in a closed-off Chromium that can reach nothing but Spotify. You sign in once, as before. Songs still follow each other without a gap, and if the player crashes or stalls the song picks up at the same second. It opens only when needed and closes after ten quiet minutes. The equalizer, speed and pitch do not apply to these songs.
 - When Spotify cannot play at all, the queue stops on the song and says what to do instead of running through every song.

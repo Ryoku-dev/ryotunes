@@ -21,6 +21,9 @@ const (
 	IcyTitle
 	// Idle reports that mpv has no active media.
 	Idle
+	// Loading reports that the current stream lost its sound and is being
+	// started again; FileLoaded ends it.
+	Loading
 )
 
 // Event is one event-driven player update.

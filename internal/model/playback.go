@@ -98,7 +98,12 @@ type PlaybackSnapshot struct {
 	Duration         float64        `json:"duration"`
 	Volume           int            `json:"volume"`
 	StopAfterCurrent bool           `json:"stopAfterCurrent"`
+	// Loading is set while a song that should play has no sound yet.
+	Loading bool `json:"loading,omitempty"`
 }
+
+// Advancing reports that audio is moving: neither paused nor still loading.
+func (p PlaybackSnapshot) Advancing() bool { return !p.Paused && !p.Loading }
 
 // AudioFx is the five-field playback-effects state used by the daemon and client.
 type AudioFx struct {

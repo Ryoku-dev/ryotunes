@@ -288,6 +288,7 @@ func (e *Engine) recover(target *song, cause error) {
 		e.pausePage()
 		return
 	}
+	e.emit(player.Event{Kind: player.Loading})
 	wait := time.Duration(tries-1) * 2 * time.Second
 	if errors.Is(cause, errLimited) {
 		wait = 3 * time.Second << (tries - 1)
@@ -390,6 +391,7 @@ func (e *Engine) Play() error {
 	open := e.b != nil && target.started
 	if !open {
 		target.since = time.Time{}
+		e.emit(player.Event{Kind: player.Loading})
 	}
 	e.mu.Unlock()
 	e.watch()
@@ -1128,6 +1130,7 @@ func (e *Engine) endLocked(s *song) {
 	if next != "" {
 		follow = &song{uri: next, at: time.Now()}
 		e.current = follow
+		e.emit(player.Event{Kind: player.Loading})
 	}
 	e.wg.Add(1)
 	go func() {

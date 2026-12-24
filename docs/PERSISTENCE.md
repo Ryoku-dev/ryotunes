@@ -115,6 +115,7 @@ Provider packages may add an auth/session key only through `provider.KV`; such a
 | `spotify/credentials.json` | `0600`, durable | Librespot reusable credentials. |
 | `spotify/device.id` | `0600`, durable | Stable Spotify device identity, 40 hex characters; a 1.x UUID is replaced by its SHA-1. |
 | `spotify/player/` | `0700`, durable | Profile of the Chromium that runs Spotify's own player: its Spotify session, Widevine and a 32 MB cache. Sign out deletes it. |
+| `spotify/keys-refused` | `0600`, durable marker | Spotify refused this account audio keys, so its player opens with the window. Removed when a key works again, or at sign out. |
 | `spotify/1x-migrated` | durable marker | Written once 1.x's `spotify/spotify/credentials.json` was read, so a sign out is never undone by migrating again. 2.x never writes the 1.x files; sign out removes 1.x's credentials too. |
 | `tidal/*.mpd` | private, replaceable | Temporary decoded TIDAL DASH manifests. |
 

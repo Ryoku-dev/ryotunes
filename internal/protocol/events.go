@@ -11,7 +11,7 @@ const (
 	EventPosition = "position"
 	// EventDuration reports playback duration seconds.
 	EventDuration = "duration"
-	// EventPlaybackState reports playing or paused.
+	// EventPlaybackState reports playing, paused or loading.
 	EventPlaybackState = "playback-state"
 	// EventPlaybackError reports a terminal playback error.
 	EventPlaybackError = "playback-error"
@@ -75,6 +75,8 @@ const (
 	PlaybackStatePlaying PlaybackState = "playing"
 	// PlaybackStatePaused means audio is not advancing.
 	PlaybackStatePaused PlaybackState = "paused"
+	// PlaybackStateLoading means audio was asked for and has not started yet.
+	PlaybackStateLoading PlaybackState = "loading"
 )
 
 // PositionEvent is the position event payload.

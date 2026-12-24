@@ -177,7 +177,7 @@ func (lyrics *Lyrics) ensure(gtx layout.Context, e *env.Env) {
 		if speed <= 0 {
 			speed = 1
 		}
-		if lyrics.clockDiscontinuity(gtx.Now, positionMS, speed, snapshot.Playback.Paused) {
+		if lyrics.clockDiscontinuity(gtx.Now, positionMS, speed, !snapshot.Playback.Advancing()) {
 			lyrics.forceAnchor = true
 		}
 		lyrics.active = activeLyricLine(lyrics.lyrics.Lines, lyrics.timed, positionMS)
@@ -285,7 +285,7 @@ func activeLyricLine(lines []model.LyricsLine, timed []int, positionMS int64) in
 
 func (lyrics *Lyrics) scheduleBoundary(gtx layout.Context, e *env.Env, size LyricsSize) {
 	snapshot := e.Store.Snapshot()
-	if snapshot.Playback.Paused || lyrics.lyrics == nil || !lyrics.lyrics.Synced {
+	if !snapshot.Playback.Advancing() || lyrics.lyrics == nil || !lyrics.lyrics.Synced {
 		return
 	}
 	positionMS := lyrics.positionMS(gtx, e)

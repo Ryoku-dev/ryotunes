@@ -115,7 +115,7 @@ func (s *uiShell) environment(now time.Time, theme *look.Theme) *env.Env {
 		Wave:       snapshot.Client.WaveOn() && motion && theme.Waves(),
 		Style:      style,
 	}
-	playing := snapshot.Playback.Now != nil && !snapshot.Playback.Paused
+	playing := snapshot.Playback.Now != nil && snapshot.Playback.Advancing()
 	spectrumStyle := style == state.VisualizerBars || style == state.VisualizerCurve
 	if s.runtime.spectrum != nil {
 		s.runtime.spectrum.SetActive(playing && fx.Visualizer && spectrumStyle)

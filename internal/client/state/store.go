@@ -592,10 +592,10 @@ func (s *Store) applyLocked(name string, data json.RawMessage, now time.Time) er
 		if err := decode(data, &event); err != nil {
 			return err
 		}
-		if event == protocol.PlaybackStatePaused && !s.state.Playback.Paused {
-			s.state.Playback.Position = s.projectedPositionLocked(now)
-		}
+		// a clock that stops keeps the second it reached
+		s.state.Playback.Position = s.projectedPositionLocked(now)
 		s.state.Playback.Paused = event == protocol.PlaybackStatePaused
+		s.state.Playback.Loading = event == protocol.PlaybackStateLoading
 		s.positionSampledAt = now
 	case protocol.EventPlaybackError:
 		var event protocol.MessageEvent
@@ -956,7 +956,7 @@ func (s *Store) positionAtLocked(now time.Time) float64 {
 
 func (s *Store) projectedPositionLocked(now time.Time) float64 {
 	position := s.state.Playback.Position
-	if !s.state.Playback.Paused && !s.positionSampledAt.IsZero() {
+	if s.state.Playback.Advancing() && !s.positionSampledAt.IsZero() {
 		position += max(0, now.Sub(s.positionSampledAt).Seconds()) * effectivePlaybackSpeed(s.state.AudioFx.Speed)
 	}
 	return clampPosition(s.state.Playback.Duration, position)

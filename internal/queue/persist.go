@@ -211,6 +211,7 @@ func (q *Queue) playbackLocked() model.PlaybackSnapshot {
 	return model.PlaybackSnapshot{
 		Now: q.nowPlayingLocked(), Paused: !q.playing, Position: q.position,
 		Duration: q.duration, Volume: q.volume, StopAfterCurrent: q.stopAfterCurrent,
+		Loading: q.playing && q.loadingShown,
 	}
 }
 
@@ -271,11 +272,4 @@ func setRating(items []model.Track, videoID string, rating model.Rating) bool {
 // so rows without a provider rating show the account's likes.
 func (q *Queue) RatingsChanged() {
 	q.emitChanged()
-}
-
-func playbackState(paused bool) protocol.PlaybackState {
-	if paused {
-		return protocol.PlaybackStatePaused
-	}
-	return protocol.PlaybackStatePlaying
 }

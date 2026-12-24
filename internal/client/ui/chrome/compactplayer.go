@@ -48,7 +48,7 @@ func (bar *PlayerBar) LayoutCompact(gtx layout.Context, e *env.Env) layout.Dimen
 		return layout.Dimensions{}
 	}
 	gtx.Constraints = layout.Exact(image.Pt(width, height))
-	bar.layoutCompactProgress(gtx, e, widgets.PlaybackDuration(snapshot.Playback.Duration, track.Duration), snapshot.Playback.Paused)
+	bar.layoutCompactProgress(gtx, e, widgets.PlaybackDuration(snapshot.Playback.Duration, track.Duration), snapshot.Playback)
 
 	compact := &bar.compact
 	compact.titleSwap.Ease, compact.artistSwap.Ease = e.Th.Ease, e.Th.Ease
@@ -138,7 +138,8 @@ func (bar *PlayerBar) LayoutCompact(gtx layout.Context, e *env.Env) layout.Dimen
 // layoutCompactProgress draws the progress wave along the strip's top edge,
 // between its two top corners (cut in Lithic, rounded in the round designs)
 // so it never crosses the plane's hairline.
-func (bar *PlayerBar) layoutCompactProgress(gtx layout.Context, e *env.Env, duration float64, paused bool) {
+func (bar *PlayerBar) layoutCompactProgress(gtx layout.Context, e *env.Env, duration float64, playback model.PlaybackSnapshot) {
+	paused := !playback.Advancing()
 	if duration <= 0 {
 		return
 	}
@@ -149,11 +150,15 @@ func (bar *PlayerBar) layoutCompactProgress(gtx layout.Context, e *env.Env, dura
 	}
 	track := image.Rect(corner, gtx.Dp(2), width-corner, gtx.Dp(2)+max(1, gtx.Dp(8)))
 	fraction := float32(min(max(e.Store.PositionAt(gtx.Now)/duration, 0), 1))
-	if !e.Th.Engraved() {
+	if !e.Th.Engraved() || playback.Loading {
 		progressGTX := gtx
 		progressGTX.Constraints = layout.Exact(image.Pt(track.Dx(), gtx.Dp(unit.Dp(min(e.Th.Spec().Size.BladeTrack, 4)))))
 		offset := op.Offset(image.Pt(corner, 0)).Push(gtx.Ops)
-		kit.BladeProgress{Fraction: float64(fraction)}.Layout(progressGTX, e.Th.Theme)
+		blade := kit.BladeProgress{Fraction: float64(fraction)}
+		if playback.Loading {
+			blade = kit.BladeProgress{Fraction: -1, Active: true}
+		}
+		blade.Layout(progressGTX, e.Th.Theme)
 		offset.Pop()
 		widgets.ProgressFrame(gtx, e, duration, max(1, track.Dx()), paused)
 		return

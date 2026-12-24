@@ -32,9 +32,15 @@ func (q *Queue) handlePlayerEvent(event player.Event) {
 		if q.pendingStart != nil {
 			q.pendingStart.loaded = true
 		}
+		q.silent = false
 		q.mu.Unlock()
 		q.updatePlaying()
 		q.reportStart()
+	case player.Loading:
+		q.mu.Lock()
+		q.silent = true
+		q.mu.Unlock()
+		q.updatePlaying()
 	case player.Position:
 		position := event.Position
 		if math.IsNaN(position) || math.IsInf(position, 0) || position < 0 {
@@ -121,15 +127,26 @@ func (q *Queue) reportStart() {
 }
 
 func (q *Queue) updatePlaying() {
+	// the pump and a load both come here: the last one in must speak last
+	q.stateMu.Lock()
+	defer q.stateMu.Unlock()
 	playing := !q.player.Paused() && !q.player.Idle()
 	q.mu.Lock()
-	if q.playing == playing {
+	loading := playing && q.silent
+	if q.playing == playing && q.loadingShown == loading {
 		q.mu.Unlock()
 		return
 	}
-	q.playing = playing
+	q.playing, q.loadingShown = playing, loading
 	q.mu.Unlock()
-	q.bus.Emit(protocol.EventPlaybackState, playbackState(!playing))
+	state := protocol.PlaybackStatePaused
+	switch {
+	case loading:
+		state = protocol.PlaybackStateLoading
+	case playing:
+		state = protocol.PlaybackStatePlaying
+	}
+	q.bus.Emit(protocol.EventPlaybackState, state)
 }
 
 func (q *Queue) handleEOF(event player.Event) {

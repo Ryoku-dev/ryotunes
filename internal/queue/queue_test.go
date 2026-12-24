@@ -1556,3 +1556,31 @@ func TestMoveInQueueAcrossSections(t *testing.T) {
 		}
 	}
 }
+
+// A song that takes seconds to be heard must not read as playing: the clients
+// run their clock from it.
+func TestASongIsLoadingUntilItIsHeard(t *testing.T) {
+	q, _ := testQueue(t, &fakeProvider{}, &fakeHooks{})
+	var states []protocol.PlaybackState
+	q.bus = bus.SinkFunc(func(event string, data any) {
+		if event == protocol.EventPlaybackState {
+			states = append(states, data.(protocol.PlaybackState))
+		}
+	})
+	if err := q.Play(context.Background(), model.Track{VideoID: "slow"}); err != nil {
+		t.Fatal(err)
+	}
+	if playback := q.Playback(); !playback.Loading || playback.Paused || playback.Advancing() {
+		t.Fatalf("before the first sound: %+v", playback)
+	}
+	fileLoaded(q)
+	if !q.Playback().Advancing() {
+		t.Fatalf("after the first sound: %+v", q.Playback())
+	}
+	q.handlePlayerEvent(player.Event{Kind: player.Loading})
+	fileLoaded(q)
+	want := []protocol.PlaybackState{"loading", "playing", "loading", "playing"}
+	if !slices.Equal(states, want) {
+		t.Fatalf("states %v, want %v", states, want)
+	}
+}

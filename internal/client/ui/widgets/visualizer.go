@@ -22,7 +22,7 @@ func Visualizer(gtx layout.Context, e *env.Env, v *look.Visualizer, st look.Visu
 	playing := false
 	if e.Store != nil {
 		snapshot := e.Store.Snapshot()
-		playing = e.Fx.Visualizer && snapshot.Playback.Now != nil && !snapshot.Playback.Paused
+		playing = e.Fx.Visualizer && snapshot.Playback.Now != nil && snapshot.Playback.Advancing()
 	}
 	switch kind {
 	case state.VisualizerOscilloscope, state.VisualizerVectorscope:

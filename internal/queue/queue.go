@@ -58,7 +58,12 @@ type Queue struct {
 	lastBlobFP       string
 	generation       uint64
 	pendingStart     *playbackStart
-	loading          *trackLoad
+	// silent is set from the moment a song is opened until it can be heard, and
+	// loadingShown is what the last playback state said about it.
+	silent       bool
+	loadingShown bool
+	stateMu      sync.Mutex
+	loading      *trackLoad
 
 	ctx         context.Context
 	cancel      context.CancelFunc

@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"gioui.org/io/semantic"
 	"gioui.org/layout"
 	"gioui.org/op"
 	"gioui.org/text"
@@ -24,6 +25,9 @@ import (
 // seekSafetyTimeout releases a held seek if the daemon never reports reaching it.
 const seekSafetyTimeout = 3 * time.Second
 
+// seekWaitQuiet is how long a song may be silent before the row says it loads.
+const seekWaitQuiet = 300 * time.Millisecond
+
 // Seek is the elapsed time, the seek scrubber and the duration in one row.
 // Dragging previews the position; releasing commits it and holds that value
 // until the daemon reports past it, so the handle never jumps back.
@@ -35,6 +39,7 @@ type Seek struct {
 	target   float64
 	origin   float64
 	until    time.Time
+	waiting  time.Time // when the song's wait for sound was first seen
 
 	// the time boxes' width, measured once per digit count and type size
 	timeWidth int
@@ -68,6 +73,9 @@ func (s *Seek) Layout(gtx layout.Context, e *env.Env, snapshot state.State, trac
 		layout.Rigid(seekTime(e, elapsed, text.End, width)),
 		layout.Rigid(layout.Spacer{Width: 8}.Layout),
 		layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
+			if s.showsWait(gtx, snapshot) {
+				return s.layoutWait(gtx, e)
+			}
 			return s.layoutScrubber(gtx, e, snapshot, value, duration, known)
 		}),
 		layout.Rigid(layout.Spacer{Width: 8}.Layout),
@@ -75,9 +83,43 @@ func (s *Seek) Layout(gtx layout.Context, e *env.Env, snapshot state.State, trac
 	)
 }
 
+// showsWait reports a song that has been silent long enough to say so. Most
+// songs start within the pause, and those must not flash.
+func (s *Seek) showsWait(gtx layout.Context, snapshot state.State) bool {
+	if !snapshot.Playback.Loading {
+		s.waiting = time.Time{}
+		return false
+	}
+	if s.waiting.IsZero() {
+		s.waiting = gtx.Now
+	}
+	shown := s.waiting.Add(seekWaitQuiet)
+	if gtx.Now.Before(shown) {
+		gtx.Execute(op.InvalidateCmd{At: shown})
+		return false
+	}
+	return true
+}
+
+// layoutWait puts the sweeping blade where the scrubber stands, at its height.
+func (s *Seek) layoutWait(gtx layout.Context, e *env.Env) layout.Dimensions {
+	record := op.Record(gtx.Ops)
+	size := s.scrub.Layout(gtx.Disabled(), e.Th, 0, look.ScrubberStyle{Fill: e.Th.R.Fg2}).Size
+	record.Stop()
+	semantic.DescriptionOp("Loading").Add(gtx.Ops)
+	blade := gtx
+	blade.Constraints = layout.Constraints{Max: image.Pt(size.X, size.Y)}
+	record = op.Record(gtx.Ops)
+	drawn := kit.BladeProgress{Fraction: -1, Active: true}.Layout(blade, e.Th.Theme).Size
+	call := record.Stop()
+	defer op.Offset(image.Pt(0, (size.Y-drawn.Y)/2)).Push(gtx.Ops).Pop()
+	call.Add(gtx.Ops)
+	return layout.Dimensions{Size: size}
+}
+
 func (s *Seek) layoutScrubber(gtx layout.Context, e *env.Env, snapshot state.State, value float32, duration float64, known bool) layout.Dimensions {
 	fill := e.Th.R.Fg2
-	if !snapshot.Playback.Paused {
+	if snapshot.Playback.Advancing() {
 		fill = e.Th.Accent.Ink
 	}
 	scrubGTX := gtx
@@ -94,7 +136,7 @@ func (s *Seek) layoutScrubber(gtx layout.Context, e *env.Env, snapshot state.Sta
 		},
 		WheelStep: float32(min(1, 5/max(1, duration))),
 		Wave:      e.Fx.Wave,
-		Live:      !snapshot.Playback.Paused,
+		Live:      snapshot.Playback.Advancing(),
 	})
 	if !known {
 		if s.dragging {
@@ -115,7 +157,7 @@ func (s *Seek) layoutScrubber(gtx layout.Context, e *env.Env, snapshot state.Sta
 	}
 	s.dragging = dragging
 	if !e.Fx.Wave || dragging {
-		ProgressFrame(gtx, e, duration, max(1, dimensions.Size.X), snapshot.Playback.Paused)
+		ProgressFrame(gtx, e, duration, max(1, dimensions.Size.X), !snapshot.Playback.Advancing())
 	}
 	return dimensions
 }

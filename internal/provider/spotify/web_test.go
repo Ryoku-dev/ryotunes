@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"path/filepath"
 	"testing"
 
 	"github.com/devgianlu/go-librespot/audio"
@@ -38,6 +39,16 @@ func TestRefusedKeysMoveToTheWebPlayer(t *testing.T) {
 	p.Warm()
 	if !p.webOnly() || web.warm != 1 {
 		t.Fatal("two refusals in a row should settle it")
+	}
+	// the next start opens the player ahead, and still asks for one key
+	again := newTestProvider(t, Options{DataDir: filepath.Dir(p.root), Web: web, Log: slog.Default()})
+	again.Warm()
+	if web.warm != 2 || again.webOnly() {
+		t.Fatalf("after a restart: warmed %d times, web only %v", web.warm, again.webOnly())
+	}
+	again.refusedKey("z", nil)
+	if fileExists(again.refusedPath) {
+		t.Fatal("a key that works again must be remembered too")
 	}
 	if err := p.SignOut(); err != nil || web.forgot != 1 || p.webOnly() {
 		t.Fatalf("sign-out: %v, forgot %d", err, web.forgot)

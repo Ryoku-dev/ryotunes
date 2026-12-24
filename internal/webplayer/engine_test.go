@@ -98,7 +98,7 @@ func TestLinedUpSongIsStartedWhenThePageDoesNot(t *testing.T) {
 	e.next = "b"
 	e.say(pageMessage{URI: "a", Position: 199, Duration: 200})
 	e.say(pageMessage{URI: "z", Duration: 90})
-	expect(t, e, player.EndOfFile)
+	expect(t, e, player.EndOfFile, player.Loading)
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	if e.current == nil || e.current.uri != "b" || e.next != "" {
@@ -129,7 +129,7 @@ func TestLateStatesDoNotUndoPlayAndPause(t *testing.T) {
 	if e.Paused() {
 		t.Fatal("a late state undid Play")
 	}
-	expect(t, e, player.PauseChanged, player.PauseChanged)
+	expect(t, e, player.PauseChanged, player.PauseChanged, player.Loading)
 	e.toggledAt = time.Now().Add(-time.Minute)
 	e.say(pageMessage{URI: "a", Position: 10, Duration: 200, Paused: true})
 	if !e.Paused() {

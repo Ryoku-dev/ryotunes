@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"os"
 
 	"github.com/devgianlu/go-librespot/audio"
 	"github.com/ryoku-dev/ryotunes/internal/model"
@@ -28,20 +29,28 @@ func (p *Spotify) webOnly() bool {
 func (p *Spotify) refusedKey(track string, err error) (stream model.Stream, webErr error, ok bool) {
 	if err == nil {
 		p.refusals.Store(0)
+		if p.refusedBefore.Swap(false) {
+			_ = os.Remove(p.refusedPath)
+		}
 		return model.Stream{}, nil, false
 	}
 	refused, isRefusal := errors.AsType[*audio.KeyProviderError](err)
 	if !isRefusal || p.web == nil {
 		return model.Stream{}, nil, false
 	}
-	p.log.Info("Spotify refused an audio key, using its web player", "track", track, "code", refused.Code, "in_a_row", p.refusals.Add(1))
+	inARow := p.refusals.Add(1)
+	p.log.Info("Spotify refused an audio key, using its web player", "track", track, "code", refused.Code, "in_a_row", inARow)
+	if inARow >= refusalsUntilWeb && !p.refusedBefore.Swap(true) {
+		_ = os.WriteFile(p.refusedPath, nil, 0o600)
+	}
 	stream, webErr = p.web.Stream("spotify:track:" + track)
 	return stream, webErr, true
 }
 
-// Warm implements provider.Warmer.
+// Warm implements provider.Warmer. An account that lost its keys in an earlier
+// run is asked for one again, but its player opens ahead of that answer.
 func (p *Spotify) Warm() {
-	if p.webOnly() {
+	if p.webOnly() || p.web != nil && p.refusedBefore.Load() {
 		p.web.Warm()
 	}
 }

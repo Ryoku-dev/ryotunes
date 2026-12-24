@@ -207,7 +207,7 @@ func (card *nowPlayingCard) layoutText(gtx layout.Context, e *env.Env) layout.Di
 
 func (card *nowPlayingCard) layoutState(gtx layout.Context, e *env.Env) layout.Dimensions {
 	word, flake := "Playing", e.Th.Accent.Ink
-	if card.snapshot.PendingVideoID != "" {
+	if card.snapshot.PendingVideoID != "" || card.snapshot.Playback.Loading {
 		word, flake = "Loading", e.Th.R.Lapis
 	} else if card.snapshot.Playback.Paused {
 		word, flake = "Paused", e.Th.R.Amber

@@ -46,6 +46,15 @@ func selectedProvider(a *App) provider.Provider {
 	return p
 }
 
+// warmSpotify opens Spotify's own player ahead of the first song, for an
+// account that needs it and a window that is about to play Spotify.
+func (a *App) warmSpotify() {
+	now := a.Queue.Playback().Now
+	if selectedProvider(a).ID() == model.ProviderSpotify || now != nil && model.ProviderOf(now.VideoID) == model.ProviderSpotify {
+		a.Spotify.Warm()
+	}
+}
+
 func getHome(ctx context.Context, a *App, p protocol.HomeParams) (model.Feed, error) {
 	selected := selectedProvider(a)
 	if selected.ID() == model.ProviderTidal {
