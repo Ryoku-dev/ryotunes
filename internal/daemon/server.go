@@ -275,7 +275,7 @@ func (c *serverConn) subscribe() {
 	c.sinkHandle = c.server.app.Bus.Attach(c)
 	c.server.clients++
 	c.server.mu.Unlock()
-	c.server.app.Player.SetPositionCadence(250 * time.Millisecond)
+	c.server.app.Output.SetPositionCadence(250 * time.Millisecond)
 }
 
 // Emit implements bus.Sink for one subscribed connection.
@@ -337,7 +337,7 @@ func (c *serverConn) close() {
 		}
 		c.server.mu.Unlock()
 		if noSubscribers {
-			c.server.app.Player.SetPositionCadence(time.Second)
+			c.server.app.Output.SetPositionCadence(time.Second)
 		}
 	})
 }

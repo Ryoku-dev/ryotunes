@@ -51,6 +51,7 @@ type Queue struct {
 	playedRecorded   bool
 	retriedTrackID   string
 	primed           *primedLookahead
+	inSpotifyPlayer  bool // the current song plays in Spotify's own player
 	primeEpoch       uint64
 	lastBotBlock     time.Time
 	lastPositionSave time.Time

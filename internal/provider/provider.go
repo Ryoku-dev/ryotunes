@@ -35,6 +35,12 @@ var (
 	ErrOffline = errors.New("offline")
 )
 
+// HoldError is a failure no other track of the source would escape, with the
+// sentence that tells the user what to do. The queue holds on the track.
+type HoldError struct{ Message string }
+
+func (e *HoldError) Error() string { return e.Message }
+
 // Capabilities tells the client which controls a source supports.
 type Capabilities struct {
 	Home, Search, Suggest       bool
@@ -69,6 +75,10 @@ type Provider interface {
 	Next(ctx context.Context, seed model.Track, played []string) ([]model.Track, error)
 	Account(ctx context.Context) (model.Account, error)
 }
+
+// Warmer gets ready to play, for a source that takes seconds to start its
+// first song. The queue calls it one song ahead.
+type Warmer interface{ Warm() }
 
 // Rater likes, dislikes or clears a rating.
 type Rater interface {

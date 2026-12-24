@@ -88,6 +88,10 @@ func (q *Queue) playIndexAt(ctx context.Context, index int, paused bool, positio
 				_ = q.player.Pause()
 				return err
 			}
+			if hold, ok := errors.AsType[*provider.HoldError](err); ok {
+				q.holdOn(index, gen, hold.Message)
+				return err
+			}
 			botBlocked := errors.Is(err, provider.ErrBotGated)
 			if botBlocked {
 				q.noteBotBlock()
@@ -217,6 +221,7 @@ func (q *Queue) playIndexAt(ctx context.Context, index int, paused bool, positio
 		q.playedRecorded = false
 		q.retriedTrackID = ""
 		q.primed = nil
+		q.inSpotifyPlayer = stream.InSpotifyPlayer()
 		q.streamClient = string(model.ProviderOf(item.VideoID))
 		if stream.IsLive {
 			q.streamClient = "radio"
@@ -372,8 +377,10 @@ func (q *Queue) prime(ctx context.Context, generation uint64) {
 	index, ok := q.nextIndexLocked(false)
 	current := q.state.current
 	// a Spotify stream can truncate mid-song; mpv would start the lookahead
-	// on its own before the retry reloads, so it gets no lookahead behind it
-	spotifyCurrent := current >= 0 && current < len(q.state.items) &&
+	// on its own before the retry reloads, so it gets no lookahead behind it.
+	// Spotify's own player does not truncate.
+	inSpotifyPlayer := q.inSpotifyPlayer
+	spotifyCurrent := !inSpotifyPlayer && current >= 0 && current < len(q.state.items) &&
 		model.ProviderOf(q.state.items[current].VideoID) == model.ProviderSpotify
 	q.mu.Unlock()
 	q.primeMu.Lock()
@@ -390,7 +397,12 @@ func (q *Queue) prime(ctx context.Context, generation uint64) {
 		}
 		item := q.state.items[index]
 		q.mu.Unlock()
-		if model.ProviderOf(item.VideoID) == model.ProviderSpotify {
+		if !inSpotifyPlayer && model.ProviderOf(item.VideoID) == model.ProviderSpotify {
+			if p, ok := q.registry.ForTrack(item.VideoID); ok {
+				if p, ok := p.(provider.Warmer); ok {
+					p.Warm()
+				}
+			}
 			return
 		}
 		// resolve holds no lock, so queue edits and reprime never wait on it
@@ -403,16 +415,18 @@ func (q *Queue) prime(ctx context.Context, generation uint64) {
 			valid := generation == q.generation && epoch == q.primeEpoch
 			q.mu.Unlock()
 			if valid {
-				q.player.Prefetch(stream)
-				q.mu.Lock()
-				q.primed = &primedLookahead{index: index, generation: generation, videoID: item.VideoID, loudness: stream.LoudnessDB}
-				q.mu.Unlock()
+				// a song for the other player is loaded once this one ends
+				if q.player.Prefetch(stream) {
+					q.mu.Lock()
+					q.primed = &primedLookahead{index: index, generation: generation, videoID: item.VideoID, loudness: stream.LoudnessDB}
+					q.mu.Unlock()
+				}
 			}
 			q.primeMu.Unlock()
 			return
 		}
 		// Only an unplayable row leaves the queue; a bot block or a network drop is not the track's fault.
-		if errors.Is(err, provider.ErrSignInRequired) || errors.Is(err, provider.ErrNotPremium) || errors.Is(err, provider.ErrBotGated) || transientNetwork(err) {
+		if _, hold := errors.AsType[*provider.HoldError](err); hold || errors.Is(err, provider.ErrSignInRequired) || errors.Is(err, provider.ErrNotPremium) || errors.Is(err, provider.ErrBotGated) || transientNetwork(err) {
 			return
 		}
 		q.bus.Emit(protocol.EventPlaybackNotice, protocol.MessageEvent{Message: "Skipped (unavailable): " + item.Title})
@@ -524,6 +538,9 @@ func (q *Queue) extendAutoplayFrom(ctx context.Context, startGeneration *uint64)
 // a share card to cut its sound from.
 func (q *Queue) Stream(ctx context.Context, track model.Track) (model.Stream, error) {
 	stream, _, err := q.resolve(ctx, track, true)
+	if err == nil && stream.InSpotifyPlayer() {
+		return model.Stream{}, fmt.Errorf("%w: Spotify keeps the audio of this song to its own player", provider.ErrUnavailable)
+	}
 	return stream, err
 }
 

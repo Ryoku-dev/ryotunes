@@ -47,6 +47,12 @@ GPL-3.0, and this port remains under GPL-3.0-compatible terms:
   https://github.com/PeekMusic/PeekMusic
   https://github.com/MetrolistGroup/Metrolist
 
+The page script in internal/webplayer/bridge.js finds and drives Spotify's web
+player the way the player bridges of Myspoti and Valen do. Both are GPL-3.0:
+
+  https://github.com/kota-zo/myspoti
+  https://github.com/dodo986/valen
+
 Third-party components
 
 The four Go binaries use the modules listed in THIRD_PARTY_NOTICES. Only the
@@ -63,7 +69,7 @@ THIRD_PARTY_NOTICES.
 
 Ryotunes also uses system components without bundling them into its Go
 binaries. It loads libmpv, runs yt-dlp and FFmpeg for stream and download work,
-and can run cava and PipeWire's pw-record and pw-dump for visualizers. Their
-licenses come with their system packages: mpv is GPL-2.0-or-later by default or
+runs Chromium for Spotify's own player, and can run cava and PipeWire's
+pw-record and pw-dump for visualizers. Their licenses come with their system packages: mpv is GPL-2.0-or-later by default or
 LGPL-2.1-or-later when built in LGPL mode, yt-dlp is Unlicense, cava and
-PipeWire are MIT, and FFmpeg is LGPL-2.1-or-later or GPL depending on its build.
+PipeWire are MIT, Chromium is BSD-3-Clause, and FFmpeg is LGPL-2.1-or-later or GPL depending on its build.

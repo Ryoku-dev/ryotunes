@@ -59,7 +59,13 @@ func (p *Spotify) Resolve(ctx context.Context, track model.Track, quality model.
 	if file == nil || len(file.GetFileId()) == 0 {
 		return model.Stream{}, fmt.Errorf("%w: Spotify has no supported Ogg Vorbis file", providerapi.ErrUnavailable)
 	}
+	if p.webOnly() {
+		return p.web.Stream("spotify:track:" + bare)
+	}
 	key, err := sess.AudioKey().Request(ctx, id.Id(), file.GetFileId())
+	if stream, webErr, ok := p.refusedKey(bare, err); ok {
+		return stream, webErr
+	}
 	if err != nil {
 		return model.Stream{}, mapProviderError(err)
 	}

@@ -286,11 +286,20 @@ func (q *Queue) recoverPlayerFailure(ctx context.Context, message string) {
 			q.bus.Emit(protocol.EventPlaybackError, protocol.MessageEvent{Message: notPremiumMessage})
 			return
 		}
+		hold, held := errors.AsType[*provider.HoldError](err)
 		botBlocked = errors.Is(err, provider.ErrBotGated)
 		if botBlocked {
 			q.noteBotBlock()
-		} else if transientNetwork(err) {
-			q.holdOn(index, generation, offlineMessage)
+		} else if held || transientNetwork(err) {
+			message := offlineMessage
+			if held {
+				message = hold.Message
+			}
+			q.holdOn(index, generation, message)
+			// Play picks the song up where it broke off
+			q.mu.Lock()
+			q.pendingSeek, q.pendingSeekID = position, track.VideoID
+			q.mu.Unlock()
 			return
 		}
 		if err == nil {
@@ -300,6 +309,7 @@ func (q *Queue) recoverPlayerFailure(ctx context.Context, message string) {
 				// Load replaces mpv's whole playlist, lookahead included, so
 				// the recorded primed entry no longer exists after it
 				q.primed = nil
+				q.inSpotifyPlayer = stream.InSpotifyPlayer()
 			}
 			q.mu.Unlock()
 			if valid {

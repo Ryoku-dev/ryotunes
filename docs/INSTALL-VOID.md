@@ -37,6 +37,7 @@ Void package names differ in a few places:
 | `yt-dlp` | Download and provider fallback work |
 | `ffmpeg6` | Download conversion and metadata |
 | `libvorbis` | Spotify Ogg Vorbis decoding support |
+| `chromium` | Runs Spotify's own player, without a window, for accounts Spotify gives no audio keys |
 
 `release/void/depends` is the complete list, including `libogg`, display libraries, icon support, `xdg-utils` and polkit.
 

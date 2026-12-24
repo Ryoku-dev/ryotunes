@@ -1,4 +1,5 @@
 # Void runtime dependencies, one package per line.
+chromium
 desktop-file-utils
 ffmpeg6
 hicolor-icon-theme

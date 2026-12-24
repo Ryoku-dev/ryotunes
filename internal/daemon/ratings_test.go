@@ -145,17 +145,17 @@ func (t *ratingsTransport) Load(_ context.Context, _ model.Stream, _ float64, pa
 	t.mu.Unlock()
 	return nil
 }
-func (t *ratingsTransport) Prefetch(model.Stream) {}
-func (t *ratingsTransport) ClearLookahead()       {}
-func (t *ratingsTransport) Play() error           { return nil }
-func (t *ratingsTransport) Pause() error          { return nil }
-func (t *ratingsTransport) TogglePause() error    { return nil }
-func (t *ratingsTransport) Stop() error           { return nil }
-func (t *ratingsTransport) Seek(float64) error    { return nil }
-func (t *ratingsTransport) SetVolume(int) error   { return nil }
-func (t *ratingsTransport) SetLoudness(*float64)  {}
-func (t *ratingsTransport) Position() float64     { return 0 }
-func (t *ratingsTransport) Duration() float64     { return 0 }
+func (t *ratingsTransport) Prefetch(model.Stream) bool { return true }
+func (t *ratingsTransport) ClearLookahead()            {}
+func (t *ratingsTransport) Play() error                { return nil }
+func (t *ratingsTransport) Pause() error               { return nil }
+func (t *ratingsTransport) TogglePause() error         { return nil }
+func (t *ratingsTransport) Stop() error                { return nil }
+func (t *ratingsTransport) Seek(float64) error         { return nil }
+func (t *ratingsTransport) SetVolume(int) error        { return nil }
+func (t *ratingsTransport) SetLoudness(*float64)       {}
+func (t *ratingsTransport) Position() float64          { return 0 }
+func (t *ratingsTransport) Duration() float64          { return 0 }
 func (t *ratingsTransport) Paused() bool {
 	t.mu.Lock()
 	defer t.mu.Unlock()

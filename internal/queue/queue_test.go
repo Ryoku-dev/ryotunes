@@ -38,6 +38,7 @@ type fakeTransport struct {
 	// runs on its own goroutine, so they are read through lookahead()
 	lookaheadMu sync.Mutex
 	prefetched  []model.Stream
+	refuse      bool
 	clears      int
 	// onLoad runs inside Load, like mpv opening the file before the next command lands
 	onLoad func()
@@ -55,10 +56,11 @@ func (f *fakeTransport) Load(_ context.Context, stream model.Stream, startAt flo
 	}
 	return nil
 }
-func (f *fakeTransport) Prefetch(s model.Stream) {
+func (f *fakeTransport) Prefetch(s model.Stream) bool {
 	f.lookaheadMu.Lock()
 	f.prefetched = append(f.prefetched, s)
 	f.lookaheadMu.Unlock()
+	return !f.refuse
 }
 func (f *fakeTransport) ClearLookahead() {
 	f.lookaheadMu.Lock()

@@ -44,7 +44,9 @@ type Hooks interface {
 // Transport is the player surface used by the queue.
 type Transport interface {
 	Load(ctx context.Context, stream model.Stream, startAt float64, paused bool) error
-	Prefetch(stream model.Stream)
+	// Prefetch lines stream up behind the current one, or reports false when
+	// the player cannot start it by itself.
+	Prefetch(stream model.Stream) bool
 	ClearLookahead()
 	Play() error
 	Pause() error

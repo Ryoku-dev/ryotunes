@@ -31,6 +31,34 @@ YouTube Music and SoundCloud sign-in can read eligible Firefox-family and Chromi
 
 The import selects only cookies for the requested service. It does not write to a browser profile.
 
+## Spotify's own player
+
+Spotify is withdrawing the audio keys Ryotunes plays with. For an account it
+refuses them to, `ryotunesd` runs Spotify's web player in a Chromium without a
+window. That Chromium has one job, and is closed off to match:
+
+- It starts only when a Spotify song needs it, and closes ten minutes after the
+  last one. It never outlives the daemon.
+- It can reach Spotify's own hosts and nothing else. Every other name fails to
+  resolve inside it, so trackers do not load and a page that was tampered with
+  has nowhere to send a session.
+- Ryotunes talks to it over a private pipe. There is no debugging port for
+  other programs to connect to.
+- Chromium's sandbox stays on. Ryotunes has no option to turn it off, and does
+  not play when Chromium cannot use it.
+- Extensions, sync, downloads, notifications and graphics are off.
+- It has its own profile, `spotify/player/` in the data directory, mode `0700`.
+  It never opens the profile of a browser you use, and reads no cookies from one.
+
+You sign in to Spotify once, in Ryotunes. The player gets its own session from
+that sign-in through a single-use address Spotify issues, the way Spotify's
+desktop app opens a browser already signed in. The address is never logged.
+Signing out of Spotify in Ryotunes closes the player and deletes its profile.
+
+The first song downloads Widevine, the copy protection Spotify requires, from
+Google. A separate Chromium run does that before any session exists in the
+profile. The songs stay encrypted: Ryotunes never sees their keys or audio.
+
 ## Spotify query hash registry
 
 Spotify browse queries carry a persisted query hash. The daemon refreshes its

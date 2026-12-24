@@ -85,7 +85,8 @@ func equalizerAudioEqual(a, b model.Equalizer) bool {
 	return true
 }
 
-func perceptualVolume(percent int) float64 {
+// PerceptualVolume turns the volume people set into mpv's cubic scale, 0-100.
+func PerceptualVolume(percent int) float64 {
 	if percent <= 0 {
 		return 0
 	}

@@ -45,6 +45,7 @@ The package declares the complete dependency set in `release/arch/PKGBUILD`. Pla
 | `yt-dlp` | Download and provider fallback work |
 | `ffmpeg` | Download conversion and metadata |
 | `libvorbis` | Spotify Ogg Vorbis decoding support |
+| `chromium` | Runs Spotify's own player, without a window, for accounts Spotify gives no audio keys |
 
 `libogg`, the Gio display libraries, icon support, `xdg-utils` and polkit are also package dependencies. Go is needed only to build from source.
 

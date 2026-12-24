@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"os"
 	"path/filepath"
 	"reflect"
 	"strconv"
@@ -34,6 +35,7 @@ import (
 	"github.com/ryoku-dev/ryotunes/internal/queue"
 	"github.com/ryoku-dev/ryotunes/internal/store"
 	"github.com/ryoku-dev/ryotunes/internal/version"
+	"github.com/ryoku-dev/ryotunes/internal/webplayer"
 )
 
 // New constructs a complete daemon application. Network-backed restoration is
@@ -99,7 +101,16 @@ func New(ctx context.Context, bootstrapLog *slog.Logger) (_ *App, err error) {
 	if err != nil {
 		return nil, err
 	}
-	a.Spotify, err = spotify.New(spotify.Options{DataDir: dirs.Data, Events: a.Bus, Log: log})
+	a.SpotifyPlayer = webplayer.New(webplayer.Options{
+		Profile: filepath.Join(dirs.Data, "spotify", "player"), Log: log,
+		User:     func() string { return a.Spotify.Username() },
+		Handover: func(ctx context.Context) (string, error) { return a.Spotify.WebHandover(ctx, webplayer.PlayerPage) },
+	})
+	a.Output = webplayer.NewSwitch(a.Player, a.SpotifyPlayer)
+	a.Spotify, err = spotify.New(spotify.Options{
+		DataDir: dirs.Data, Events: a.Bus, Log: log,
+		Web: a.SpotifyPlayer, ForceWeb: os.Getenv(webplayer.ForceVar) != "",
+	})
 	if err != nil {
 		return nil, err
 	}
@@ -119,7 +130,7 @@ func New(ctx context.Context, bootstrapLog *slog.Logger) (_ *App, err error) {
 	a.Providers = provider.NewRegistry(a.YouTube, a.Spotify, a.SoundCloud, a.Tidal, a.Local, a.Radio)
 
 	a.Queue, err = queue.New(queue.Options{
-		Player: a.Player, Registry: a.Providers, Persist: queuePersist{kv: kv},
+		Player: a.Output, Registry: a.Providers, Persist: queuePersist{kv: kv},
 		Hooks: queueHooks{app: a}, Ratings: a.ratings, Bus: a.Bus, Log: log,
 	})
 	if err != nil {
@@ -463,6 +474,9 @@ func (a *App) Close(ctx context.Context) error {
 		if err := a.Spotify.Close(); err != nil {
 			errs = append(errs, err)
 		}
+	}
+	if a.SpotifyPlayer != nil {
+		a.SpotifyPlayer.Close()
 	}
 	if a.Player != nil {
 		a.Player.Close()

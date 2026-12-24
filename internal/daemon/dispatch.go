@@ -31,6 +31,7 @@ import (
 	"github.com/ryoku-dev/ryotunes/internal/provider/youtube"
 	"github.com/ryoku-dev/ryotunes/internal/queue"
 	"github.com/ryoku-dev/ryotunes/internal/store"
+	"github.com/ryoku-dev/ryotunes/internal/webplayer"
 )
 
 // App is the running daemon. New builds it; Run serves it. Optional parts
@@ -44,6 +45,9 @@ type App struct {
 	Bus   *bus.Fanout
 
 	Player        *player.Player
+	SpotifyPlayer *webplayer.Engine
+	// Output is what the queue plays through: Player or SpotifyPlayer.
+	Output        *webplayer.Switch
 	Queue         *queue.Queue
 	Providers     *provider.Registry
 	EngineVersion string

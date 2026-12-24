@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/devgianlu/go-librespot/ap"
@@ -28,6 +29,20 @@ type Options struct {
 	HTTPClient *http.Client
 	// RestoreTimeout bounds opening the stored session; zero means 45 s.
 	RestoreTimeout time.Duration
+	// Web plays the songs Spotify gives no audio key for; nil means none.
+	Web WebPlayer
+	// ForceWeb sends every song to Web.
+	ForceWeb bool
+}
+
+// WebPlayer is Spotify's own web player, run by the daemon.
+type WebPlayer interface {
+	// Stream returns the stream that makes the player play uri.
+	Stream(uri string) (model.Stream, error)
+	// Warm opens the player ahead of its first song.
+	Warm()
+	// Forget closes the player and deletes its session.
+	Forget() error
 }
 
 // DownloadSourceLabel is the honest source label for Spotify's YouTube search match.
@@ -47,6 +62,10 @@ type Spotify struct {
 	http             *http.Client
 	liblog           *librespotLogger
 	restoreTimeout   time.Duration
+	web              WebPlayer
+	forceWeb         bool
+	// refusals counts the audio keys Spotify refused in a row.
+	refusals atomic.Int32
 
 	mu      sync.RWMutex
 	sess    *session.Session
@@ -128,6 +147,7 @@ func New(opts Options) (*Spotify, error) {
 		legacyCredPath: filepath.Join(legacyRoot, "credentials.json"), legacyDevicePath: filepath.Join(legacyRoot, "device.id"),
 		migratedPath: filepath.Join(root, "1x-migrated"), libraryPath: filepath.Join(root, "library.json"), webAPI: "https://api.spotify.com",
 		events: opts.Events, log: opts.Log, http: opts.HTTPClient, restoreTimeout: opts.RestoreTimeout,
+		web: opts.Web, forceWeb: opts.ForceWeb,
 	}
 	p.liblog = &librespotLogger{log: opts.Log}
 	if err := p.migrateLegacyCache(); err != nil {
@@ -465,4 +485,5 @@ var (
 	_ providerapi.Lyricist       = (*Spotify)(nil)
 	_ providerapi.Radio          = (*Spotify)(nil)
 	_ providerapi.Grid           = (*Spotify)(nil)
+	_ providerapi.Warmer         = (*Spotify)(nil)
 )

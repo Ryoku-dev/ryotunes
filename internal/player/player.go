@@ -151,7 +151,8 @@ func (p *Player) Load(ctx context.Context, s model.Stream, startAt float64, paus
 
 // Prefetch appends one compatible lookahead URL and asks mpv to open playlist entries ahead of time.
 // MPV headers are global, so the lookahead inherits the currently loaded stream's headers.
-func (p *Player) Prefetch(s model.Stream) {
+// It reports whether mpv took it.
+func (p *Player) Prefetch(s model.Stream) bool {
 	err := p.call(context.Background(), func(m *mpv.Mpv) error {
 		if err := p.setPropertyAsync(m, "prefetch-playlist", mpv.FormatString, "yes"); err != nil {
 			return err
@@ -166,6 +167,7 @@ func (p *Player) Prefetch(s model.Stream) {
 	if err != nil {
 		p.log.Debug("mpv lookahead prefetch failed", "error", err)
 	}
+	return err == nil
 }
 
 // ClearLookahead drops every lookahead entry, keeping the one playing.
@@ -230,7 +232,7 @@ func (p *Player) Seek(pos float64) error {
 func (p *Player) SetVolume(percent int) error {
 	percent = min(max(percent, 0), 100)
 	return p.call(context.Background(), func(m *mpv.Mpv) error {
-		return p.setPropertyAsync(m, "volume", mpv.FormatDouble, perceptualVolume(percent))
+		return p.setPropertyAsync(m, "volume", mpv.FormatDouble, PerceptualVolume(percent))
 	})
 }
 

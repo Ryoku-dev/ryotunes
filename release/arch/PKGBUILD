@@ -24,6 +24,7 @@ depends=(
   'libvorbis'
   'libogg'
   'yt-dlp'
+  'chromium'
   'ffmpeg'
   'hicolor-icon-theme'
   'xdg-utils'

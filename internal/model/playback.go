@@ -1,5 +1,7 @@
 package model
 
+import "strings"
+
 // Quality selects stream quality.
 type Quality string
 
@@ -23,6 +25,13 @@ type Stream struct {
 	LoudnessDB *float64          `json:"loudnessDb,omitempty"`
 	IsLive     bool              `json:"isLive"`
 }
+
+// SpotifyWebScheme starts the URL of a stream that Spotify's own player plays.
+const SpotifyWebScheme = "spotify-web:"
+
+// InSpotifyPlayer reports a stream that is a request to Spotify's own player:
+// there is no audio behind its URL that Ryotunes could read.
+func (s Stream) InSpotifyPlayer() bool { return strings.HasPrefix(s.URL, SpotifyWebScheme) }
 
 // QueueItem is a track carrying queue-only metadata.
 type QueueItem = Track

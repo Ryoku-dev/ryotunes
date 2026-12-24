@@ -22,6 +22,12 @@ Spotify playback requires Premium; a Free account can browse but not play. Confi
 
 If the problem returns after a daemon restart, capture `ryotunes-cli get_logs` before another sign-in so the session restore failure remains visible.
 
+Spotify no longer gives every account the keys Ryotunes plays with. Ryotunes then plays through Spotify's own player, in a Chromium without a window. That needs the `chromium` package; Google Chrome works too. The first song takes about 15 seconds longer, once, while Chromium fetches Widevine. Songs played this way ignore speed, pitch and the equalizer, and the volume mixer lists them as Chromium.
+
+If Ryotunes says Spotify needs a break from changing songs, too many songs were started within a minute. Wait a minute and press play.
+
+To play every Spotify song this way, for example to test it, set `RYOTUNES_SPOTIFY_WEB=1` for `ryotunesd.service` the way the next section sets its variable.
+
 ## Spotify browse or search fails with a query error
 
 **Symptom:** Spotify pages, search or downloads fail with a Pathfinder query error while sign-in and playback still work.

@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Spotify keeps playing on accounts it stopped giving audio keys to, where every song used to be skipped. Those songs play through Spotify's own player, which Ryotunes runs without a window in a closed-off Chromium that can reach nothing but Spotify. You sign in once, as before. Songs still follow each other without a gap, and if the player crashes or stalls the song picks up at the same second. It opens only when needed and closes after ten quiet minutes. The equalizer, speed and pitch do not apply to these songs.
+- When Spotify cannot play at all, the queue stops on the song and says what to do instead of running through every song.
+- Starting a Spotify song on your phone pauses Ryotunes when it plays through Spotify's own player, and Play brings the song back.
+- SoundCloud search, stations and artist pages leave out songs SoundCloud only serves locked, which could never play.
+- TIDAL hi-res can be turned on, in Settings, Account, More options.
 - In the Lithic style the window has depth: a dark side, a lighter page and cards a step above it, all in your wallpaper's hue. Corners are cut less, one fine line runs round the page and its cards and lights up near the pointer, and the open place is a quiet raised tone.
 - A music folder with tens of thousands of songs loads. Its list was longer than the app would read, so the library stayed empty.
 - Media keys keep working on the first and last song: Previous restarts the first one and Next wraps round while repeat is on, instead of skipping in another player.

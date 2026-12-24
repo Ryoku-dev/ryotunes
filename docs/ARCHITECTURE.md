@@ -94,6 +94,8 @@ internal/
                 history, caches; every table and key documented in docs/PERSISTENCE.md
   player/       libmpv: load, pause, seek, volume, gapless prefetch, audio fx, the
                 equalizer chain, params, events to the bus, friendly error mapping
+  webplayer/    Spotify's web player in a sealed Chromium without a window, and the
+                switch that makes it and mpv one player for the queue
   eq/           the parametric equalizer: limits, presets, Equalizer APO and AutoEQ
                 text, the mpv filter chain and the response maths the client draws
   queue/        the queue: manual items, continuation, shuffle, repeat, stop after current,
@@ -141,7 +143,7 @@ Optional interfaces (`Rater`, `PlaylistEditor`, `AlbumSaver`, `Lyricist`,
 which controls to show. A provider never touches the player, the store or
 the bus; it returns model values and the daemon does the rest. Provider
 errors are typed (`provider.ErrSignInRequired`, `ErrUnavailable`,
-`ErrBotGated`, `ErrNotFound`) so the queue can decide between halting and
+`ErrBotGated`, `ErrNotFound`, `HoldError`) so the queue can decide between halting and
 skipping.
 
 ### Streams
@@ -150,8 +152,34 @@ skipping.
 expiry and the codec/bitrate for the UI. YouTube, SoundCloud, Tidal and
 radio return a remote URL. Spotify returns a loopback URL: the Spotify
 package serves the decrypted Ogg Vorbis over `127.0.0.1` with `Range`
-support so mpv seeks like any file. Local returns a `file://` URL. The
+support so mpv seeks like any file. When Spotify refuses the audio key, the
+URL is `spotify-web:<track>` instead: see below. Local returns a `file://` URL. The
 player never knows which provider it is playing.
+
+### Spotify's own player
+
+Spotify is withdrawing the audio keys go-librespot needs, account by account.
+A song it refuses a key for plays in Spotify's web player, which `webplayer/`
+runs in a Chromium without a window; after two refusals in a row the daemon
+stops asking for keys until it restarts. `webplayer.Switch` is the queue's one
+`Transport`: it sends each stream to mpv or to `webplayer.Engine`, silences the
+other, and lets only the active one's events through, so the queue still owns
+playback.
+
+`bridge.js` runs in the page and calls the page's own player. The engine turns
+the states it reports into the events mpv sends. It tells a song that ended
+from one that Spotify left early, another device of the account taking over
+(playback pauses here, Play takes it back) and a regional copy under another
+id. A crash, a stall or a song that does not start restarts Chromium at the
+same second. Spotify limits how many licences it gives out a minute; after a
+429 the engine waits and tries the same song again, and songs skipped fast
+only load once the skipping stops. The next Spotify song is lined up in the
+page, so there is no gap, and the player opens during the song before the
+first one. Speed, pitch and the equalizer are mpv's, so they do not apply.
+
+A failure that every other song would share, such as a missing Chromium, is a
+`provider.HoldError`: the queue stays on the song and shows its sentence.
+`SECURITY.md` says how the Chromium is closed off.
 
 ### Likes
 
