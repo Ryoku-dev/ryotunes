@@ -294,7 +294,9 @@ func Save(ctx context.Context, path string, kind Kind, card Card, progress func(
 		at := moments(card.Song.Loop(), videoFPS)
 		seconds := card.Song.Loop().Seconds()
 		rate := strconv.Itoa(rateFor(seconds))
-		args := []string{"-c:v", "libx264", "-preset", "veryfast", "-crf", "18", "-maxrate", rate, "-bufsize", rate, "-pix_fmt", "yuv420p", "-movflags", "+faststart", "-tag:v", "avc1"}
+		// two threads keep up with the drawing; more only take the
+		// processor from the desktop
+		args := []string{"-c:v", "libx264", "-preset", "veryfast", "-threads", "2", "-crf", "18", "-maxrate", rate, "-bufsize", rate, "-pix_fmt", "yuv420p", "-movflags", "+faststart", "-tag:v", "avc1"}
 		var inputs []string
 		var silent error
 		if card.Audio != nil {
