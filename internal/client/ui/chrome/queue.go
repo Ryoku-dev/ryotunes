@@ -405,13 +405,13 @@ func (queue *Queue) layoutResume(gtx layout.Context, e *env.Env, retry bool) lay
 	return layout.Inset{Top: e.Th.Sp.S2, Bottom: e.Th.Sp.S2}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 		return layout.Flex{Axis: layout.Vertical, Alignment: layout.Middle}.Layout(gtx,
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-				return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+				return layout.Flex{Alignment: layout.Middle, Spacing: layout.SpaceSides}.Layout(gtx,
 					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 						gtx.Constraints = layout.Exact(image.Pt(gtx.Dp(16), gtx.Dp(16)))
 						return look.Icon.ChevronDown.Layout(gtx, e.Th.R.Fg2)
 					}),
 					layout.Rigid(layout.Spacer{Width: e.Th.Sp.S1}.Layout),
-					layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
+					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 						return kit.Label{Style: e.Th.T.Caption, Color: e.Th.R.Fg2}.Layout(gtx, e.Th.Theme, hint)
 					}),
 				)
