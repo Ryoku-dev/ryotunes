@@ -103,6 +103,12 @@ func load() {
 		read(filepath.Join(dir, lang+".json"), &table)
 		// a hand fix or a locally made language beats the shipped file
 		read(filepath.Join(home("XDG_CONFIG_HOME", ".config"), "ryoku/i18n", lang+".json"), &table)
+		// this app's own sense of a word wins over the shared one
+		for word, sense := range senses {
+			if v := table[sense]; v != "" {
+				table[word] = v
+			}
+		}
 		return
 	}
 }
