@@ -3,9 +3,12 @@ package share
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -108,5 +111,28 @@ func TestLongVideosTakeFewerBits(t *testing.T) {
 	}
 	if rateFor(10) != videoRate {
 		t.Fatalf("a short video is held to %d bits a second", rateFor(10))
+	}
+}
+
+// The job keeps to half the cores, whole ones, and to all of a small processor.
+func TestJobLeavesHalfTheCoresFree(t *testing.T) {
+	if _, err := exec.LookPath("taskset"); err != nil {
+		t.Skip("no taskset")
+	}
+	for cores, want := range map[int]string{8: "chrt --idle 0 taskset --cpu-list 0,8,1,9,2,10,3,11", 2: "chrt --idle 0"} {
+		dir := t.TempDir()
+		for cpu := range cores * 2 {
+			topology := filepath.Join(dir, "cpu"+strconv.Itoa(cpu), "topology")
+			if err := os.MkdirAll(topology, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			core := cpu % cores
+			if err := os.WriteFile(filepath.Join(topology, "thread_siblings_list"), []byte(fmt.Sprintf("%d,%d\n", core, core+cores)), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if got := strings.Join(gently(dir), " "); got != want {
+			t.Errorf("%d cores: %q, want %q", cores, got, want)
+		}
 	}
 }

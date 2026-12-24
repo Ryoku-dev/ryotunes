@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -19,7 +20,7 @@ import (
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/look"
 )
 
-// A card is made in a process of its own, at low priority and, when the PC
+// A card is made in a process of its own, on spare processor time and, when the PC
 // has a second graphics chip the desktop does not use, on that one: drawing
 // hundreds of full-size frames beside the window made the whole desktop
 // stutter.
@@ -65,7 +66,8 @@ func Make(ctx context.Context, path string, kind Kind, card Card, cover image.Im
 func runJob(ctx context.Context, work job, env []string, progress func(float32)) error {
 	// this very program, even when an update has replaced its file
 	self := "/proc/" + strconv.Itoa(os.Getpid()) + "/exe"
-	cmd := exec.CommandContext(ctx, "nice", "-n", "10", self, JobFlag)
+	args := append(gently("/sys/devices/system/cpu"), self, JobFlag)
+	cmd := exec.CommandContext(ctx, args[0], args[1:]...)
 	cmd.Env = append(os.Environ(), env...)
 	// its own group, so stopping it stops the encoder too
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
@@ -106,6 +108,31 @@ func runJob(ctx context.Context, work job, env []string, progress func(float32))
 		return ErrSilent
 	}
 	return nil
+}
+
+// gently is the command that runs another out of the desktop's way: only on
+// time nothing else wants, and on half the processor's cores, both threads
+// of each, so the rest stay free. On all of them the job is no faster, and
+// one desktop frame in a hundred came late at 165 Hz. cpus is
+// /sys/devices/system/cpu.
+func gently(cpus string) []string {
+	if _, err := exec.LookPath("chrt"); err != nil {
+		return []string{"nice", "-n", "19"}
+	}
+	run := []string{"chrt", "--idle", "0"}
+	files, _ := filepath.Glob(filepath.Join(cpus, "cpu[0-9]*", "topology", "thread_siblings_list"))
+	var cores []string
+	for _, file := range files {
+		if value, err := os.ReadFile(file); err == nil {
+			if core := strings.TrimSpace(string(value)); core != "" && !slices.Contains(cores, core) {
+				cores = append(cores, core)
+			}
+		}
+	}
+	if _, err := exec.LookPath("taskset"); err != nil || len(cores) < 4 {
+		return run
+	}
+	return append(run, "taskset", "--cpu-list", strings.Join(cores[:len(cores)/2], ","))
 }
 
 // RunJob makes the one card read from in, telling out how far along it is.

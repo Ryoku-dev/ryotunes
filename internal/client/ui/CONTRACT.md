@@ -1446,8 +1446,8 @@ reduced motion it stands still.
   With no stream the video saves silent and says so. Pictures and GIFs have
   no sound: their bars follow a steady 120 a minute beat.
 - `share.Make` makes the file in a process of its own (`--make-card`, the job
-  on its stdin, progress on its stdout), at `nice` 10 and on the graphics
-  chip no screen hangs from when there is one, so the desktop keeps its
+  on its stdin, progress on its stdout), in the idle scheduling class on half
+  the cores, and on the graphics chip no screen hangs from when there is one, so the desktop keeps its
   frames. A second chip that will not draw falls back to the first.
 - `share.Frames` draws with several renderers side by side, one frame each;
   on an NVIDIA card one renderer draws six at a time in one window, because
