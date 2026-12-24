@@ -428,7 +428,15 @@ func TestClearAndForgetRemoveDiskCovers(t *testing.T) {
 	cache := New(Options{CacheDir: cacheDir, HTTPClient: server.Client()})
 	waitForArtwork(t, cache, server.URL, 96)
 	waitForPalette(t, cache, server.URL)
-	waitForArtworkFile(t, cacheDir)
+	// the palette is written last, and a write that is late makes the folder again
+	palettePath := filepath.Join(cacheDir, diskPaletteName(server.URL))
+	for written := time.Now().Add(4 * time.Second); ; time.Sleep(time.Millisecond) {
+		if _, err := os.Stat(palettePath); err == nil {
+			break
+		} else if time.Now().After(written) {
+			t.Fatal("the palette was not written to disk")
+		}
+	}
 
 	cache.Clear()
 	cache.mu.Lock()
