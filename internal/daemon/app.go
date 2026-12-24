@@ -141,8 +141,9 @@ func New(ctx context.Context, bootstrapLog *slog.Logger) (_ *App, err error) {
 		Spotify: a.Spotify, Log: log, Version: version.Version,
 		Romanize: settings.LyricsRomanize, LocalPath: local.PathFromID,
 	})
+	youtube.RemoveStaleCookieFiles()
 	a.Downloads, err = downloads.New(downloads.Options{
-		DataDir: dirs.Data, Sink: a.Bus, Searcher: youtubeDownloadSearcher{youtube: a.YouTube, spotify: a.Spotify},
+		DataDir: dirs.Data, Cookies: a.YouTube.DownloadCookieFile, Sink: a.Bus, Searcher: youtubeDownloadSearcher{youtube: a.YouTube, spotify: a.Spotify},
 		SoundCloud: soundCloudDownloadResolver{soundcloud: a.SoundCloud},
 		Lyrics:     downloadLyricsSource{lyrics: a.Lyrics}, Log: log,
 	})

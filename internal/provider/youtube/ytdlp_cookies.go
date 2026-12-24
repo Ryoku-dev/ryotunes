@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -32,6 +33,18 @@ func (c *Client) prepareYTDLPCookieFile() (string, func()) {
 		return "", func() {}
 	}
 	return path, func() { _ = os.Remove(path) }
+}
+
+// DownloadCookieFile is prepareYTDLPCookieFile for the download manager.
+func (c *Client) DownloadCookieFile() (string, func()) { return c.prepareYTDLPCookieFile() }
+
+// RemoveStaleCookieFiles deletes cookie files a crashed daemon left behind.
+// Call it before any yt-dlp run starts.
+func RemoveStaleCookieFiles() {
+	matches, _ := filepath.Glob(filepath.Join(protocol.RuntimeDir(), ytdlpCookiePrefix+"*"))
+	for _, path := range matches {
+		_ = os.Remove(path)
+	}
 }
 
 func (c *Client) ytdlpCookies() []browsercookies.Cookie {

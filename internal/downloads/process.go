@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -112,7 +113,7 @@ func (m *Manager) run(job model.DownloadEntry, running *attempt) {
 	}
 	defer os.RemoveAll(stage)
 	downloadCtx, cancelDownload := context.WithTimeout(base, 30*time.Minute)
-	stderr, err := m.download(downloadCtx, job, stage, target)
+	stderr, err := m.downloadSigned(downloadCtx, job, stage, target)
 	downloadErr := downloadCtx.Err()
 	cancelDownload()
 	if err != nil {
@@ -198,11 +199,26 @@ func createStaging(job model.DownloadEntry) (string, error) {
 	return stage, nil
 }
 
-func (m *Manager) download(ctx context.Context, job model.DownloadEntry, stage, target string) (string, error) {
+// downloadSigned runs yt-dlp signed out and, only when YouTube asks for a
+// sign-in, once more with the daemon's session so the account is used as little as possible.
+func (m *Manager) downloadSigned(ctx context.Context, job model.DownloadEntry, stage, target string) (string, error) {
+	stderr, err := m.download(ctx, job, stage, target, "")
+	if err == nil || ctx.Err() != nil || m.cookies == nil || !youtubeTarget(target) || !needsSignIn(stderr) {
+		return stderr, err
+	}
+	cookieFile, cleanup := m.cookies()
+	defer cleanup()
+	if cookieFile == "" {
+		return stderr, err
+	}
+	return m.download(ctx, job, stage, target, cookieFile)
+}
+
+func (m *Manager) download(ctx context.Context, job model.DownloadEntry, stage, target, cookieFile string) (string, error) {
 	if err := ctx.Err(); err != nil {
 		return "", err
 	}
-	command := exec.Command(m.ytdlp, buildYTDLPArgs(stage, job.Settings.Format, job.Settings.EmbedMetadata, target)...)
+	command := exec.Command(m.ytdlp, buildYTDLPArgs(stage, job.Settings.Format, job.Settings.EmbedMetadata, target, cookieFile)...)
 	command.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	devNull, err := os.Open(os.DevNull)
 	if err != nil {
@@ -266,6 +282,19 @@ func (m *Manager) download(ctx context.Context, job model.DownloadEntry, stage, 
 		return stderrTail, ctx.Err()
 	}
 	return stderrTail, waitErr
+}
+
+func youtubeTarget(target string) bool {
+	parsed, err := url.Parse(target)
+	if err != nil {
+		return false
+	}
+	host := strings.ToLower(parsed.Hostname())
+	return host == "youtube.com" || strings.HasSuffix(host, ".youtube.com") || host == "youtu.be"
+}
+
+func needsSignIn(stderr string) bool {
+	return strings.Contains(stderr, "Sign in to confirm") || strings.Contains(stderr, "--cookies")
 }
 
 func readProcessStream(reader io.Reader, lineFn func(string)) string {

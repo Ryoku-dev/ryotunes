@@ -2,11 +2,13 @@ package downloads
 
 import (
 	"bytes"
+	"context"
 	"encoding/base64"
 	"encoding/binary"
 	"image"
 	"image/color"
 	"image/png"
+	"log/slog"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -31,7 +33,7 @@ func TestBuildYTDLPArgsFormats(t *testing.T) {
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			args := buildYTDLPArgs("/tmp/stage", test.format, true, "target")
+			args := buildYTDLPArgs("/tmp/stage", test.format, true, "target", "")
 			if !containsSequence(args, test.want) {
 				t.Fatalf("argv %q does not contain %q", args, test.want)
 			}
@@ -206,4 +208,89 @@ func containsSequence(values, sequence []string) bool {
 		}
 	}
 	return false
+}
+
+const fakeYTDLP = `#!/bin/sh
+# Stands in for yt-dlp: needs --cookies to pass, records what it saw.
+cookies=""
+while [ $# -gt 0 ]; do
+  if [ "$1" = "--cookies" ]; then cookies="$2"; fi
+  echo "$1" >> "$FAKE_ARGS"
+  shift
+done
+if [ -n "$cookies" ]; then
+  stat -c %a "$cookies" > "$FAKE_MODE"
+  cp "$cookies" "$FAKE_JAR"
+  exit 0
+fi
+echo "ERROR: [youtube] abc: Sign in to confirm your age. Use --cookies-from-browser or --cookies for the authentication." >&2
+exit 1
+`
+
+func signedInFixture(t *testing.T, signedIn bool) (*Manager, map[string]string, *[]string) {
+	t.Helper()
+	dir := t.TempDir()
+	script := filepath.Join(dir, "yt-dlp")
+	if err := os.WriteFile(script, []byte(fakeYTDLP), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	files := map[string]string{
+		"FAKE_ARGS": filepath.Join(dir, "args"), "FAKE_MODE": filepath.Join(dir, "mode"), "FAKE_JAR": filepath.Join(dir, "jar"),
+	}
+	for key, value := range files {
+		t.Setenv(key, value)
+	}
+	var written []string
+	manager := &Manager{ytdlp: script, progressAt: map[string]time.Time{}, log: slog.Default()}
+	manager.cookies = func() (string, func()) {
+		if !signedIn {
+			return "", func() {}
+		}
+		path := filepath.Join(dir, "cookies.txt")
+		if err := os.WriteFile(path, []byte(".youtube.com\tTRUE\t/\tTRUE\t0\tSID\tsecret-value\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		written = append(written, path)
+		return path, func() { _ = os.Remove(path) }
+	}
+	return manager, files, &written
+}
+
+func TestSignInErrorRetriesWithSessionCookiesAndRemovesThem(t *testing.T) {
+	manager, files, written := signedInFixture(t, true)
+	job := model.DownloadEntry{ID: "job", Settings: model.DownloadSettings{Format: model.DownloadOriginal}}
+	if _, err := manager.downloadSigned(context.Background(), job, t.TempDir(), "https://www.youtube.com/watch?v=abc"); err != nil {
+		t.Fatalf("download with session: %v", err)
+	}
+	if len(*written) != 1 {
+		t.Fatalf("cookie files written = %d, want 1 (only after the sign-in error)", len(*written))
+	}
+	if _, err := os.Stat((*written)[0]); !os.IsNotExist(err) {
+		t.Fatalf("cookie file survived the job: %v", err)
+	}
+	if mode, _ := os.ReadFile(files["FAKE_MODE"]); strings.TrimSpace(string(mode)) != "600" {
+		t.Fatalf("cookie file mode = %q", mode)
+	}
+	args, _ := os.ReadFile(files["FAKE_ARGS"])
+	if strings.Contains(string(args), "secret-value") || !strings.Contains(string(args), "--cookies\n") {
+		t.Fatalf("argv leaks the session or lacks --cookies: %q", args)
+	}
+}
+
+func TestSessionCookiesAreNotUsedForOtherHostsOrWhenSignedOut(t *testing.T) {
+	manager, _, written := signedInFixture(t, true)
+	job := model.DownloadEntry{ID: "job", Settings: model.DownloadSettings{Format: model.DownloadOriginal}}
+	if _, err := manager.downloadSigned(context.Background(), job, t.TempDir(), "https://soundcloud.com/a/b"); err == nil {
+		t.Fatal("SoundCloud download must stay signed out and fail here")
+	}
+	if len(*written) != 0 {
+		t.Fatal("cookie file written for a SoundCloud item")
+	}
+	manager, _, written = signedInFixture(t, false)
+	if _, err := manager.downloadSigned(context.Background(), job, t.TempDir(), "https://www.youtube.com/watch?v=abc"); err == nil {
+		t.Fatal("signed-out download keeps today's behaviour and fails")
+	}
+	if len(*written) != 0 {
+		t.Fatal("cookie file written while signed out")
+	}
 }

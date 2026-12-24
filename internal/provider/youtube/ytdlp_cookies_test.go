@@ -243,3 +243,26 @@ func TestResolveYTDLPRetriesWithoutCookies(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestRemoveStaleCookieFilesClearsCrashLeftovers(t *testing.T) {
+	runtime := t.TempDir()
+	t.Setenv("XDG_RUNTIME_DIR", runtime)
+	dir := filepath.Join(runtime, "ryotunes")
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	stale := filepath.Join(dir, ytdlpCookiePrefix+"leftover")
+	keep := filepath.Join(dir, "ryotunesd.sock")
+	for _, path := range []string{stale, keep} {
+		if err := os.WriteFile(path, []byte("x"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	RemoveStaleCookieFiles()
+	if _, err := os.Stat(stale); !os.IsNotExist(err) {
+		t.Fatal("stale cookie file survived")
+	}
+	if _, err := os.Stat(keep); err != nil {
+		t.Fatal("unrelated runtime file was removed")
+	}
+}

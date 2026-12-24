@@ -335,7 +335,7 @@ func parseProgress(line string) (int, bool) {
 	return progress, true
 }
 
-func buildYTDLPArgs(stage string, format model.DownloadFormat, embed bool, target string) []string {
+func buildYTDLPArgs(stage string, format model.DownloadFormat, embed bool, target, cookieFile string) []string {
 	args := []string{
 		"--ignore-config", "--no-plugin-dirs", "--no-playlist", "--no-exec", "--no-continue",
 		"--newline", "--no-color", "--progress", "--progress-delta", "0.4",
@@ -358,6 +358,9 @@ func buildYTDLPArgs(stage string, format model.DownloadFormat, embed bool, targe
 	}
 	if embed {
 		args = append(args, "--embed-metadata")
+	}
+	if cookieFile != "" {
+		args = append(args, "--cookies", cookieFile)
 	}
 	return append(args, "--", target)
 }

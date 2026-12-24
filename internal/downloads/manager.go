@@ -60,6 +60,9 @@ type Options struct {
 	HTTPClient *http.Client
 	// Log receives asynchronous worker diagnostics.
 	Log *slog.Logger
+	// Cookies writes the signed-in YouTube session for one yt-dlp run and
+	// returns its path and a cleanup; a signed-out client returns "".
+	Cookies func() (string, func())
 	// YTDLP overrides the yt-dlp executable path.
 	YTDLP string
 	// FFmpeg overrides the ffmpeg executable path.
@@ -91,6 +94,7 @@ type Manager struct {
 	lyrics     LyricsSource
 	http       *http.Client
 	log        *slog.Logger
+	cookies    func() (string, func())
 	ytdlp      string
 	ffmpeg     string
 	wg         sync.WaitGroup
@@ -124,7 +128,7 @@ func New(options Options) (*Manager, error) {
 		dataDir: options.DataDir, settings: state.Settings, jobs: state.Jobs,
 		running: make(map[string]*attempt), progressAt: make(map[string]time.Time), sink: options.Sink, searcher: options.Searcher,
 		soundCloud: options.SoundCloud, lyrics: options.Lyrics, http: options.HTTPClient,
-		log: options.Log, ytdlp: options.YTDLP, ffmpeg: options.FFmpeg,
+		log: options.Log, cookies: options.Cookies, ytdlp: options.YTDLP, ffmpeg: options.FFmpeg,
 	}
 	recovered := false
 	now := time.Now().Unix()
