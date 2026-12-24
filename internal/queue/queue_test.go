@@ -646,6 +646,113 @@ func TestRadioAndContinuationDoNotDuplicateTracks(t *testing.T) {
 	}
 }
 
+func TestExtendQueueAppendsRecommendationsBeforePlaybackReachesTail(t *testing.T) {
+	p := &fakeProvider{next: tracks("b", "e", "e", "f")}
+	q, _ := testQueue(t, p, &fakeHooks{autoplay: true})
+	q.state.items = tracks("a", "b", "c", "d")
+	q.state.shuffleOrig = tracks("a", "c", "b", "d")
+	if added, err := q.ExtendQueue(t.Context()); err != nil || added != 2 {
+		t.Fatalf("added %d rows, want 2 unique recommendations", added)
+	}
+	snapshot := q.Snapshot()
+	if got := ids(snapshot.Items); !reflect.DeepEqual(got, []string{"a", "b", "c", "d", "e", "f"}) || snapshot.CurrentIndex != 0 {
+		t.Fatalf("queue = %v at %d, want unchanged playback order followed by e and f", got, snapshot.CurrentIndex)
+	}
+	if !snapshot.Items[4].Autoplay || !snapshot.Items[5].Autoplay {
+		t.Fatal("the added rows are not marked as autoplay")
+	}
+}
+
+func TestStopQueueHereKeepsPlaybackAndPreventsTailRefill(t *testing.T) {
+	p := &fakeProvider{next: tracks("suggestion")}
+	q, transport := testQueue(t, p, &fakeHooks{autoplay: true})
+	q.persist = mapPersist{}
+	q.state.items = tracks("a", "c", "b", "b", "d")
+	q.state.shuffleOrig = tracks("a", "b", "b", "c", "d")
+	q.state.repeat = model.RepeatAll
+	if err := q.StopQueueHere(2, "outdated"); err == nil {
+		t.Fatal("accepted an outdated queue row")
+	}
+	if err := q.StopQueueHere(2, "b"); err != nil {
+		t.Fatal(err)
+	}
+	snapshot := q.Snapshot()
+	if got := ids(snapshot.Items); !reflect.DeepEqual(got, []string{"a", "c", "b"}) || snapshot.CurrentIndex != 0 || transport.stopped {
+		t.Fatalf("queue = %v at %d, stopped = %v", got, snapshot.CurrentIndex, transport.stopped)
+	}
+	q.ToggleShuffle()
+	if got := ids(q.Snapshot().Items); !reflect.DeepEqual(got, []string{"a", "b", "c"}) {
+		t.Fatalf("unshuffling restored removed rows: %v", got)
+	}
+	q.mu.Lock()
+	q.state.current = 2
+	_, loops := q.nextIndexLocked(false)
+	q.mu.Unlock()
+	if loops {
+		t.Fatal("repeat wrapped after the cutoff")
+	}
+	q.mu.Lock()
+	q.state.repeat = model.RepeatOff
+	q.mu.Unlock()
+	if added, err := q.ExtendQueue(t.Context()); err != nil || added != 0 || p.nextCalls.Load() != 0 {
+		t.Fatalf("extended a stopped queue: %d rows, %d fetches", added, p.nextCalls.Load())
+	}
+	restored := &Queue{persist: q.persist}
+	restored.restore()
+	if !restored.Snapshot().StopAtEnd {
+		t.Fatal("restoring the queue lost the cutoff")
+	}
+}
+
+func TestClearQueueFromHereWaitsForExplicitResume(t *testing.T) {
+	p := &fakeProvider{next: tracks("d", "e")}
+	q, _ := testQueue(t, p, &fakeHooks{autoplay: true})
+	q.state.items = tracks("a", "b", "c")
+	if err := q.ClearQueueFromHere(1, "b"); err != nil {
+		t.Fatal(err)
+	}
+	if snapshot := q.Snapshot(); !reflect.DeepEqual(ids(snapshot.Items), []string{"a", "b"}) || snapshot.StopAtEnd {
+		t.Fatalf("clear did not retain the selected row without stopping the queue: %+v", snapshot)
+	}
+	if added, err := q.ExtendQueue(t.Context()); err != nil || added != 0 || q.extendAutoplay(t.Context()) != 0 || p.nextCalls.Load() != 0 {
+		t.Fatal("clear allowed a refill before explicit resume")
+	}
+	if got, err := q.ResumeQueue(t.Context()); err != nil || got != 2 {
+		t.Fatalf("resume appended %d songs, want 2", got)
+	}
+	if got := ids(q.Snapshot().Items); !reflect.DeepEqual(got, []string{"a", "b", "d", "e"}) {
+		t.Fatalf("resumed queue = %v", got)
+	}
+	if err := q.StopQueueHere(1, "b"); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := q.ResumeQueue(t.Context()); err != nil || got != 2 || q.Snapshot().StopAtEnd {
+		t.Fatalf("resume after stop appended %d songs; stop still set = %v", got, q.Snapshot().StopAtEnd)
+	}
+}
+
+type failingQueueNext struct{ *fakeProvider }
+
+func (failingQueueNext) Next(context.Context, model.Track, []string) ([]model.Track, error) {
+	return nil, provider.ErrOffline
+}
+
+func TestQueueRecommendationErrorsReachCallerAndKeepStopArmed(t *testing.T) {
+	p := &fakeProvider{}
+	q, _ := testQueue(t, p, &fakeHooks{autoplay: true})
+	q.registry = provider.NewRegistry(failingQueueNext{p})
+	q.state.items = tracks("a", "b")
+	if _, err := q.ExtendQueue(t.Context()); !errors.Is(err, provider.ErrOffline) {
+		t.Fatalf("fetch error = %v", err)
+	}
+	if err := q.StopQueueHere(0, "a"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := q.ResumeQueue(t.Context()); !errors.Is(err, provider.ErrOffline) || !q.Snapshot().StopAtEnd {
+		t.Fatalf("retry error = %v, cutoff armed = %v", err, q.Snapshot().StopAtEnd)
+	}
+}
+
 func TestCloseCancelsAndJoinsBackgroundWork(t *testing.T) {
 	p := &fakeProvider{blockNext: true, nextStarted: make(chan struct{})}
 	q, _ := testQueue(t, p, &fakeHooks{autoplay: true})

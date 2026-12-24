@@ -36,7 +36,7 @@ func (q *Queue) restore() {
 		items: cloneTracks(saved.Items), current: clampIndex(saved.Current, len(saved.Items)),
 		playedFrom: clampIndex(saved.PlayedFrom, len(saved.Items)), shuffleOrig: cloneTracks(saved.ShuffleOrig),
 		repeat: saved.Repeat, radioSeed: saved.RadioSeed, sourceID: cloneString(saved.SourceID),
-		sourceName: cloneString(saved.SourceName), radio: saved.Radio,
+		sourceName: cloneString(saved.SourceName), radio: saved.Radio, stopAtEnd: saved.StopAtEnd, refillPaused: saved.RefillPaused,
 	}
 	fp := fingerprint(saved)
 	q.lastBlobFP = fp
@@ -107,7 +107,7 @@ func (q *Queue) persistState() {
 	saved := savedQueue{
 		Items: cloneTracks(q.state.items), Current: q.state.current, PlayedFrom: q.state.playedFrom,
 		Repeat: q.state.repeat, ShuffleOrig: cloneTracks(q.state.shuffleOrig), RadioSeed: q.state.radioSeed,
-		SourceID: cloneString(q.state.sourceID), SourceName: cloneString(q.state.sourceName), Radio: q.state.radio,
+		SourceID: cloneString(q.state.sourceID), SourceName: cloneString(q.state.sourceName), Radio: q.state.radio, StopAtEnd: q.state.stopAtEnd, RefillPaused: q.state.refillPaused,
 	}
 	fp := fingerprint(saved)
 	writeBlob := fp != q.lastBlobFP
@@ -130,13 +130,15 @@ func (q *Queue) persistState() {
 
 func fingerprint(saved savedQueue) string {
 	projection := struct {
-		Items       []model.Track `json:"items"`
-		ShuffleOrig []model.Track `json:"shuffleOrig,omitempty"`
-		RadioSeed   string        `json:"radioSeed,omitempty"`
-		SourceID    *string       `json:"sourceId,omitempty"`
-		SourceName  *string       `json:"sourceName,omitempty"`
-		Radio       bool          `json:"radio"`
-	}{saved.Items, saved.ShuffleOrig, saved.RadioSeed, saved.SourceID, saved.SourceName, saved.Radio}
+		Items        []model.Track `json:"items"`
+		ShuffleOrig  []model.Track `json:"shuffleOrig,omitempty"`
+		RadioSeed    string        `json:"radioSeed,omitempty"`
+		SourceID     *string       `json:"sourceId,omitempty"`
+		SourceName   *string       `json:"sourceName,omitempty"`
+		Radio        bool          `json:"radio"`
+		StopAtEnd    bool          `json:"stopAtEnd,omitempty"`
+		RefillPaused bool          `json:"refillPaused,omitempty"`
+	}{saved.Items, saved.ShuffleOrig, saved.RadioSeed, saved.SourceID, saved.SourceName, saved.Radio, saved.StopAtEnd, saved.RefillPaused}
 	raw, _ := json.Marshal(projection)
 	sum := sha256.Sum256(raw)
 	return hex.EncodeToString(sum[:])
@@ -166,7 +168,7 @@ func (q *Queue) snapshotLocked() model.QueueSnapshot {
 	}
 	return model.QueueSnapshot{
 		Items: items, CurrentIndex: q.state.current, PlayedFrom: q.state.playedFrom,
-		Shuffle: q.state.shuffleOrig != nil, Repeat: q.state.repeat, SourceName: cloneString(q.state.sourceName),
+		Shuffle: q.state.shuffleOrig != nil, Repeat: q.state.repeat, SourceName: cloneString(q.state.sourceName), StopAtEnd: q.state.stopAtEnd, RefillPaused: q.state.refillPaused,
 	}
 }
 

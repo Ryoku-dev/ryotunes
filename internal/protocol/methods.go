@@ -89,6 +89,8 @@ const (
 	MethodGetProvider = "get_provider"
 	// MethodGetQueue returns the complete queue.
 	MethodGetQueue = "get_queue"
+	// MethodExtendQueue appends one batch of recommendations when autoplay permits.
+	MethodExtendQueue = "extend_queue"
 	// MethodGetSCUser returns a SoundCloud user page.
 	MethodGetSCUser = "get_sc_user"
 	// MethodGetSettings returns legacy string settings.
@@ -192,6 +194,10 @@ const (
 	MethodRemoveFromPlaylist = "remove_from_playlist"
 	// MethodRemoveFromQueue removes a queue row.
 	MethodRemoveFromQueue = "remove_from_queue"
+	// MethodStopQueueHere removes the tail after a selected row.
+	MethodStopQueueHere      = "stop_queue_here"
+	MethodClearQueueFromHere = "clear_queue_from_here"
+	MethodResumeQueue        = "resume_queue"
 	// MethodRemoveLocalFolder removes a local scan root.
 	MethodRemoveLocalFolder = "remove_local_folder"
 	// MethodRetryDownload retries a terminal download.
@@ -311,6 +317,7 @@ var Methods = []Method{
 	def[ClearCachesParams, ClearCachesResult](MethodClearCaches, "Clear playback and lyrics caches."),
 	def[Null, Null](MethodClearDownloadHistory, "Remove terminal download history."),
 	def[Null, Null](MethodClearQueued, "Remove manually queued tracks."),
+	def[StopQueueParams, Null](MethodClearQueueFromHere, "Clear the tail and pause queue refills."),
 	def[CreatePlaylistParams, PlaylistIDResult](MethodCreatePlaylist, "Create a playlist."),
 	def[EqualizerPresetParams, []model.EQPreset](MethodDeleteEqualizerPreset, "Remove a saved equalizer preset."),
 	def[PlaylistIDParams, Null](MethodDeletePlaylist, "Delete a playlist."),
@@ -318,6 +325,7 @@ var Methods = []Method{
 	def[EditPlaylistDetailsParams, Null](MethodEditPlaylistDetails, "Edit playlist metadata."),
 	def[EnqueueCollectionParams, model.DownloadCollectionResult](MethodEnqueueCollection, "Queue a collection for download."),
 	def[EnqueueDownloadParams, model.DownloadEntry](MethodEnqueueDownload, "Queue one track for download."),
+	def[Null, int](MethodExtendQueue, "Append one batch of autoplay recommendations and return the number added."),
 	def[PathParams, model.LocalLibrary](MethodExcludeLocalFolder, "Hide a subfolder of a watched music folder."),
 	def[ExportPlaylistFileParams, bool](MethodExportPlaylistFile, "Write a portable playlist file."),
 	def[Null, model.Account](MethodGetAccount, "Return the YouTube account snapshot."),
@@ -395,6 +403,7 @@ var Methods = []Method{
 	def[RemoveFromPlaylistParams, Null](MethodRemoveFromPlaylist, "Remove a playlist row."),
 	def[IndexParams, Null](MethodRemoveFromQueue, "Remove a queue row."),
 	def[PathParams, model.LocalLibrary](MethodRemoveLocalFolder, "Remove a local scan root."),
+	def[Null, int](MethodResumeQueue, "Resume refills and request more songs."),
 	def[DownloadIDParams, model.DownloadEntry](MethodRetryDownload, "Retry a terminal download."),
 	def[Null, Null](MethodRyokuThemeTokens, "Report that palette tokens are client-owned."),
 	def[EqualizerPresetParams, []model.EQPreset](MethodSaveEqualizerPreset, "Save the current equalizer curve under a name."),
@@ -420,6 +429,7 @@ var Methods = []Method{
 	def[SetRepeatParams, Null](MethodSetRepeat, "Change repeat mode."),
 	def[SetSettingParams, Null](MethodSetSetting, "Write one renderer-visible setting."),
 	def[SetStopAfterCurrentParams, Null](MethodSetStopAfterCurrent, "Change the one-shot stop flag."),
+	def[StopQueueParams, Null](MethodStopQueueHere, "End the current queue after the selected row."),
 	def[SetVolumeParams, Null](MethodSetVolume, "Change volume percent."),
 	def[Null, Null](MethodShow, "Raise or launch the client."),
 	def[Null, AuthFlowResult](MethodSignIn, "Begin YouTube authorization and return its browser URL."),

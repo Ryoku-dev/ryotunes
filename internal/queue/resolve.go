@@ -237,7 +237,7 @@ func (q *Queue) playIndexAt(ctx context.Context, index int, paused bool, positio
 		q.updatePlaying()
 		q.persistState()
 		q.start(func(ctx context.Context) { q.prime(ctx, gen) })
-		q.start(func(ctx context.Context) { q.extendAutoplayFrom(ctx, &gen) })
+		q.start(func(ctx context.Context) { q.extendAutoplayFrom(ctx, autoplayNearTail, &gen) })
 		return nil
 	}
 }
@@ -444,37 +444,71 @@ func (q *Queue) prime(ctx context.Context, generation uint64) {
 	}
 }
 
+type autoplayMode uint8
+
+const (
+	autoplayNearTail autoplayMode = iota
+	autoplayOnDemand
+	autoplayResume
+)
+
 func (q *Queue) extendAutoplay(ctx context.Context) int {
-	return q.extendAutoplayFrom(ctx, nil)
+	added, _ := q.extendAutoplayFrom(ctx, autoplayNearTail, nil)
+	return added
 }
 
-func (q *Queue) extendAutoplayFrom(ctx context.Context, startGeneration *uint64) int {
+// ExtendQueue appends one batch when a listener reaches the end of the visible queue.
+func (q *Queue) ExtendQueue(ctx context.Context) (int, error) {
+	return q.extendAutoplayFrom(ctx, autoplayOnDemand, nil)
+}
+
+// ResumeQueue lifts a cutoff and requests one batch, without changing autoplay or repeat settings.
+func (q *Queue) ResumeQueue(ctx context.Context) (int, error) {
+	return q.extendAutoplayFrom(ctx, autoplayResume, nil)
+}
+
+func (q *Queue) extendAutoplayFrom(ctx context.Context, mode autoplayMode, startGeneration *uint64) (added int, err error) {
 	q.mu.Lock()
 	gen := q.generation
-	if (startGeneration != nil && *startGeneration != gen) || (q.autoplayFetch != nil && *q.autoplayFetch == gen) {
+	paused := q.state.stopAtEnd || q.state.refillPaused
+	resume := mode == autoplayResume
+	stale := startGeneration != nil && *startGeneration != gen
+	fetching := q.autoplayFetch != nil && *q.autoplayFetch == gen
+	if ctx.Err() != nil || stale || fetching || resume != paused || len(q.state.items) == 0 || q.hooks == nil || !resume && !q.wantsAutoplayLocked() || q.streamClient == "radio" {
 		q.mu.Unlock()
-		return 0
+		return 0, ctx.Err()
 	}
-	if ctx.Err() != nil || q.hooks == nil || !q.hooks.Autoplay() || q.state.repeat != model.RepeatOff || len(q.state.items) == 0 || q.streamClient == "radio" {
+	defer func() {
+		q.mu.Lock()
+		// A failed resume keeps its cutoff armed for retry.
+		emptyResume := resume && err == nil && added == 0 && q.generation == gen
+		if emptyResume {
+			q.state.stopAtEnd, q.state.refillPaused = false, false
+		}
+		if q.autoplayFetch == &gen {
+			q.autoplayFetch = nil
+		}
 		q.mu.Unlock()
-		return 0
-	}
+		if emptyResume {
+			q.changed()
+		}
+	}()
 	seed := q.state.items[len(q.state.items)-1]
 	// A picked song seeds its own radio even when manual rows follow it, once:
 	// going back to it later must not add another batch.
 	hasRadio := slices.ContainsFunc(q.state.items, func(item model.Track) bool { return item.Autoplay })
 	if startGeneration != nil && !hasRadio && q.state.current == 0 && q.state.radioSeed == q.state.items[0].VideoID {
 		seed = q.state.items[0]
-	} else if len(q.state.items)-q.targetLocked() > 2 {
+	} else if mode == autoplayNearTail && len(q.state.items)-q.targetLocked() > 2 {
 		q.mu.Unlock()
-		return 0
+		return 0, nil
 	}
 	// Keep explicit local collections finite, but continue single-song playback.
 	kind := model.ProviderOf(seed.VideoID)
 	single := len(q.state.items) == 1 || q.state.sourceID == nil && q.state.radioSeed == q.state.items[0].VideoID
 	if kind == model.ProviderRadio || kind == model.ProviderLocal && !single {
 		q.mu.Unlock()
-		return 0
+		return 0, nil
 	}
 	played := make([]string, 0, len(q.state.items))
 	for _, item := range q.state.items {
@@ -482,25 +516,21 @@ func (q *Queue) extendAutoplayFrom(ctx context.Context, startGeneration *uint64)
 	}
 	q.autoplayFetch = &gen
 	q.mu.Unlock()
-	defer func() {
-		q.mu.Lock()
-		if q.autoplayFetch == &gen {
-			q.autoplayFetch = nil
-		}
-		q.mu.Unlock()
-	}()
 	p, ok := q.registry.ForTrack(seed.VideoID)
 	if !ok {
-		return 0
+		return 0, nil
 	}
 	items, err := p.Next(ctx, seed, played)
 	if err != nil {
-		return 0
+		if mode == autoplayNearTail {
+			return 0, nil
+		}
+		return 0, err
 	}
 	q.mu.Lock()
-	if q.generation != gen || q.state.repeat != model.RepeatOff || !q.hooks.Autoplay() || ctx.Err() != nil || q.streamClient == "radio" {
+	if q.generation != gen || !resume && !q.wantsAutoplayLocked() || ctx.Err() != nil || q.streamClient == "radio" {
 		q.mu.Unlock()
-		return 0
+		return 0, ctx.Err()
 	}
 	existing := make(map[string]struct{}, len(q.state.items))
 	for _, item := range q.state.items {
@@ -524,17 +554,27 @@ func (q *Queue) extendAutoplayFrom(ctx context.Context, startGeneration *uint64)
 	}
 	if len(appendItems) == 0 {
 		q.mu.Unlock()
-		return 0
+		return 0, nil
+	}
+	if resume {
+		q.state.stopAtEnd, q.state.refillPaused = false, false
 	}
 	if q.state.shuffleOrig != nil {
 		q.state.shuffleOrig = append(q.state.shuffleOrig, appendItems...)
-		q.rng.Shuffle(len(appendItems), func(i, j int) { appendItems[i], appendItems[j] = appendItems[j], appendItems[i] })
+		// rows the listener is looking at stay where they were added
+		if mode == autoplayNearTail {
+			q.rng.Shuffle(len(appendItems), func(i, j int) { appendItems[i], appendItems[j] = appendItems[j], appendItems[i] })
+		}
 	}
 	q.state.items = append(q.state.items, appendItems...)
 	q.mu.Unlock()
 	q.changed()
 	q.start(func(ctx context.Context) { q.prime(ctx, gen) })
-	return len(appendItems)
+	return len(appendItems), nil
+}
+
+func (q *Queue) wantsAutoplayLocked() bool {
+	return q.hooks.Autoplay() && q.state.repeat == model.RepeatOff
 }
 
 // Stream resolves a track's audio as playback would, a download first, for

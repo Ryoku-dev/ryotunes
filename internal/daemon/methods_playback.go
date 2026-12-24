@@ -29,11 +29,15 @@ func init() {
 	register(protocol.MethodPlayNext, typed(playNext))
 	register(protocol.MethodMoveInQueue, typed(moveInQueue))
 	register(protocol.MethodRemoveFromQueue, typed(removeFromQueue))
+	register(protocol.MethodStopQueueHere, typed(stopQueueHere))
+	register(protocol.MethodClearQueueFromHere, typed(clearQueueFromHere))
+	register(protocol.MethodResumeQueue, typed(resumeQueue))
 	register(protocol.MethodClearQueued, typed(clearQueued))
 	register(protocol.MethodPrefetchStream, typed(prefetchStream))
 	register(protocol.MethodGetStream, typed(getStream))
 	register(protocol.MethodGetPlayback, typed(getPlayback))
 	register(protocol.MethodGetQueue, typed(getQueue))
+	register(protocol.MethodExtendQueue, typed(extendQueue))
 	register(protocol.MethodSetPlaybackParams, typed(setPlaybackParams))
 	register(protocol.MethodSetAudioFx, typed(setAudioFx))
 	register(protocol.MethodGetAudioFx, typed(getAudioFx))
@@ -126,6 +130,15 @@ func moveInQueue(_ context.Context, a *App, p protocol.MoveInQueueParams) (proto
 func removeFromQueue(_ context.Context, a *App, p protocol.IndexParams) (protocol.Null, error) {
 	return protocol.Null{}, a.Queue.RemoveFromQueue(p.Index)
 }
+func stopQueueHere(_ context.Context, a *App, p protocol.StopQueueParams) (protocol.Null, error) {
+	return protocol.Null{}, a.Queue.StopQueueHere(p.Index, p.VideoID)
+}
+func clearQueueFromHere(_ context.Context, a *App, p protocol.StopQueueParams) (protocol.Null, error) {
+	return protocol.Null{}, a.Queue.ClearQueueFromHere(p.Index, p.VideoID)
+}
+func resumeQueue(ctx context.Context, a *App, _ protocol.Null) (int, error) {
+	return a.Queue.ResumeQueue(ctx)
+}
 func clearQueued(_ context.Context, a *App, _ protocol.Null) (protocol.Null, error) {
 	a.Queue.ClearQueued()
 	return protocol.Null{}, nil
@@ -179,6 +192,9 @@ func getPlayback(_ context.Context, a *App, _ protocol.Null) (model.PlaybackSnap
 }
 func getQueue(_ context.Context, a *App, _ protocol.Null) (model.QueueSnapshot, error) {
 	return a.Queue.Snapshot(), nil
+}
+func extendQueue(ctx context.Context, a *App, _ protocol.Null) (int, error) {
+	return a.Queue.ExtendQueue(ctx)
 }
 func setPlaybackParams(_ context.Context, a *App, p model.PlaybackParams) (protocol.Null, error) {
 	fx := a.Player.Fx()

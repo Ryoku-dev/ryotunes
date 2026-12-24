@@ -453,6 +453,45 @@ func (q *Queue) RemoveFromQueue(index int) error {
 	return nil
 }
 
+// StopQueueHere retains the selected row and makes the shortened queue finite.
+func (q *Queue) StopQueueHere(index int, videoID string) error {
+	return q.trimAfter(index, videoID, true)
+}
+
+// ClearQueueFromHere removes the tail and waits for the listener to resume refills.
+func (q *Queue) ClearQueueFromHere(index int, videoID string) error {
+	return q.trimAfter(index, videoID, false)
+}
+
+func (q *Queue) trimAfter(index int, videoID string, stop bool) error {
+	q.mu.Lock()
+	if index < 0 || index >= len(q.state.items) || index < q.state.current || videoID == "" || q.state.items[index].VideoID != videoID {
+		q.mu.Unlock()
+		return errors.New("That queue row is no longer current or upcoming")
+	}
+	q.state.items = slices.Delete(q.state.items, index+1, len(q.state.items))
+	if q.state.shuffleOrig != nil {
+		kept := make(map[string]int, len(q.state.items))
+		for _, item := range q.state.items {
+			kept[item.VideoID]++
+		}
+		q.state.shuffleOrig = slices.DeleteFunc(q.state.shuffleOrig, func(item model.Track) bool {
+			if kept[item.VideoID] == 0 {
+				return true
+			}
+			kept[item.VideoID]--
+			return false
+		})
+	}
+	q.state.stopAtEnd, q.state.refillPaused = stop, !stop
+	q.generation++
+	gen := q.generation
+	q.mu.Unlock()
+	q.reprime(gen)
+	q.changed()
+	return nil
+}
+
 // ClearQueued removes all upcoming manually queued rows.
 func (q *Queue) ClearQueued() {
 	q.mu.Lock()

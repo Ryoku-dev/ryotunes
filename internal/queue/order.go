@@ -200,6 +200,9 @@ func (q *Queue) nextIndexLocked(manual bool) (int, bool) {
 	if manual {
 		from = q.targetLocked()
 	}
+	if q.state.stopAtEnd && from+1 >= len(q.state.items) {
+		return 0, false
+	}
 	autoplay := manual || q.hooks != nil && q.hooks.Autoplay()
 	for i := from + 1; i < len(q.state.items); i++ {
 		if autoplay || !q.state.items[i].Autoplay {
