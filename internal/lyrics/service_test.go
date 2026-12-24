@@ -2,6 +2,7 @@ package lyrics
 
 import (
 	"context"
+	"io"
 	"net/http"
 	"strings"
 	"sync"
@@ -129,5 +130,29 @@ func TestRomanizationDoesNotMutateCachedSource(t *testing.T) {
 	}
 	if cache.records["song"].lyrics.Lines[0].Romanized != nil {
 		t.Fatal("romanized reading leaked into cached source")
+	}
+}
+
+type refusingLyricist struct{}
+
+func (refusingLyricist) Lyrics(context.Context, model.Track) (*model.Lyrics, error) {
+	return nil, provider.ErrUnavailable
+}
+
+func TestSpotifyLyricsFallBackToThePublicCatalogues(t *testing.T) {
+	t.Setenv("RYOTUNES_LYRICS_ONLY", "")
+	client := &http.Client{Transport: roundTripFunc(func(request *http.Request) (*http.Response, error) {
+		answer := &http.Response{StatusCode: http.StatusNotFound, Status: "404 Not Found", Body: http.NoBody, Header: make(http.Header)}
+		if request.URL.Host == "lrclib.net" && strings.HasSuffix(request.URL.Path, "/get") {
+			body := `{"trackName":"Song","artistName":"Artist","duration":180,"syncedLyrics":"[00:01.00] found"}`
+			answer.StatusCode, answer.Status, answer.Body = http.StatusOK, "200 OK", io.NopCloser(strings.NewReader(body))
+		}
+		return answer, nil
+	})}
+	service := New(Options{HTTPClient: client, Spotify: refusingLyricist{}, Settings: provider.MapKV{string(model.SettingLyricsBoidu): "false"}})
+	duration := 180.0
+	lyrics, err := service.Get(context.Background(), Request{VideoID: "spotify:track:x", Title: "Song", Artists: "Artist", Duration: &duration})
+	if err != nil || lyrics == nil || lyrics.Lines[0].Text != "found" {
+		t.Fatalf("lyrics = %v, %v", lyrics, err)
 	}
 }

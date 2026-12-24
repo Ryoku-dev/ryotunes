@@ -2,7 +2,11 @@ package spotify
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
 	"fmt"
+	"io"
+	"net/http"
 	"net/url"
 	"sort"
 	"strconv"
@@ -308,12 +312,11 @@ func (p *Spotify) personalHome(ctx context.Context) (model.Feed, error) {
 		return model.Feed{}, err
 	}
 	var data struct {
-		Home *struct {
-			SectionContainer pfBrowseContainer `json:"sectionContainer"`
-		} `json:"home"`
+		Home *pfHome `json:"home"`
 	}
 	variables := map[string]any{
 		"timeZone":               homeTimeZone(),
+		"sp_t":                   "", // the web player's cookie: Spotify wants the field, not a value
 		"facet":                  "",
 		"sectionItemsLimit":      20,
 		"homeEndUserIntegration": "INTEGRATION_WEB_PLAYER",
@@ -321,10 +324,29 @@ func (p *Spotify) personalHome(ctx context.Context) (model.Feed, error) {
 	if err := p.pathfinderQuery(ctx, sess, "home", variables, &data); err != nil {
 		return model.Feed{}, mapProviderError(err)
 	}
-	if data.Home == nil {
-		return model.Feed{}, fmt.Errorf("home Pathfinder response has no home")
+	return data.Home.feed()
+}
+
+type pfHome struct {
+	Type     string `json:"__typename"`
+	Greeting struct {
+		Label string `json:"transformedLabel"`
+	} `json:"greeting"`
+	SectionContainer pfBrowseContainer `json:"sectionContainer"`
+}
+
+// feed is the home as shelves. Spotify reports a refused query as a home of
+// another type, with no sections and no error.
+func (home *pfHome) feed() (model.Feed, error) {
+	if home == nil || home.Type != "HomeResponsePayload" {
+		return model.Feed{}, errors.New("Spotify sent no home")
 	}
-	return model.Feed{Sections: browseShelves(data.Home.SectionContainer.Sections.Items)}, nil
+	shelves := browseShelves(home.SectionContainer.Sections.Items)
+	if len(shelves) > 0 && shelves[0].Title == "" {
+		// the shortcuts at the top stand under the greeting
+		shelves[0].Title = home.Greeting.Label
+	}
+	return model.Feed{Sections: shelves}, nil
 }
 
 // homeTimeZone is the local IANA zone for the home greeting; Etc/UTC when unnamed.
@@ -494,17 +516,9 @@ func (p *Spotify) searchTracks(ctx context.Context, query string) ([]model.Track
 	if err != nil {
 		return nil, err
 	}
-	resolved, err := sess.Spclient().ContextResolve(ctx, "spotify:search:"+url.QueryEscape(query))
+	uris, err := searchTrackURIs(ctx, sess.Spclient(), query)
 	if err != nil {
 		return nil, mapProviderError(err)
-	}
-	var uris []string
-	for _, page := range resolved.GetPages() {
-		for _, track := range page.GetTracks() {
-			if strings.HasPrefix(track.GetUri(), "spotify:track:") {
-				uris = append(uris, track.GetUri())
-			}
-		}
 	}
 	known, err := p.trackMetadata(ctx, sess.Spclient(), uris)
 	if err != nil {
@@ -517,6 +531,38 @@ func (p *Spotify) searchTracks(ctx context.Context, query string) ([]model.Track
 		}
 	}
 	return items, nil
+}
+
+// searchTrackURIs lists the songs of a search context. go-librespot's own
+// ContextResolve refuses search contexts, though Spotify still answers them.
+func searchTrackURIs(ctx context.Context, sp spclientRequester, query string) ([]string, error) {
+	resp, err := sp.Request(ctx, http.MethodGet, "/context-resolve/v1/spotify:search:"+url.QueryEscape(query), nil, nil, nil)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("Spotify search status %d", resp.StatusCode)
+	}
+	var found struct {
+		Pages []struct {
+			Tracks []struct {
+				URI string `json:"uri"`
+			} `json:"tracks"`
+		} `json:"pages"`
+	}
+	if err := json.NewDecoder(io.LimitReader(resp.Body, 8<<20)).Decode(&found); err != nil {
+		return nil, err
+	}
+	var uris []string
+	for _, page := range found.Pages {
+		for _, track := range page.Tracks {
+			if strings.HasPrefix(track.URI, "spotify:track:") {
+				uris = append(uris, track.URI)
+			}
+		}
+	}
+	return uris, nil
 }
 
 // TrackByURI reads one track's full metadata. A pasted link carries only the

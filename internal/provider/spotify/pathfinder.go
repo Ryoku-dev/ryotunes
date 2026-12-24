@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/devgianlu/go-librespot/session"
+	"github.com/ryoku-dev/ryotunes/internal/version"
 )
 
 // A variable so tests can point the query at a local Pathfinder.
@@ -113,6 +114,21 @@ func (p *Spotify) TrackDurationMS(ctx context.Context, id string) (int64, error)
 	return 0, fmt.Errorf("track response has no duration")
 }
 
+// webHeaders signs a request to the web player's API. Spotify answers 403 to a
+// request with a library's default name, so every one says who is asking.
+func (p *Spotify) webHeaders(req *http.Request, token string) {
+	req.Header.Set("Accept", "application/json")
+	req.Header.Set("User-Agent", "Mozilla/5.0 (compatible; Ryotunes/"+version.Version+")")
+	req.Header.Set("app-platform", "WebPlayer")
+	req.Header.Set("Authorization", "Bearer "+token)
+	p.mu.RLock()
+	clientToken := p.clientToken
+	p.mu.RUnlock()
+	if clientToken != "" {
+		req.Header.Set("Client-Token", clientToken)
+	}
+}
+
 func (p *Spotify) sendPathfinder(ctx context.Context, sess *session.Session, operation, hash string, variables, target any) error {
 	body, err := json.Marshal(map[string]any{
 		"operationName": operation, "variables": variables,
@@ -134,17 +150,9 @@ func (p *Spotify) sendPathfinder(ctx context.Context, sess *session.Session, ope
 	if err != nil {
 		return err
 	}
-	req.Header.Set("Accept", "application/json")
 	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("app-platform", "WebPlayer")
 	req.Header.Set("spotify-app-version", "896000000")
-	req.Header.Set("Authorization", "Bearer "+token)
-	p.mu.RLock()
-	clientToken := p.clientToken
-	p.mu.RUnlock()
-	if clientToken != "" {
-		req.Header.Set("Client-Token", clientToken)
-	}
+	p.webHeaders(req, token)
 	resp, err := p.http.Do(req)
 	if err != nil {
 		return fmt.Errorf("cannot request %s from Pathfinder: %w", operation, err)

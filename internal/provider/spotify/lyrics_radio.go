@@ -31,6 +31,9 @@ type colorLyricsAnswer struct {
 	} `json:"lyrics"`
 }
 
+// A variable so tests can point the request at a local server.
+var lyricsHost = "https://spclient.wg.spotify.com"
+
 // Lyrics implements provider.Lyricist using Spotify colour-lyrics.
 func (p *Spotify) Lyrics(ctx context.Context, track model.Track) (*model.Lyrics, error) {
 	bare, err := bareID(track.VideoID, "track")
@@ -45,17 +48,9 @@ func (p *Spotify) Lyrics(ctx context.Context, track model.Track) (*model.Lyrics,
 	if err != nil {
 		return nil, mapProviderError(err)
 	}
-	endpoint := "https://spclient.wg.spotify.com/color-lyrics/v2/track/" + url.PathEscape(bare) + "?format=json&vocalRemoval=false&market=from_token"
+	endpoint := lyricsHost + "/color-lyrics/v2/track/" + url.PathEscape(bare) + "?format=json&vocalRemoval=false&market=from_token"
 	req, _ := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
-	req.Header.Set("Accept", "application/json")
-	req.Header.Set("app-platform", "WebPlayer")
-	req.Header.Set("Authorization", "Bearer "+token)
-	p.mu.RLock()
-	clientToken := p.clientToken
-	p.mu.RUnlock()
-	if clientToken != "" {
-		req.Header.Set("Client-Token", clientToken)
-	}
+	p.webHeaders(req, token)
 	resp, err := p.http.Do(req)
 	if err != nil {
 		return nil, mapProviderError(err)

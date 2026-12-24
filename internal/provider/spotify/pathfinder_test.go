@@ -453,3 +453,18 @@ func TestPathfinderQueryStaleRejectionTriesRegistry(t *testing.T) {
 		t.Fatalf("hashes tried = %v, want %v", *seen, want)
 	}
 }
+
+// Spotify answers 403 to requests under a library's default name, which took
+// Home, artists, search and lyrics away at once.
+func TestWebRequestsSayWhoIsAsking(t *testing.T) {
+	p := &Spotify{clientToken: "client"}
+	req, _ := http.NewRequest(http.MethodGet, "https://example.invalid", nil)
+	p.webHeaders(req, "token")
+	agent := req.Header.Get("User-Agent")
+	if !strings.HasPrefix(agent, "Mozilla/5.0 (compatible; Ryotunes/") {
+		t.Fatalf("User-Agent = %q", agent)
+	}
+	if req.Header.Get("Authorization") != "Bearer token" || req.Header.Get("Client-Token") != "client" {
+		t.Fatal("the request is not signed")
+	}
+}

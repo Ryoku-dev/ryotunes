@@ -31,7 +31,8 @@ func TestBrowseCardKeepsSpotifyPagePrefix(t *testing.T) {
 // The personal home maps its sections through the browse card mapper, including
 // the tracks and artists a "Recently played" shelf holds.
 func TestHomeShelvesMapPersonalSections(t *testing.T) {
-	body := `{"home":{"sectionContainer":{"sections":{"items":[
+	body := `{"home":{"__typename":"HomeResponsePayload","greeting":{"transformedLabel":"Good evening"},"sectionContainer":{"sections":{"items":[
+		{"data":{},"sectionItems":{"items":[{"content":{"data":{"__typename":"Playlist","uri":"spotify:playlist:p1","name":"Daily"}}}]}},
 		{"data":{"title":{"transformedLabel":"Recently played"}},"sectionItems":{"items":[
 			{"uri":"spotify:track:t1","content":{"data":{"__typename":"Track","uri":"spotify:track:t1","name":"Stone in the water","artists":{"items":[{"uri":"spotify:artist:a1","profile":{"name":"Kite Assembly"}}]},"albumOfTrack":{"coverArt":{"sources":[{"url":"https://img/c","height":300}]}},"duration":{"totalMilliseconds":198000}}}},
 			{"uri":"spotify:album:al1","content":{"data":{"__typename":"Album","uri":"spotify:album:al1","name":"Mineral lines","coverArt":{"sources":[{"url":"https://img/a","height":300}]},"artists":{"items":[{"uri":"spotify:artist:a1","profile":{"name":"Kite Assembly"}}]}}}}
@@ -41,20 +42,23 @@ func TestHomeShelvesMapPersonalSections(t *testing.T) {
 		]}}
 	]}}}}`
 	var data struct {
-		Home *struct {
-			SectionContainer pfBrowseContainer `json:"sectionContainer"`
-		} `json:"home"`
+		Home *pfHome `json:"home"`
 	}
 	if err := json.Unmarshal([]byte(body), &data); err != nil {
 		t.Fatal(err)
 	}
-	if data.Home == nil {
-		t.Fatal("home response has no home")
+	feed, err := data.Home.feed()
+	if err != nil {
+		t.Fatal(err)
 	}
-	shelves := browseShelves(data.Home.SectionContainer.Sections.Items)
-	if len(shelves) != 2 {
-		t.Fatalf("shelves = %d, want 2", len(shelves))
+	shelves := feed.Sections
+	if len(shelves) != 3 {
+		t.Fatalf("shelves = %d, want 3", len(shelves))
 	}
+	if shelves[0].Title != "Good evening" || shelves[0].Items[0].ID != "spotify:playlist:p1" {
+		t.Fatalf("shortcuts = %+v", shelves[0])
+	}
+	shelves = shelves[1:]
 	if shelves[0].Title != "Recently played" || len(shelves[0].Items) != 2 {
 		t.Fatalf("recently played = %+v", shelves[0])
 	}
@@ -65,6 +69,14 @@ func TestHomeShelvesMapPersonalSections(t *testing.T) {
 	artist := shelves[1].Items[0]
 	if artist.Kind != "artist" || artist.ID != "spotify:artist:a1" || artist.Thumbnail == nil {
 		t.Fatalf("artist card = %+v, want a portrait", artist)
+	}
+}
+
+// Spotify refuses a home query it no longer understands with a home of another
+// type and no error. Taking that for an empty home hid the personal one.
+func TestARefusedHomeIsAnError(t *testing.T) {
+	if feed, err := (&pfHome{Type: "GenericError"}).feed(); err == nil {
+		t.Fatalf("a refused home read as %+v", feed)
 	}
 }
 

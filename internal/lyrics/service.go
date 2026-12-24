@@ -213,17 +213,6 @@ func (s *Service) fetch(ctx context.Context, req Request, forced string) (fetchO
 	}
 
 	track := trackFromRequest(req)
-	if model.ProviderOf(req.VideoID) == model.ProviderSpotify {
-		if s.spotify == nil {
-			return fetchOutcome{}, nil
-		}
-		lyrics, err := s.spotify.Lyrics(ctx, track)
-		if errors.Is(err, provider.ErrNotFound) || errors.Is(err, provider.ErrUnsupported) {
-			return fetchOutcome{definitive: true}, nil
-		}
-		return fetchOutcome{lyrics: lyrics, definitive: err == nil}, err
-	}
-
 	var errs []error
 	var plain []*model.Lyrics
 	takePlain := func(lyrics *model.Lyrics) {
@@ -242,6 +231,20 @@ func (s *Service) fetch(ctx context.Context, req Request, forced string) (fetchO
 		return false
 	}
 	definitive := false
+
+	// Spotify's own lyrics fit its recording best; the public catalogues fill in.
+	if s.spotify != nil && model.ProviderOf(req.VideoID) == model.ProviderSpotify {
+		spotifyCtx, cancel := context.WithTimeout(ctx, tier2Timeout)
+		lyrics, err := s.spotify.Lyrics(spotifyCtx, track)
+		cancel()
+		if err != nil && !errors.Is(err, provider.ErrNotFound) && !errors.Is(err, provider.ErrUnsupported) {
+			s.log.Info("Spotify lyrics failed, asking the public catalogues", "track_id", req.VideoID, "error", err)
+			errs = append(errs, fmt.Errorf("Spotify: %w", err))
+		}
+		if timed(lyrics) {
+			return fetchOutcome{lyrics: lyrics, definitive: true}, nil
+		}
+	}
 
 	boiduEnabled := true
 	if s.settings != nil {

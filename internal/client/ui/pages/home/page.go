@@ -3,6 +3,7 @@ package home
 import (
 	"image"
 	"strings"
+	"time"
 
 	"gioui.org/layout"
 	"gioui.org/op"
@@ -18,10 +19,14 @@ import (
 	"github.com/ryoku-dev/ryotunes/internal/model"
 )
 
+// feedAge is how long Home shows the same picks.
+const feedAge = 30 * time.Minute
+
 type page struct {
 	scroll look.Scroller
 
 	started       bool
+	fetchedAt     time.Time
 	loading       bool
 	loaded        bool
 	errorText     string
@@ -153,6 +158,11 @@ func (p *page) Layout(gtx layout.Context, e *env.Env) layout.Dimensions {
 	} else if p.sessionKey != session && !p.loading {
 		p.reset(session)
 		p.fetchAll(e)
+	} else if p.stale(gtx.Now) {
+		p.fetchAll(e)
+	}
+	if p.loading {
+		p.fetchedAt = gtx.Now
 	}
 
 	children := p.content(e, snapshot)
@@ -178,6 +188,12 @@ func (p *page) Layout(gtx layout.Context, e *env.Env) layout.Dimensions {
 			return layout.Inset{Right: inset, Bottom: bottom, Left: inset}.Layout(gtx, children[index])
 		})
 	})
+}
+
+// stale reports picks old enough to ask again: an app that stays open for days
+// gets the day's too, but never under someone who is reading further down.
+func (p *page) stale(now time.Time) bool {
+	return p.loaded && !p.loading && p.activeChip == 0 && p.scroll.Progress() <= 0 && now.Sub(p.fetchedAt) > feedAge
 }
 
 func (p *page) reset(session homeSessionKey) {

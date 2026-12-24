@@ -3,6 +3,7 @@ package home
 import (
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/env"
 	"github.com/ryoku-dev/ryotunes/internal/model"
@@ -100,5 +101,17 @@ func TestFinishChipFailureRevertsSelectionAndKeepsContent(t *testing.T) {
 	}
 	if message != "Could not load Workout" {
 		t.Fatalf("toast = %q, want %q", message, "Could not load Workout")
+	}
+}
+
+func TestHomeAsksForNewPicksOnceTheyAreOld(t *testing.T) {
+	now := time.Unix(3000, 0)
+	p := &page{loaded: true, fetchedAt: now}
+	if p.stale(now.Add(feedAge)) || !p.stale(now.Add(feedAge+time.Second)) {
+		t.Fatal("picks must last exactly feedAge")
+	}
+	p.loading = true
+	if p.stale(now.Add(2 * feedAge)) {
+		t.Fatal("asked twice at once")
 	}
 }

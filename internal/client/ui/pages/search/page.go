@@ -152,7 +152,7 @@ func (p *page) Layout(gtx layout.Context, e *env.Env) layout.Dimensions {
 		p.invalidateResults()
 	}
 	p.handleControls(gtx, e, blocked)
-	if !blocked && p.query != "" && !p.selectedLoaded() && !p.selectedLoading() {
+	if !blocked && p.query != "" && !p.selectedSettled() && !p.selectedLoading() {
 		p.loadSelected(e)
 	}
 	inset := look.ContentInset(e.Th.Class)
@@ -265,14 +265,16 @@ func (p *page) resultCounts() []int {
 	return counts
 }
 
-func (p *page) selectedLoaded() bool {
+// selectedSettled reports a tab that has its answer. A failure is one: only
+// Retry or a new search asks again, never the next frame.
+func (p *page) selectedSettled() bool {
 	switch p.selected {
 	case 0:
-		return p.mixed.loaded
+		return p.mixed.loaded || p.mixed.error != ""
 	case 1:
-		return p.tracks.loaded
+		return p.tracks.loaded || p.tracks.error != ""
 	default:
-		return p.cards[p.selected-2].loaded
+		return p.cards[p.selected-2].loaded || p.cards[p.selected-2].error != ""
 	}
 }
 

@@ -690,3 +690,15 @@ func TestRadioStationSeeds(t *testing.T) {
 		}
 	}
 }
+
+// go-librespot refuses search contexts, which left Spotify search without songs.
+func TestSongSearchAsksForTheSearchContext(t *testing.T) {
+	sp := &fakeStation{body: `{"pages":[{"tracks":[{"uri":"spotify:track:a"},{"uri":"spotify:episode:e"},{"uri":"spotify:track:b"}]}]}`}
+	uris, err := searchTrackURIs(context.Background(), sp, "one & two")
+	if err != nil || !slices.Equal(uris, []string{"spotify:track:a", "spotify:track:b"}) {
+		t.Fatalf("songs %v, %v", uris, err)
+	}
+	if want := "/context-resolve/v1/spotify:search:one+%26+two"; sp.path != want {
+		t.Fatalf("asked %q, want %q", sp.path, want)
+	}
+}
