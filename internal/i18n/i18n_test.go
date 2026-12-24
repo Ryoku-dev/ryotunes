@@ -23,7 +23,7 @@ func TestTheDesktopsLanguageIsUsed(t *testing.T) {
 	t.Setenv("RYOKU_LANG", "")
 	once, table = sync.Once{}, map[string]string{}
 
-	for got, want := range map[string]string{T("Open"): "Abrir", Tf("%d files", 2): "2 archivos", T("Missing"): "Missing"} {
+	for got, want := range map[string]string{T("Open"): "Abrir", Tf("%d files", 2): "2 archivos", T("Missing"): "Missing", T(" Open\n"): " Abrir\n", T(" Missing "): " Missing "} {
 		if got != want {
 			t.Errorf("got %q, want %q", got, want)
 		}

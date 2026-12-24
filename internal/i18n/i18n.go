@@ -24,6 +24,12 @@ func T(s string) string {
 	if v := table[s]; v != "" {
 		return v
 	}
+	// the catalog's keys are stripped: look up the words and keep the padding
+	if words := strings.TrimSpace(s); words != s {
+		if v := table[words]; v != "" {
+			return strings.Replace(s, words, v, 1)
+		}
+	}
 	return s
 }
 
