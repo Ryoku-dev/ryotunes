@@ -594,7 +594,7 @@ func (d *ShareDialog) body(gtx layout.Context, e *env.Env) layout.Dimensions {
 				layout.Rigid(func(gtx layout.Context) layout.Dimensions { return d.sectionChoice(gtx, e) }),
 			}
 			if look.CardStyles[d.style.Selected] == look.CardHolo {
-				children = append(children, layout.Rigid(gap), layout.Rigid(group(i18n.T("Finish"), &d.finish, d.finishHint())))
+				children = append(children, layout.Rigid(gap), layout.Rigid(group(i18n.T("Finish\u0004surface"), &d.finish, d.finishHint())))
 			}
 			children = append(children,
 				layout.Rigid(gap),

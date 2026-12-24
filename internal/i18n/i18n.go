@@ -30,7 +30,9 @@ func T(s string) string {
 			return strings.Replace(s, words, v, 1)
 		}
 	}
-	return s
+	// "Finish\u0004surface" names a sense; English shows the word
+	word, _, _ := strings.Cut(s, "\x04")
+	return word
 }
 
 // Tf translates a format string, then fills it.
