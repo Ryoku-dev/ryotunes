@@ -14,6 +14,7 @@ import (
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/pages/pagesheet"
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/sheet"
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/widgets"
+	"github.com/ryoku-dev/ryotunes/internal/i18n"
 	"github.com/ryoku-dev/ryotunes/internal/model"
 	"github.com/ryoku-dev/ryotunes/internal/protocol"
 )
@@ -50,15 +51,15 @@ type Page struct {
 func New(r env.Route) env.Page {
 	p := &Page{tiles: make(map[string]*stationTile)}
 	p.filter.SingleLine = true
-	p.filter.Label = "Filter stations"
-	p.filter.Placeholder = "Station name"
+	p.filter.Label = i18n.T("Filter stations")
+	p.filter.Placeholder = i18n.T("Station name")
 	if query := normalizedQuery(r.Query); query != "" {
 		p.filter.SetText(query)
 	}
 	return p
 }
 
-func (p *Page) Title() string { return "Radio" }
+func (p *Page) Title() string { return i18n.T("Radio") }
 
 func (p *Page) Refresh(e *env.Env) { p.load(e) }
 
@@ -162,7 +163,7 @@ func (p *Page) toggleFavourite(e *env.Env, station model.RadioStation) {
 		return
 	}
 	p.saver.queue(e)
-	message := "Removed " + station.Name + " from your favourites."
+	message := i18n.Tf("Removed %s from your favourites.", station.Name)
 	// Undo puts the station back where it stood, silently, as the item menu's Undo does
 	restore := func() {
 		widgets.RestorePersonalSaved(e, card, at)
@@ -199,7 +200,7 @@ func (p *Page) playStation(e *env.Env, station model.RadioStation) {
 		}
 		p.recordRecent(e, station)
 		if e.Toast != nil {
-			e.Toast("Playing "+station.Name, env.ToastSuccess)
+			e.Toast(i18n.Tf("Playing %s", station.Name), env.ToastSuccess)
 		}
 	})
 }
@@ -221,7 +222,7 @@ func (s *radioSaver) start(e *env.Env) {
 	raw, err := state.MarshalPersonal(e.Store.Snapshot().Personal)
 	if err != nil {
 		if e.Toast != nil {
-			e.Toast("Could not save", env.ToastError)
+			e.Toast(i18n.T("Could not save"), env.ToastError)
 		}
 		return
 	}
@@ -231,7 +232,7 @@ func (s *radioSaver) start(e *env.Env) {
 	act.Call[protocol.Null](e, protocol.MethodSetPersonal, protocol.SetPersonalParams{Personal: raw}, func(_ protocol.Null, err error) {
 		s.saving = false
 		if err != nil && e.Toast != nil {
-			e.Toast("Could not save", env.ToastError)
+			e.Toast(i18n.T("Could not save"), env.ToastError)
 		}
 		if s.queued {
 			s.start(e)

@@ -3,6 +3,7 @@ package search
 import (
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/act"
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/env"
+	"github.com/ryoku-dev/ryotunes/internal/i18n"
 	"github.com/ryoku-dev/ryotunes/internal/model"
 	"github.com/ryoku-dev/ryotunes/internal/protocol"
 )
@@ -80,7 +81,7 @@ func (p *page) loadTracksMore(e *env.Env) {
 		}
 		p.tracks.paging = false
 		if err != nil {
-			e.Toast("Could not load more", env.ToastError)
+			e.Toast(i18n.T("Could not load more"), env.ToastError)
 			return
 		}
 		p.tracks.items = dedupeTracks(p.tracks.items, result.Items)
@@ -134,7 +135,7 @@ func (p *page) loadCardsMore(e *env.Env, index int) {
 		}
 		state.paging = false
 		if err != nil {
-			e.Toast("Could not load more", env.ToastError)
+			e.Toast(i18n.T("Could not load more"), env.ToastError)
 			return
 		}
 		state.items = dedupeCards(state.items, result.Items)

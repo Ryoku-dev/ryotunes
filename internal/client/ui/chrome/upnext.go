@@ -15,6 +15,7 @@ import (
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/env"
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/look"
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/sheet"
+	"github.com/ryoku-dev/ryotunes/internal/i18n"
 	"github.com/ryoku-dev/ryotunes/internal/model"
 	"github.com/ryoku-dev/ryotunes/internal/protocol"
 )
@@ -101,17 +102,17 @@ func (u *upNext) Layout(gtx layout.Context, e *env.Env, track model.Track) layou
 	headGTX.Constraints = layout.Exact(image.Pt(size.X, head))
 	if upcoming > 0 {
 		u.updatePlace(e.Th, snapshot.Queue.CurrentIndex+1, len(snapshot.Queue.Items))
-		ruledHead(headGTX, e.Th, "Up next", "", u.place, upNextHead, nil)
+		ruledHead(headGTX, e.Th, i18n.T("Up next"), "", u.place, upNextHead, nil)
 	} else {
 		source := ""
 		if name := snapshot.Queue.SourceName; name != nil {
 			source = strings.TrimSpace(*name)
 		}
-		name := "Playing from"
+		name := i18n.T("Playing from")
 		if source == "" {
-			name = "This track"
+			name = i18n.T("This track")
 		}
-		ruledHead(headGTX, e.Th, name, source, "", upNextHead, nil)
+		ruledHead(headGTX, e.Th, name, i18n.Name(source), "", upNextHead, nil)
 	}
 
 	// the spec strip at the foot
@@ -193,11 +194,11 @@ func (u *upNext) fitSpecs(gtx layout.Context, e *env.Env, track model.Track, wid
 		}
 	}
 	if provider := model.ProviderOf(track.VideoID); track.VideoID != "" {
-		add("Source", look.ProviderName(provider))
+		add(i18n.T("Source"), look.ProviderName(provider))
 	}
-	add("Length", optionalString(track.Duration))
-	add("Plays", optionalString(track.Plays))
-	add("Album", optionalString(track.Album))
+	add(i18n.T("Length"), optionalString(track.Duration))
+	add(i18n.T("Plays"), optionalString(track.Plays))
+	add(i18n.T("Album"), optionalString(track.Album))
 	for ; count > 0; count-- {
 		measure := gtx
 		measure.Constraints = layout.Constraints{Max: image.Pt(1<<20, gtx.Constraints.Max.Y)}

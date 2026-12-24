@@ -27,6 +27,7 @@ import (
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/env"
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/look"
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/widgets"
+	"github.com/ryoku-dev/ryotunes/internal/i18n"
 	"github.com/ryoku-dev/ryotunes/internal/model"
 	"github.com/ryoku-dev/ryotunes/internal/protocol"
 )
@@ -133,11 +134,11 @@ func (queue *Queue) LayoutList(gtx layout.Context, e *env.Env, rows layout.Inset
 	if snapshot.SourceName != nil {
 		source = strings.TrimSpace(*snapshot.SourceName)
 	}
-	queue.buildEntries(gtx, e.Th, e.Th.Motion.Notch, groups, source)
+	queue.buildEntries(gtx, e.Th, e.Th.Motion.Notch, groups, i18n.Name(source))
 	queue.anchorToPlaying(snapshot)
 	if len(queue.entries) == 0 {
 		queue.dragRow = nil
-		return widgets.EmptyState(e, look.Icon.Queue, "Nothing queued", "Play something and the next tracks show here.")(gtx)
+		return widgets.EmptyState(e, look.Icon.Queue, i18n.T("Nothing queued"), i18n.T("Play something and the next tracks show here."))(gtx)
 	}
 	return rows.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 		return queue.layoutEntries(gtx, e, snapshot)
@@ -353,11 +354,11 @@ func (queue *Queue) buildEntries(gtx layout.Context, th *look.Theme, notch time.
 	}
 	earlierTitle := "Earlier"
 	if source != "" {
-		earlierTitle = "Earlier in " + source
+		earlierTitle = i18n.Tf("Earlier in %s", source)
 	}
 	nextTitle := "Next"
 	if source != "" {
-		nextTitle = "Next in " + source
+		nextTitle = i18n.Tf("Next in %s", source)
 	}
 	appendGroup(earlierTitle, groups.Earlier)
 	if groups.NowPlaying != nil {
@@ -405,11 +406,11 @@ func (queue *Queue) layoutSection(gtx layout.Context, e *env.Env, entry queueEnt
 	case "Now playing":
 		count = -1
 		if name := e.Store.Snapshot().Queue.SourceName; name != nil && strings.TrimSpace(*name) != "" {
-			lead = "From " + strings.TrimSpace(*name)
+			lead = i18n.Tf("From %s", i18n.Name(strings.TrimSpace(*name)))
 		}
 		trailing = func(gtx layout.Context) layout.Dimensions {
 			queue.more.Kind = kit.PlaqueQuiet
-			queue.more.Description = "Queue actions"
+			queue.more.Description = i18n.T("Queue actions")
 			queue.more.Small = true
 			dims := queue.moreGlyph.Layout(gtx, e.Th, &queue.more, look.Icon.More)
 			if queue.more.Clicked(gtx) && e.Overlays != nil {
@@ -423,7 +424,7 @@ func (queue *Queue) layoutSection(gtx layout.Context, e *env.Env, entry queueEnt
 	case "Up next":
 		trailing = func(gtx layout.Context) layout.Dimensions {
 			queue.clear.Kind = kit.PlaqueQuiet
-			queue.clear.Label = "Clear"
+			queue.clear.Label = i18n.T("Clear")
 			queue.clear.Small = true
 			dims := queue.clear.Layout(gtx, e.Th.Theme)
 			if queue.clear.Clicked(gtx) {
@@ -436,19 +437,19 @@ func (queue *Queue) layoutSection(gtx layout.Context, e *env.Env, entry queueEnt
 	if count >= 0 {
 		mark = look.Count(e.Th, count)
 	}
-	return ruledHead(gtx, e.Th, entry.title, lead, mark, groupHeadTall, trailing)
+	return ruledHead(gtx, e.Th, i18n.Word(entry.title), lead, mark, groupHeadTall, trailing)
 }
 
 func (queue *Queue) layoutMenu(gtx layout.Context, e *env.Env) layout.Dimensions {
 	snapshot := e.Store.Snapshot()
-	stopLabel := "Stop after this track"
+	stopLabel := i18n.T("Stop after this track")
 	if snapshot.Playback.StopAfterCurrent {
-		stopLabel = "Keep playing after this track"
+		stopLabel = i18n.T("Keep playing after this track")
 	}
 	items := []kit.MenuItem{
 		{Icon: look.Icon.Pause, Label: stopLabel},
-		{Icon: look.Icon.PlaylistAdd, Label: "Save queue as playlist"},
-		{Icon: look.Icon.Remove, Label: "Clear", Danger: true},
+		{Icon: look.Icon.PlaylistAdd, Label: i18n.T("Save queue as playlist")},
+		{Icon: look.Icon.Remove, Label: i18n.T("Clear"), Danger: true},
 	}
 	dims := queue.menu.Layout(gtx, e.Th.Theme, items)
 	if index, clicked := queue.menu.Clicked(gtx); clicked {
@@ -572,7 +573,7 @@ func (queue *Queue) layoutRow(gtx layout.Context, e *env.Env, entry queueEntry) 
 				past := row.Index <= queueSnapshot.CurrentIndex
 				if !playing && !past && hover > .05 {
 					item.remove.Kind = kit.PlaqueQuiet
-					item.remove.Description = "Remove from queue"
+					item.remove.Description = i18n.T("Remove from queue")
 					item.remove.Small = true
 					dims := item.removeGlyph.Layout(gtx, e.Th, &item.remove, look.Icon.Remove)
 					if item.remove.Clicked(gtx) && !item.removing {
@@ -661,7 +662,7 @@ func (queue *Queue) layoutLead(gtx layout.Context, e *env.Env, item *queueRowSta
 func queueTrackTitle(track model.Track) string {
 	title := strings.TrimSpace(track.Title)
 	if title == "" {
-		return "Untitled track"
+		return i18n.T("Untitled track")
 	}
 	return title
 }

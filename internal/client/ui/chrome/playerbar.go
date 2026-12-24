@@ -2,7 +2,6 @@ package chrome
 
 import (
 	"image"
-	"strconv"
 
 	"gioui.org/io/semantic"
 	"gioui.org/layout"
@@ -20,6 +19,7 @@ import (
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/env"
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/look"
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/widgets"
+	"github.com/ryoku-dev/ryotunes/internal/i18n"
 	"github.com/ryoku-dev/ryotunes/internal/model"
 	"github.com/ryoku-dev/ryotunes/internal/protocol"
 )
@@ -122,7 +122,7 @@ func queuePlace(th *look.Theme, at, of int) string {
 	if th.Engraved() {
 		return kit.Pad2(at) + "/" + kit.Pad2(of)
 	}
-	return strconv.Itoa(at) + " of " + strconv.Itoa(of)
+	return i18n.Tf("%d of %d", at, of)
 }
 
 type playerBarFitMetrics struct {
@@ -264,7 +264,7 @@ func (bar *PlayerBar) Layout(gtx layout.Context, e *env.Env) layout.Dimensions {
 		// takes the pointer first and the bar only sees what reaches its pane
 		bar.barArea.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 			semantic.Button.Add(gtx.Ops)
-			semantic.DescriptionOp("Open queue").Add(gtx.Ops)
+			semantic.DescriptionOp(i18n.T("Open queue")).Add(gtx.Ops)
 			return layout.Dimensions{Size: gtx.Constraints.Max}
 		})
 		return layout.Flex{Axis: layout.Horizontal, Alignment: layout.Middle}.Layout(gtx,
@@ -443,9 +443,9 @@ func layoutFacts(gtx layout.Context, th *look.Theme, provider model.Provider, na
 }
 
 func (bar *PlayerBar) layoutLike(gtx layout.Context, e *env.Env, liked bool) layout.Dimensions {
-	tip := "Like"
+	tip := i18n.T("Like")
 	if liked {
-		tip = "Remove like"
+		tip = i18n.T("Remove like")
 	}
 	return bar.likeTip.Layout(gtx, e.Th, e.Overlays, tip, func(gtx layout.Context) layout.Dimensions {
 		return bar.like.Layout(gtx, e.Th, liked, true)
@@ -455,24 +455,24 @@ func (bar *PlayerBar) layoutLike(gtx layout.Context, e *env.Env, liked bool) lay
 func (bar *PlayerBar) layoutDownload(gtx layout.Context, e *env.Env, job *model.DownloadEntry) layout.Dimensions {
 	icon := look.Icon.Download
 	ink := e.Th.R.Fg2
-	tip := "Download"
+	tip := i18n.T("Download")
 	progress := -1
 	if job != nil {
 		switch job.Status {
 		case model.DownloadStatusQueued:
 			progress = max(job.Progress, 1)
-			tip = "Downloading " + widgets.Count(progress) + "%"
+			tip = i18n.Tf("Downloading %s%%", widgets.Count(progress))
 		case model.DownloadStatusDownloading:
 			progress = max(0, min(100, job.Progress))
-			tip = "Downloading " + widgets.Count(progress) + "%"
+			tip = i18n.Tf("Downloading %s%%", widgets.Count(progress))
 		case model.DownloadStatusCompleted:
 			icon = look.Icon.DownloadDone
 			ink = e.Th.R.Jade
-			tip = "Saved"
+			tip = i18n.T("Saved")
 		case model.DownloadStatusFailed:
-			tip = "Download failed. Retry"
+			tip = i18n.T("Download failed. Retry")
 		case model.DownloadStatusCancelled:
-			tip = "Download cancelled. Retry"
+			tip = i18n.T("Download cancelled. Retry")
 		}
 	}
 	bar.download.Small = true
@@ -521,11 +521,11 @@ func toggle(plaque *kit.IconPlaque, description string, on bool) {
 
 func (bar *PlayerBar) layoutTrailing(gtx layout.Context, e *env.Env, provider model.Provider, fit playerBarFit) layout.Dimensions {
 	panel := e.Nav.Panel()
-	toggle(&bar.lyrics, "Lyrics", panel == env.PanelLyrics)
-	toggle(&bar.queue, "Queue", panel == env.PanelQueue)
-	toggle(&bar.now, "Now playing", e.Nav.NowPlaying())
-	toggle(&bar.mini, "Mini player", false)
-	toggle(&bar.sound, "Sound", false)
+	toggle(&bar.lyrics, i18n.T("Lyrics"), panel == env.PanelLyrics)
+	toggle(&bar.queue, i18n.T("Queue"), panel == env.PanelQueue)
+	toggle(&bar.now, i18n.T("Now playing"), e.Nav.NowPlaying())
+	toggle(&bar.mini, i18n.T("Mini player"), false)
+	toggle(&bar.sound, i18n.T("Sound"), false)
 
 	volumeWidth := fit.Scrubber
 	plaque := func(tip *look.Tip, glyph *widgets.PressGlyph, plaque *kit.IconPlaque, icon *widget.Icon, size *image.Point) layout.Widget {

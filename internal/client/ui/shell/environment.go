@@ -17,6 +17,7 @@ import (
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/act"
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/env"
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/look"
+	"github.com/ryoku-dev/ryotunes/internal/i18n"
 	"github.com/ryoku-dev/ryotunes/internal/model"
 )
 
@@ -43,7 +44,7 @@ func (log *noticeLog) push(placards *kit.Placard, now time.Time, text string, un
 	}
 	action := ""
 	if undo != nil {
-		action = "Undo"
+		action = i18n.T("Undo")
 	}
 	id := placards.Push(now, text, action)
 	log.lastText, log.lastID, log.lastAt, log.lastUndo = text, id, now, undo != nil

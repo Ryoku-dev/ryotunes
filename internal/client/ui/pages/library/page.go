@@ -19,6 +19,7 @@ import (
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/pages/pagesheet"
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/sheet"
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/widgets"
+	"github.com/ryoku-dev/ryotunes/internal/i18n"
 	"github.com/ryoku-dev/ryotunes/internal/model"
 	"github.com/ryoku-dev/ryotunes/internal/protocol"
 )
@@ -109,7 +110,7 @@ func New(r env.Route) env.Page {
 }
 
 // Title returns the page title.
-func (p *Page) Title() string { return "Library" }
+func (p *Page) Title() string { return i18n.T("Library") }
 
 // Masthead names the tab shown on the frame's masthead and says how far the page is read.
 func (p *Page) Masthead() (part, partGloss string, progress float32) {
@@ -199,9 +200,9 @@ func (p *Page) finishRequest(err error) {
 
 func playlistOrigin(id string) string {
 	if model.IsRyotunesOwn(id) || model.ProviderOf(id) == model.ProviderLocal {
-		return "This PC"
+		return i18n.T("This PC")
 	}
-	return "Online"
+	return i18n.T("Online")
 }
 
 func (p *Page) rebuildPlaylists() {
@@ -265,7 +266,7 @@ func (p *Page) refreshLocal(e *env.Env) {
 		p.syncFolderButtons()
 		p.invalidateFilter()
 		if p.rescanRequested {
-			e.Toast("Local music rescanned", env.ToastSuccess)
+			e.Toast(i18n.T("Local music rescanned"), env.ToastSuccess)
 			p.rescanRequested = false
 		}
 	})
@@ -351,7 +352,7 @@ func (p *Page) handleActions(gtx layout.Context, e *env.Env) {
 		}
 		if actions.rescan.Clicked(gtx) && !p.localLoading {
 			p.rescanRequested = true
-			e.Toast("Rescanning local music", env.ToastInfo)
+			e.Toast(i18n.T("Rescanning local music"), env.ToastInfo)
 			p.refreshLocal(e)
 		}
 		if actions.remove.Clicked(gtx) {
@@ -364,7 +365,7 @@ func (p *Page) handleActions(gtx layout.Context, e *env.Env) {
 				p.local = local
 				p.syncFolderButtons()
 				p.invalidateFilter()
-				pagesheet.OfferUndo(e, "Stopped watching "+filepath.Base(path)+".", func() { p.watchFolder(e, path) })
+				pagesheet.OfferUndo(e, i18n.Tf("Stopped watching %s.", filepath.Base(path)), func() { p.watchFolder(e, path) })
 			})
 		}
 	}
@@ -413,46 +414,46 @@ func (p *Page) layoutHeader(gtx layout.Context, e *env.Env) layout.Dimensions {
 	p.header.Place = sheet.Library
 	p.header.Part, p.header.PartGloss = libraryTabs[p.selected], libraryTabGlosses[p.selected]
 	if p.selected == 4 {
-		p.strip.Set(0, "Playlists", len(p.local.Playlists), false)
-		p.strip.Set(1, "Songs", len(p.local.Songs), false)
-		p.strip.Set(2, "Albums", len(p.local.Albums), false)
-		p.strip.Set(3, "Artists", len(p.local.Artists), false)
-		p.strip.Set(4, "Folders", len(p.local.Folders), false)
+		p.strip.Set(0, i18n.T("Playlists"), len(p.local.Playlists), false)
+		p.strip.Set(1, i18n.T("Songs"), len(p.local.Songs), false)
+		p.strip.Set(2, i18n.T("Albums"), len(p.local.Albums), false)
+		p.strip.Set(3, i18n.T("Artists"), len(p.local.Artists), false)
+		p.strip.Set(4, i18n.T("Folders"), len(p.local.Folders), false)
 		p.strip.Len(5)
 		p.header.Specs = p.strip.Specs(e.Th, !p.localLoading)
-		return p.header.Layout(gtx, e, "Library", p.lead(), nil)
+		return p.header.Layout(gtx, e, i18n.T("Library"), p.lead(), nil)
 	}
-	p.strip.Set(0, "Playlists", len(p.playlistItems), false)
-	p.strip.Set(1, "Songs", len(p.liked), false)
-	p.strip.Set(2, "Albums", len(p.albums), false)
-	p.strip.Set(3, "Artists", len(p.artists), false)
+	p.strip.Set(0, i18n.T("Playlists"), len(p.playlistItems), false)
+	p.strip.Set(1, i18n.T("Songs"), len(p.liked), false)
+	p.strip.Set(2, i18n.T("Albums"), len(p.albums), false)
+	p.strip.Set(3, i18n.T("Artists"), len(p.artists), false)
 	p.strip.Len(4)
 	p.header.Specs = p.strip.Specs(e.Th, !p.loading || len(p.playlistItems)+len(p.liked)+len(p.albums)+len(p.artists) > 0)
-	return p.header.Layout(gtx, e, "Library", p.lead(), nil)
+	return p.header.Layout(gtx, e, i18n.T("Library"), p.lead(), nil)
 }
 
 func (p *Page) lead() string {
 	if p.selected == 4 {
-		return "Files on this computer · M3U, M3U8 and M3UP playlists in watched folders"
+		return i18n.T("Files on this computer · M3U, M3U8 and M3UP playlists in watched folders")
 	}
 	if p.selected == 1 && p.provider != model.ProviderLocal {
-		return "Songs liked on " + look.ProviderName(p.provider)
+		return i18n.Tf("Songs liked on %s", look.ProviderName(p.provider))
 	}
 	if p.provider == model.ProviderLocal {
-		return "The music in your folders and the playlists you keep on this computer."
+		return i18n.T("The music in your folders and the playlists you keep on this computer.")
 	}
-	return "What you saved on " + look.ProviderName(p.provider) + ", and the music in your folders."
+	return i18n.Tf("What you saved on %s, and the music in your folders.", look.ProviderName(p.provider))
 }
 
 func (p *Page) layoutTabs(gtx layout.Context, e *env.Env) layout.Dimensions {
-	p.tabs.Labels, p.tabs.Selected = libraryTabs, p.selected
-	p.filterButton.Kind, p.filterButton.Icon, p.filterButton.Description = kit.PlaqueQuiet, look.Icon.Filter, "Filter library"
+	p.tabs.Labels, p.tabs.Selected = i18n.Words(libraryTabs), p.selected
+	p.filterButton.Kind, p.filterButton.Icon, p.filterButton.Description = kit.PlaqueQuiet, look.Icon.Filter, i18n.T("Filter library")
 	if p.filterOpen {
-		p.filterButton.Kind, p.filterButton.Description = kit.PlaqueOn, "Close library filter"
+		p.filterButton.Kind, p.filterButton.Description = kit.PlaqueOn, i18n.T("Close library filter")
 	}
-	p.newButton.Kind, p.newButton.Icon, p.newButton.Label = kit.PlaqueLine, look.Icon.Add, "New playlist"
-	p.importButton.Kind, p.importButton.Icon, p.importButton.Description = kit.PlaqueQuiet, look.Icon.OpenInNew, "Import playlist"
-	p.filter.Placeholder = "Filter " + strings.ToLower(libraryTabs[p.selected])
+	p.newButton.Kind, p.newButton.Icon, p.newButton.Label = kit.PlaqueLine, look.Icon.Add, i18n.T("New playlist")
+	p.importButton.Kind, p.importButton.Icon, p.importButton.Description = kit.PlaqueQuiet, look.Icon.OpenInNew, i18n.T("Import playlist")
+	p.filter.Placeholder = filterHint(libraryTabs[p.selected])
 	if p.focusNext {
 		p.filter.Focus(gtx)
 		p.focusNext = false
@@ -587,7 +588,7 @@ func (p *Page) layoutTabElement(gtx layout.Context, e *env.Env, index int) layou
 
 func (p *Page) layoutGridElement(gtx layout.Context, e *env.Env, grid *widgets.Grid, items []model.BrowseItem, index int) layout.Dimensions {
 	if len(items) == 0 {
-		return widgets.EmptyState(e, look.Icon.Library, p.emptyTitle(e), "Save something and it will appear here.")(gtx)
+		return widgets.EmptyState(e, look.Icon.Library, p.emptyTitle(e), i18n.T("Save something and it will appear here."))(gtx)
 	}
 	bottom := unit.Dp(0)
 	inner := max(1, gtx.Constraints.Max.X-2*gtx.Dp(look.ContentInset(e.Th.Class)))
@@ -599,9 +600,9 @@ func (p *Page) layoutGridElement(gtx layout.Context, e *env.Env, grid *widgets.G
 
 func (p *Page) layoutTrackElement(gtx layout.Context, e *env.Env, items []model.Track, indices []int, sourceID, sourceName string, table *widgets.TrackTable, index int) layout.Dimensions {
 	if len(items) == 0 {
-		body := "Like a song and it will appear here."
+		body := i18n.T("Like a song and it will appear here.")
 		if strings.TrimSpace(p.filter.Text()) != "" {
-			body = "Clear the filter to see every song."
+			body = i18n.T("Clear the filter to see every song.")
 		}
 		return widgets.EmptyState(e, look.Icon.HeartOutline, p.emptyTitle(e), body)(gtx)
 	}
@@ -660,9 +661,9 @@ func (p *Page) layoutLocalElement(gtx layout.Context, e *env.Env, index int) lay
 		return widgets.Failed(e, p.localError, &p.retry)(gtx)
 	}
 	if index == 0 {
-		p.addFolder.Kind, p.addFolder.Icon, p.addFolder.Label, p.addFolder.Small = kit.PlaqueQuiet, look.Icon.Add, "Add folder", true
+		p.addFolder.Kind, p.addFolder.Icon, p.addFolder.Label, p.addFolder.Small = kit.PlaqueQuiet, look.Icon.Add, i18n.T("Add folder"), true
 		return p.inset(e, 13, 13, func(gtx layout.Context) layout.Dimensions {
-			return widgets.RuledHead(gtx, e, "Watched folders", look.Count(e.Th, len(p.local.Folders)), func(gtx layout.Context) layout.Dimensions {
+			return widgets.RuledHead(gtx, e, i18n.T("Watched folders"), look.Count(e.Th, len(p.local.Folders)), func(gtx layout.Context) layout.Dimensions {
 				return p.addFolder.Layout(gtx, e.Th.Theme)
 			})
 		})(gtx)
@@ -684,7 +685,7 @@ func (p *Page) layoutLocalElement(gtx layout.Context, e *env.Env, index int) lay
 			if stateNext {
 				bottom = 0
 			}
-			return p.inset(e, 0, bottom, kit.Text(e.Th.Theme, e.Th.T.Body, e.Th.R.Fg2, "No folders yet. Add the one your music sits in."))(gtx)
+			return p.inset(e, 0, bottom, kit.Text(e.Th.Theme, e.Th.T.Body, e.Th.R.Fg2, i18n.T("No folders yet. Add the one your music sits in.")))(gtx)
 		}
 		bottom := unit.Dp(0)
 		if index+1 == folderRows && !stateNext {
@@ -696,7 +697,7 @@ func (p *Page) layoutLocalElement(gtx layout.Context, e *env.Env, index int) lay
 	if len(p.filteredCards) > 0 {
 		if index == 0 {
 			return p.inset(e, 0, 13, func(gtx layout.Context) layout.Dimensions {
-				return widgets.RuledHead(gtx, e, "Local playlists", look.Count(e.Th, len(p.filteredCards)), nil)
+				return widgets.RuledHead(gtx, e, i18n.T("Local playlists"), look.Count(e.Th, len(p.filteredCards)), nil)
 			})(gtx)
 		}
 		index--
@@ -712,9 +713,9 @@ func (p *Page) layoutLocalElement(gtx layout.Context, e *env.Env, index int) lay
 			return layout.Dimensions{}
 		}
 		if strings.TrimSpace(p.filter.Text()) != "" {
-			return widgets.EmptyState(e, look.Icon.Folder, "No local matches", "Clear the filter to see all files and playlists.")(gtx)
+			return widgets.EmptyState(e, look.Icon.Folder, i18n.T("No local matches"), i18n.T("Clear the filter to see all files and playlists."))(gtx)
 		}
-		return widgets.EmptyState(e, look.Icon.Folder, "No local music yet", "Add or rescan a folder that contains music.")(gtx)
+		return widgets.EmptyState(e, look.Icon.Folder, i18n.T("No local music yet"), i18n.T("Add or rescan a folder that contains music."))(gtx)
 	}
 	return p.layoutTrackElement(gtx, e, p.filteredTracks, p.filteredIndices, "local", "Local files", &p.localTracks, index)
 }
@@ -724,9 +725,9 @@ func (p *Page) layoutLocalElement(gtx layout.Context, e *env.Env, index int) lay
 // row's quiet actions, as the Hub lays its resource rows.
 func (p *Page) layoutFolder(gtx layout.Context, e *env.Env, folder string, first, last bool, bottom unit.Dp) layout.Dimensions {
 	actions := p.folders[folder]
-	actions.rescan.Kind, actions.rescan.Icon, actions.rescan.Label, actions.rescan.Small = kit.PlaqueQuiet, look.Icon.Refresh, "Rescan", true
+	actions.rescan.Kind, actions.rescan.Icon, actions.rescan.Label, actions.rescan.Small = kit.PlaqueQuiet, look.Icon.Refresh, i18n.T("Rescan"), true
 	actions.rescan.Busy = p.localLoading
-	actions.remove.Kind, actions.remove.Icon, actions.remove.Label, actions.remove.Small = kit.PlaqueQuiet, look.Icon.Remove, "Remove", true
+	actions.remove.Kind, actions.remove.Icon, actions.remove.Label, actions.remove.Small = kit.PlaqueQuiet, look.Icon.Remove, i18n.T("Remove"), true
 	actions.countLabel = folderSongs(e.Th, folderTrackCount(folder, p.local.Songs))
 	return p.inset(e, 0, bottom, func(gtx layout.Context) layout.Dimensions {
 		th := e.Th
@@ -762,9 +763,9 @@ func (p *Page) layoutFolder(gtx layout.Context, e *env.Env, folder string, first
 // folderSongs is a folder's count for its row, "03 songs" in Lithic.
 func folderSongs(th *look.Theme, n int) string {
 	if n == 1 {
-		return look.Count(th, n) + " song"
+		return i18n.Tf("%s song", look.Count(th, n))
 	}
-	return look.Count(th, n) + " songs"
+	return i18n.Tf("%s songs", look.Count(th, n))
 }
 
 func (p *Page) visibleFolders() []string {
@@ -846,9 +847,9 @@ func folderTrackCount(folder string, tracks []model.Track) int {
 
 func pluralSongs(n int) string {
 	if n == 1 {
-		return "1 song"
+		return i18n.T("1 song")
 	}
-	return fmt.Sprintf("%d songs", n)
+	return i18n.Tf("%d songs", n)
 }
 
 func isDevicePlaylist(id string) bool { return strings.HasPrefix(id, model.LocalPlaylistPrefix) }
@@ -880,12 +881,12 @@ func (p *Page) libraryNeedsSignIn(e *env.Env) bool {
 
 func (p *Page) emptyTitle(e *env.Env) string {
 	if p.libraryNeedsSignIn(e) {
-		return "Sign in to see your library"
+		return i18n.T("Sign in to see your library")
 	}
 	if strings.TrimSpace(p.filter.Text()) != "" {
-		return "No matches"
+		return i18n.T("No matches")
 	}
-	return "Nothing saved yet"
+	return i18n.T("Nothing saved yet")
 }
 
 func value(v *string) string {
@@ -893,4 +894,18 @@ func value(v *string) string {
 		return ""
 	}
 	return strings.TrimSpace(*v)
+}
+
+func filterHint(tab string) string {
+	switch tab {
+	case "Playlists":
+		return i18n.T("Filter playlists")
+	case "Songs":
+		return i18n.T("Filter songs")
+	case "Albums":
+		return i18n.T("Filter albums")
+	case "Artists":
+		return i18n.T("Filter artists")
+	}
+	return i18n.T("Filter local")
 }

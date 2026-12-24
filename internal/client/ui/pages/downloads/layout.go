@@ -14,6 +14,7 @@ import (
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/look"
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/sheet"
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/widgets"
+	"github.com/ryoku-dev/ryotunes/internal/i18n"
 	"github.com/ryoku-dev/ryotunes/internal/model"
 )
 
@@ -31,7 +32,7 @@ func (p *Page) Layout(gtx layout.Context, e *env.Env) layout.Dimensions {
 	snapshot := e.Store.Snapshot().Downloads
 	p.updateUsedSpace(snapshot.Jobs)
 	counts := downloadFilterCounts(snapshot.Jobs)
-	p.filter.Labels = downloadFilterLabels
+	p.filter.Labels = i18n.Words(downloadFilterLabels)
 	p.filter.Counts = counts
 	p.filter.Selected = p.filterIndex
 	if selected, ok := p.filter.Changed(); ok {
@@ -83,7 +84,7 @@ func (p *Page) handleActions(gtx layout.Context, e *env.Env, jobs []model.Downlo
 		openDownloadFolder(e)
 	}
 	if p.clear.Clicked(gtx) && terminalCount(jobs) > 0 && e.Confirm != nil {
-		e.Confirm("Clear download history?", "Clearing history keeps your music files.", "Clear history", "", func() { clearHistory(e) })
+		e.Confirm(i18n.T("Clear download history?"), i18n.T("Clearing history keeps your music files."), i18n.T("Clear history"), "", func() { clearHistory(e) })
 	}
 	if p.settings.Clicked(gtx) {
 		e.Nav.Push(env.Route{Kind: env.RouteSettings, Params: "downloads"})
@@ -98,24 +99,24 @@ func (p *Page) layoutHeader(gtx layout.Context, e *env.Env, counts []int) layout
 	if p.filterIndex > 0 {
 		p.header.Part = downloadFilterLabels[p.filterIndex]
 	}
-	p.strip.Set(0, "Active", counts[downloadFilterActive], counts[downloadFilterActive] > 0)
-	p.strip.Set(1, "Saved", counts[downloadFilterSaved], false)
-	p.strip.Set(2, "Failed", counts[downloadFilterFailed], counts[downloadFilterFailed] > 0)
+	p.strip.Set(0, i18n.T("Active"), counts[downloadFilterActive], counts[downloadFilterActive] > 0)
+	p.strip.Set(1, i18n.T("Saved"), counts[downloadFilterSaved], false)
+	p.strip.Set(2, i18n.T("Failed"), counts[downloadFilterFailed], counts[downloadFilterFailed] > 0)
 	p.header.Specs = p.strip.Specs(e.Th, true)
-	return p.header.Layout(gtx, e, "Downloads", "Saved songs play from their files, even offline.", nil)
+	return p.header.Layout(gtx, e, i18n.T("Downloads"), i18n.T("Saved songs play from their files, even offline."), nil)
 }
 
 func (p *Page) layoutControls(gtx layout.Context, e *env.Env, empty bool) layout.Dimensions {
-	p.openFolder.Kind, p.openFolder.Icon, p.openFolder.Label = kit.PlaqueQuiet, look.Icon.Folder, "Open folder"
-	p.clear.Kind, p.clear.Label = kit.PlaqueQuiet, "Clear history"
-	p.settings.Kind, p.settings.Icon, p.settings.Label = kit.PlaqueQuiet, look.Icon.Settings, "Settings"
+	p.openFolder.Kind, p.openFolder.Icon, p.openFolder.Label = kit.PlaqueQuiet, look.Icon.Folder, i18n.T("Open folder")
+	p.clear.Kind, p.clear.Label = kit.PlaqueQuiet, i18n.T("Clear history")
+	p.settings.Kind, p.settings.Icon, p.settings.Label = kit.PlaqueQuiet, look.Icon.Settings, i18n.T("Settings")
 	children := []layout.FlexChild{
 		layout.Flexed(1, func(gtx layout.Context) layout.Dimensions { return p.filter.Layout(gtx, e.Th) }),
 		layout.Rigid(layout.Spacer{Width: unit.Dp(13)}.Layout),
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 			if e.Th.Class == look.Compact {
 				// the chips need the room a label would take
-				p.openIcon.Kind, p.openIcon.Icon, p.openIcon.Description = kit.PlaqueQuiet, look.Icon.Folder, "Open folder"
+				p.openIcon.Kind, p.openIcon.Icon, p.openIcon.Description = kit.PlaqueQuiet, look.Icon.Folder, i18n.T("Open folder")
 				return p.openIcon.Layout(gtx, e.Th.Theme)
 			}
 			return p.openFolder.Layout(gtx, e.Th.Theme)
@@ -168,7 +169,7 @@ func (p *Page) layoutDownloadSlot(gtx layout.Context, e *env.Env, jobs []model.D
 			if index > 0 {
 				return layout.Dimensions{}
 			}
-			return widgets.EmptyState(e, look.Icon.Download, "No downloads here", "Tracks matching this filter will appear here.")(gtx)
+			return widgets.EmptyState(e, look.Icon.Download, i18n.T("No downloads here"), i18n.T("Tracks matching this filter will appear here."))(gtx)
 		}
 		return p.layoutItem(gtx, e, items[index], items, jobs)
 	}
@@ -198,7 +199,7 @@ func (p *Page) layoutDownloadSlot(gtx layout.Context, e *env.Env, jobs []model.D
 				gtx.Constraints.Min.X, gtx.Constraints.Max.X = factsWidth, factsWidth
 				return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-						return widgets.RuledHead(gtx, e, "Storage", "", nil)
+						return widgets.RuledHead(gtx, e, i18n.T("Storage"), "", nil)
 					}),
 					layout.Rigid(layout.Spacer{Height: e.Th.Sp.S3}.Layout),
 					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
@@ -282,7 +283,7 @@ func downloadFilterCounts(jobs []model.DownloadEntry) []int {
 }
 
 func downloadFacts(jobs []model.DownloadEntry, used int64, mono bool) []kit.Fact {
-	location, format := "Not set", "Original"
+	location, format := "", ""
 	for _, job := range jobs {
 		if path := strings.TrimSpace(job.Settings.Path); path != "" {
 			location = path
@@ -290,14 +291,20 @@ func downloadFacts(jobs []model.DownloadEntry, used int64, mono bool) []kit.Fact
 		if job.Settings.Format != "" {
 			format = strings.ToUpper(string(job.Settings.Format))
 		}
-		if location != "Not set" && format != "Original" {
+		if location != "" && format != "" {
 			break
 		}
 	}
+	if location == "" {
+		location = i18n.T("Not set")
+	}
+	if format == "" {
+		format = i18n.T("Original")
+	}
 	return []kit.Fact{
-		{Label: "Location", Value: location, Mono: true},
-		{Label: "Used space", Value: formatBytes(used), Mono: mono},
-		{Label: "Format", Value: format},
+		{Label: i18n.T("Location"), Value: location, Mono: true},
+		{Label: i18n.T("Used space"), Value: formatBytes(used), Mono: mono},
+		{Label: i18n.T("Format"), Value: format},
 	}
 }
 

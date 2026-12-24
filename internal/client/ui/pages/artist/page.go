@@ -17,6 +17,7 @@ import (
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/pages/pagesheet"
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/sheet"
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/widgets"
+	"github.com/ryoku-dev/ryotunes/internal/i18n"
 	"github.com/ryoku-dev/ryotunes/internal/model"
 	"github.com/ryoku-dev/ryotunes/internal/protocol"
 )
@@ -219,8 +220,8 @@ func (p *Page) layoutHeroContent(gtx layout.Context, e *env.Env) layout.Dimensio
 		Place:     sheet.Library,
 		PartGloss: "演者",
 		Octagon:   true,
-		Kind:      "Artist",
-		Title:     p.Title(),
+		Kind:      i18n.T("Artist"),
+		Title:     i18n.Name(p.Title()),
 		Meta:      p.meta,
 		Acts:      p.layoutActs(e),
 	})
@@ -238,9 +239,9 @@ func (p *Page) popularOpts(items []model.Track) widgets.TrackTableOpts {
 }
 
 func (p *Page) layoutPopularHeader(gtx layout.Context, e *env.Env) layout.Dimensions {
-	p.showAll.Kind, p.showAll.Label = kit.PlaqueQuiet, "Show all"
+	p.showAll.Kind, p.showAll.Label = kit.PlaqueQuiet, i18n.T("Show all")
 	if p.showAllSongs && p.page.TopSongsID == nil {
-		p.showAll.Label = "Show fewer"
+		p.showAll.Label = i18n.T("Show fewer")
 	}
 	p.showAll.Small = true
 	var trailing layout.Widget
@@ -248,7 +249,7 @@ func (p *Page) layoutPopularHeader(gtx layout.Context, e *env.Env) layout.Dimens
 		trailing = func(gtx layout.Context) layout.Dimensions { return p.showAll.Layout(gtx, e.Th.Theme) }
 	}
 	return p.inset(e, 34, 13, func(gtx layout.Context) layout.Dimensions {
-		return widgets.RuledHead(gtx, e, "Popular", look.Ordinal(e.Th, 1, p.parts), trailing)
+		return widgets.RuledHead(gtx, e, i18n.T("Popular"), look.Ordinal(e.Th, 1, p.parts), trailing)
 	})(gtx)
 }
 
@@ -302,7 +303,7 @@ func (p *Page) handleActions(gtx layout.Context, e *env.Env) {
 // puts the subscription back without a notice of its own (as the item menu's Undo).
 func (p *Page) toggleFollow(e *env.Env, undoing bool) {
 	if !e.Store.Snapshot().Auth.SignedIn {
-		e.Toast("Sign in to subscribe", env.ToastInfo)
+		e.Toast(i18n.T("Sign in to subscribe"), env.ToastInfo)
 		return
 	}
 	id := strings.TrimSpace(p.page.ChannelID)
@@ -317,9 +318,9 @@ func (p *Page) toggleFollow(e *env.Env, undoing bool) {
 		if err != nil {
 			p.following = previous
 			if strings.Contains(strings.ToLower(err.Error()), "sign in") {
-				e.Toast("Sign in to subscribe", env.ToastInfo)
+				e.Toast(i18n.T("Sign in to subscribe"), env.ToastInfo)
 			} else {
-				e.Toast("Could not subscribe", env.ToastError)
+				e.Toast(i18n.T("Could not subscribe"), env.ToastError)
 			}
 			return
 		}
@@ -327,10 +328,10 @@ func (p *Page) toggleFollow(e *env.Env, undoing bool) {
 		p.page.Subscribed = result.Subscribed
 		if result.Subscribed {
 			if !undoing {
-				e.Toast("Subscribed to "+p.Title(), env.ToastSuccess)
+				e.Toast(i18n.Tf("Subscribed to %s", p.Title()), env.ToastSuccess)
 			}
 		} else {
-			pagesheet.OfferUndo(e, "Unsubscribed from "+p.Title()+".", func() {
+			pagesheet.OfferUndo(e, i18n.Tf("Unsubscribed from %s.", p.Title()), func() {
 				if !p.followPending && !p.following {
 					p.toggleFollow(e, true)
 				}
@@ -341,15 +342,15 @@ func (p *Page) toggleFollow(e *env.Env, undoing bool) {
 
 func (p *Page) layoutActs(e *env.Env) layout.Widget {
 	return func(gtx layout.Context) layout.Dimensions {
-		p.play.Kind, p.play.Icon, p.play.Label = kit.PlaqueGold, look.Icon.Play, "Play"
-		p.shuffle.Kind, p.shuffle.Icon, p.shuffle.Description = kit.PlaqueQuiet, look.Icon.Shuffle, "Shuffle artist"
-		p.follow.Kind, p.follow.Label = kit.PlaqueLine, "Subscribe"
+		p.play.Kind, p.play.Icon, p.play.Label = kit.PlaqueGold, look.Icon.Play, i18n.T("Play")
+		p.shuffle.Kind, p.shuffle.Icon, p.shuffle.Description = kit.PlaqueQuiet, look.Icon.Shuffle, i18n.T("Shuffle artist")
+		p.follow.Kind, p.follow.Label = kit.PlaqueLine, i18n.T("Subscribe")
 		if p.following {
-			p.follow.Label = "Subscribed"
+			p.follow.Label = i18n.T("Subscribed")
 		}
 		p.follow.Busy = p.followPending
-		p.radio.Kind, p.radio.Icon, p.radio.Description = kit.PlaqueQuiet, look.Icon.Radio, "Start artist radio"
-		p.more.Kind, p.more.Icon, p.more.Description = kit.PlaqueQuiet, look.Icon.More, "More artist actions"
+		p.radio.Kind, p.radio.Icon, p.radio.Description = kit.PlaqueQuiet, look.Icon.Radio, i18n.T("Start artist radio")
+		p.more.Kind, p.more.Icon, p.more.Description = kit.PlaqueQuiet, look.Icon.More, i18n.T("More artist actions")
 		play := func(gtx layout.Context) layout.Dimensions {
 			if len(p.page.TopSongs) == 0 {
 				gtx = gtx.Disabled()
@@ -379,13 +380,13 @@ func (p *Page) layoutMore(e *env.Env) layout.Widget {
 				p.moreCommands = append(p.moreCommands, command)
 			}
 		}
-		add(p.heroActions.Hidden(1), artistMoreShuffle, kit.MenuItem{Icon: look.Icon.Shuffle, Label: "Shuffle artist"})
-		followLabel := "Subscribe"
+		add(p.heroActions.Hidden(1), artistMoreShuffle, kit.MenuItem{Icon: look.Icon.Shuffle, Label: i18n.T("Shuffle artist")})
+		followLabel := i18n.T("Subscribe")
 		if p.following {
-			followLabel = "Unsubscribe"
+			followLabel = i18n.T("Unsubscribe")
 		}
 		add(canFollow(model.ProviderOf(p.route.ID)) && p.heroActions.Hidden(2), artistMoreFollow, kit.MenuItem{Icon: look.Icon.HeartOutline, Label: followLabel})
-		add(p.heroActions.Hidden(3), artistMoreRadio, kit.MenuItem{Icon: look.Icon.Radio, Label: "Start artist radio"})
+		add(p.heroActions.Hidden(3), artistMoreRadio, kit.MenuItem{Icon: look.Icon.Radio, Label: i18n.T("Start artist radio")})
 		copyID := strings.TrimSpace(p.page.ChannelID)
 		if copyID == "" {
 			copyID = p.route.ID
@@ -393,7 +394,7 @@ func (p *Page) layoutMore(e *env.Env) layout.Widget {
 		copyLink := widgets.CollectionLink(model.BrowseItem{Kind: "artist", ID: copyID})
 		// SoundCloud and local artists have no public page to link to,
 		// so only offer the copy row when a link exists.
-		add(copyLink != "", artistMoreCopy, kit.MenuItem{Icon: look.Icon.Share, Label: "Copy artist link"})
+		add(copyLink != "", artistMoreCopy, kit.MenuItem{Icon: look.Icon.Share, Label: i18n.T("Copy artist link")})
 		dims := p.moreMenu.Layout(gtx, e.Th.Theme, p.moreItems)
 		if index, ok := p.moreMenu.Clicked(gtx); ok && index < len(p.moreCommands) {
 			switch p.moreCommands[index] {
@@ -408,7 +409,7 @@ func (p *Page) layoutMore(e *env.Env) layout.Widget {
 			case artistMoreRadio:
 				act.StartRadio(e, "artist", p.route.ID, p.Title())
 			case artistMoreCopy:
-				act.CopyText(e, copyLink, "Link copied")
+				act.CopyText(e, copyLink, i18n.T("Link copied"))
 			}
 			e.Overlays.Close(&p.moreTag)
 			gtx.Execute(op.InvalidateCmd{})
@@ -426,13 +427,13 @@ func artistMeta(page model.ArtistPage) []kit.Span {
 	meta := make([]kit.Span, 0, 3)
 	if subscribers := value(page.Subscribers); subscribers != "" {
 		if !strings.Contains(strings.ToLower(subscribers), "subscriber") && !strings.Contains(strings.ToLower(subscribers), "follower") {
-			subscribers += " followers"
+			subscribers = i18n.Tf("%s followers", subscribers)
 		}
 		meta = append(meta, kit.Span{Text: subscribers, Mono: true})
 	}
 	if listeners := value(page.MonthlyListeners); listeners != "" {
 		if !strings.Contains(strings.ToLower(listeners), "listener") {
-			listeners += " monthly listeners"
+			listeners = i18n.Tf("%s monthly listeners", listeners)
 		}
 		if len(meta) > 0 {
 			meta = append(meta, kit.Span{Text: " · "})
@@ -467,19 +468,19 @@ func sectionRank(title string) int {
 func sectionTitle(title string) string {
 	switch sectionRank(title) {
 	case 0:
-		return "Albums"
+		return i18n.T("Albums")
 	case 1:
-		return "Singles and EPs"
+		return i18n.T("Singles and EPs")
 	case 2:
-		return "Compilations"
+		return i18n.T("Compilations")
 	case 3:
-		return "Videos"
+		return i18n.T("Videos")
 	case 4:
-		return "Appears on"
+		return i18n.T("Appears on")
 	case 5:
-		return "Featured on"
+		return i18n.T("Featured on")
 	case 6:
-		return "Fans also like"
+		return i18n.T("Fans also like")
 	default:
 		return title
 	}

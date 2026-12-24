@@ -18,6 +18,7 @@ import (
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/act"
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/env"
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/look"
+	"github.com/ryoku-dev/ryotunes/internal/i18n"
 	"github.com/ryoku-dev/ryotunes/internal/model"
 )
 
@@ -137,8 +138,8 @@ func (r *downloadRow) openMenu(e *env.Env, job model.DownloadEntry, visible []do
 	}
 	context, start := savedDownloadContext(visible, job.ID)
 	items := []kit.MenuItem{
-		{Icon: look.Icon.Play, Label: "Play"},
-		{Icon: look.Icon.Folder, Label: "Show in folder"},
+		{Icon: look.Icon.Play, Label: i18n.T("Play")},
+		{Icon: look.Icon.Folder, Label: i18n.T("Show in folder")},
 	}
 	e.Overlays.OpenMenuAt(&r.menuTag, e.Overlays.Press(), func(gtx layout.Context) layout.Dimensions {
 		dims := r.menu.Layout(gtx, e.Th.Theme, items)
@@ -159,23 +160,23 @@ func downloadPresentation(job model.DownloadEntry) (palette.Tone, string, string
 	switch job.Status {
 	case model.DownloadStatusDownloading:
 		progress := max(0, min(100, job.Progress))
-		return palette.Becoming, "Downloading", fmt.Sprintf("%d%%", progress), float64(progress) / 100, true, "Cancel", look.Icon.Close
+		return palette.Becoming, i18n.T("Downloading"), fmt.Sprintf("%d%%", progress), float64(progress) / 100, true, i18n.T("Cancel"), look.Icon.Close
 	case model.DownloadStatusQueued:
-		return palette.Attention, "Waiting", "Queued", 0, true, "Cancel", look.Icon.Close
+		return palette.Attention, i18n.T("Waiting"), i18n.T("Queued"), 0, true, i18n.T("Cancel"), look.Icon.Close
 	case model.DownloadStatusCompleted:
-		proof := "Saved"
+		proof := i18n.T("Saved")
 		if job.FilePath != nil && strings.TrimSpace(*job.FilePath) != "" {
 			proof = filepath.Base(*job.FilePath)
 		}
-		return palette.Alive, "Saved", proof, -1, false, "Play", look.Icon.Play
+		return palette.Alive, i18n.T("Saved"), proof, -1, false, i18n.T("Play"), look.Icon.Play
 	case model.DownloadStatusFailed:
-		proof := "Download failed"
+		proof := i18n.T("Download failed")
 		if job.Error != nil && strings.TrimSpace(*job.Error) != "" {
 			proof = strings.TrimSpace(*job.Error)
 		}
-		return palette.Failed, "Failed", proof, -1, false, "Retry", look.Icon.Refresh
+		return palette.Failed, i18n.T("Failed"), proof, -1, false, i18n.T("Retry"), look.Icon.Refresh
 	default:
-		return palette.Idle, "Cancelled", "Ready to retry", -1, false, "Retry", look.Icon.Refresh
+		return palette.Idle, i18n.T("Cancelled"), i18n.T("Ready to retry"), -1, false, i18n.T("Retry"), look.Icon.Refresh
 	}
 }
 
@@ -254,17 +255,17 @@ func collectionChildren(e *env.Env, jobs []model.DownloadEntry, rows map[string]
 func collectionPresentation(stats downloadStats, total int) (palette.Tone, string, string, float64, bool, string, *widget.Icon) {
 	switch {
 	case stats.moving > 0:
-		return palette.Becoming, "Downloading", fmt.Sprintf("%d of %d", stats.done+stats.moving, total), float64(stats.average) / 100, true, "Cancel", look.Icon.Close
+		return palette.Becoming, i18n.T("Downloading"), i18n.Tf("%d of %d", stats.done+stats.moving, total), float64(stats.average) / 100, true, i18n.T("Cancel"), look.Icon.Close
 	case stats.waiting > 0:
-		return palette.Attention, "Waiting", fmt.Sprintf("%d queued", stats.waiting), 0, true, "Cancel", look.Icon.Close
+		return palette.Attention, i18n.T("Waiting"), i18n.Tf("%d queued", stats.waiting), 0, true, i18n.T("Cancel"), look.Icon.Close
 	case stats.failed > 0:
-		return palette.Failed, "Failed", fmt.Sprintf("%d failed", stats.failed), -1, false, "Retry", look.Icon.Refresh
+		return palette.Failed, i18n.T("Failed"), i18n.Tf("%d failed", stats.failed), -1, false, i18n.T("Retry"), look.Icon.Refresh
 	case stats.cancelled > 0:
-		return palette.Idle, "Cancelled", fmt.Sprintf("%d cancelled", stats.cancelled), -1, false, "Retry", look.Icon.Refresh
+		return palette.Idle, i18n.T("Cancelled"), i18n.Tf("%d cancelled", stats.cancelled), -1, false, i18n.T("Retry"), look.Icon.Refresh
 	case stats.done > 0:
-		return palette.Alive, "Saved", fmt.Sprintf("%d saved", stats.done), -1, false, "Play", look.Icon.Play
+		return palette.Alive, i18n.T("Saved"), i18n.Tf("%d saved", stats.done), -1, false, i18n.T("Play"), look.Icon.Play
 	default:
-		return palette.Idle, "Cancelled", "Ready to retry", -1, false, "Retry", look.Icon.Refresh
+		return palette.Idle, i18n.T("Cancelled"), i18n.T("Ready to retry"), -1, false, i18n.T("Retry"), look.Icon.Refresh
 	}
 }
 
@@ -309,7 +310,7 @@ func (c *collectionCard) openMenu(e *env.Env, jobs, all []model.DownloadEntry) {
 	if len(tracks) == 0 {
 		return
 	}
-	items := []kit.MenuItem{{Icon: look.Icon.Play, Label: "Play saved tracks"}}
+	items := []kit.MenuItem{{Icon: look.Icon.Play, Label: i18n.T("Play saved tracks")}}
 	e.Overlays.OpenMenuAt(&c.menuTag, e.Overlays.Press(), func(gtx layout.Context) layout.Dimensions {
 		dims := c.menu.Layout(gtx, e.Th.Theme, items)
 		if _, ok := c.menu.Clicked(gtx); ok {

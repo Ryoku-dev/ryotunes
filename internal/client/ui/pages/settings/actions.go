@@ -6,6 +6,7 @@ import (
 	"github.com/ryoku-dev/ryotunes/internal/client/state"
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/act"
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/env"
+	"github.com/ryoku-dev/ryotunes/internal/i18n"
 	"github.com/ryoku-dev/ryotunes/internal/model"
 	"github.com/ryoku-dev/ryotunes/internal/protocol"
 )
@@ -28,7 +29,7 @@ func toastError(e *env.Env, err error, fallback string) {
 func setSettingThen(e *env.Env, key model.SettingKey, value, success string, finished func(ok bool)) {
 	act.Call[protocol.Null](e, protocol.MethodSetSetting, protocol.SetSettingParams{Key: string(key), Value: value}, func(_ protocol.Null, err error) {
 		if err != nil {
-			toastError(e, err, "Could not save setting")
+			toastError(e, err, i18n.T("Could not save setting"))
 			if finished != nil {
 				finished(false)
 			}
@@ -58,7 +59,7 @@ func confirm(e *env.Env, title, body, action string, onConfirm func()) {
 func saveClientPreferences(e *env.Env, preferences state.ClientPreferences) {
 	e.Store.SetClientPreferences(preferences)
 	if err := e.Store.SaveClientPreferences(); err != nil && e.Toast != nil {
-		e.Toast(errorMessage(err, "Could not save client preferences"), env.ToastError)
+		e.Toast(errorMessage(err, i18n.T("Could not save client preferences")), env.ToastError)
 	}
 }
 
@@ -88,7 +89,7 @@ func (p *page) Refresh(e *env.Env) {
 		}
 		p.loading = false
 		if err != nil {
-			p.loadError = errorMessage(err, "Could not load settings")
+			p.loadError = errorMessage(err, i18n.T("Could not load settings"))
 			return
 		}
 		e.Store.ReplaceSettings(settings)

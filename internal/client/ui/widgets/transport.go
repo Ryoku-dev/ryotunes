@@ -19,6 +19,7 @@ import (
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/act"
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/env"
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/look"
+	"github.com/ryoku-dev/ryotunes/internal/i18n"
 	"github.com/ryoku-dev/ryotunes/internal/model"
 	"github.com/ryoku-dev/ryotunes/internal/protocol"
 )
@@ -53,45 +54,45 @@ func (t *Transport) Layout(gtx layout.Context, e *env.Env, snapshot state.State)
 	if gap <= 0 {
 		gap = 13
 	}
-	shuffleDescription := "Shuffle"
+	shuffleDescription := i18n.T("Shuffle")
 	t.shuffle.Small = true
 	t.shuffle.Kind = kit.PlaqueQuiet
 	if snapshot.Queue.Shuffle {
-		shuffleDescription = "Shuffle on"
+		shuffleDescription = i18n.T("Shuffle on")
 		t.shuffle.Kind = kit.PlaqueOn
 	}
 	t.shuffle.Description = shuffleDescription
 	t.previous.Small = true
-	t.previous.Description = "Previous"
+	t.previous.Description = i18n.T("Previous")
 	t.previous.Kind = kit.PlaqueQuiet
 	t.next.Small = true
-	t.next.Description = "Next"
+	t.next.Description = i18n.T("Next")
 	t.next.Kind = kit.PlaqueQuiet
 
 	repeatIcon := look.Icon.Repeat
-	repeatDescription := "Repeat off"
+	repeatDescription := i18n.T("Repeat off")
 	t.repeat.Kind = kit.PlaqueQuiet
 	if snapshot.Queue.Repeat == model.RepeatAll {
 		t.repeat.Kind = kit.PlaqueOn
-		repeatDescription = "Repeat all"
+		repeatDescription = i18n.T("Repeat all")
 	} else if snapshot.Queue.Repeat == model.RepeatOne {
 		t.repeat.Kind = kit.PlaqueOn
 		repeatIcon = look.Icon.RepeatOne
-		repeatDescription = "Repeat one"
+		repeatDescription = i18n.T("Repeat one")
 	}
 	t.repeat.Small = true
 	t.repeat.Description = repeatDescription
 
 	playIcon := look.Icon.Play
-	playDescription := "Play"
+	playDescription := i18n.T("Play")
 	if !snapshot.Playback.Paused {
 		playIcon = look.Icon.Pause
-		playDescription = "Pause"
+		playDescription = i18n.T("Pause")
 	}
 
 	spacer := layout.Rigid(layout.Spacer{Width: gap}.Layout)
 	previous := layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-		return t.previousTip.Layout(gtx, e.Th, e.Overlays, "Previous", func(gtx layout.Context) layout.Dimensions {
+		return t.previousTip.Layout(gtx, e.Th, e.Overlays, i18n.T("Previous"), func(gtx layout.Context) layout.Dimensions {
 			return t.previousGlyph.Layout(gtx, e.Th, &t.previous, look.Icon.Previous)
 		})
 	})
@@ -101,7 +102,7 @@ func (t *Transport) Layout(gtx layout.Context, e *env.Env, snapshot state.State)
 		})
 	})
 	next := layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-		return t.nextTip.Layout(gtx, e.Th, e.Overlays, "Next", func(gtx layout.Context) layout.Dimensions {
+		return t.nextTip.Layout(gtx, e.Th, e.Overlays, i18n.T("Next"), func(gtx layout.Context) layout.Dimensions {
 			return t.nextGlyph.Layout(gtx, e.Th, &t.next, look.Icon.Next)
 		})
 	})

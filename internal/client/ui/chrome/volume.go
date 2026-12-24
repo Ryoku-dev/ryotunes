@@ -14,6 +14,7 @@ import (
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/env"
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/look"
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/widgets"
+	"github.com/ryoku-dev/ryotunes/internal/i18n"
 	"github.com/ryoku-dev/ryotunes/internal/model"
 	"github.com/ryoku-dev/ryotunes/internal/protocol"
 )
@@ -52,13 +53,13 @@ type volumeControl struct {
 
 func (v *volumeControl) Layout(gtx layout.Context, e *env.Env, width int) layout.Dimensions {
 	v.reconcile(e)
-	volumeTip := "Mute"
+	volumeTip := i18n.T("Mute")
 	icon := look.Icon.VolumeUp
 	v.icon.Small = true
 	v.icon.Kind = kit.PlaqueQuiet
 	switch {
 	case v.target == 0:
-		volumeTip = "Unmute"
+		volumeTip = i18n.T("Unmute")
 		icon = look.Icon.VolumeOff
 	case v.target < 34:
 		icon = look.Icon.VolumeMute

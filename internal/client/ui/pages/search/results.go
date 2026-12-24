@@ -12,6 +12,7 @@ import (
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/env"
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/look"
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/widgets"
+	"github.com/ryoku-dev/ryotunes/internal/i18n"
 	"github.com/ryoku-dev/ryotunes/internal/model"
 )
 
@@ -19,7 +20,7 @@ import (
 // a page state that owns its spacing.
 func (p *page) contentWidgets(e *env.Env, width int) ([]layout.Widget, bool) {
 	if p.query == "" {
-		return []layout.Widget{widgets.EmptyState(e, look.Icon.Search, "Search Ryotunes", "Use the search field above for a song, album, artist, or playlist.")}, true
+		return []layout.Widget{widgets.EmptyState(e, look.Icon.Search, i18n.T("Search Ryotunes"), i18n.T("Use the search field above for a song, album, artist, or playlist."))}, true
 	}
 	switch p.selected {
 	case 0:
@@ -58,22 +59,22 @@ func (p *page) mixedLayout(e *env.Env) layout.Widget {
 			}
 		}
 		number := 0
-		children = appendShelf(children, p, e, "Artists", artists, &number, of)
-		children = appendShelf(children, p, e, "Albums", albums, &number, of)
-		children = appendShelf(children, p, e, "Playlists", playlists, &number, of)
+		children = appendShelf(children, p, e, i18n.T("Artists"), artists, &number, of)
+		children = appendShelf(children, p, e, i18n.T("Albums"), albums, &number, of)
+		children = appendShelf(children, p, e, i18n.T("Playlists"), playlists, &number, of)
 		return layout.Flex{Axis: layout.Vertical, Alignment: layout.Start}.Layout(gtx, children...)
 	}
 }
 
 func (p *page) topAndSongs(gtx layout.Context, e *env.Env, top model.BrowseItem, songs []model.Track) layout.Dimensions {
 	tile := func(gtx layout.Context) layout.Dimensions {
-		return groupHead(gtx, e, "Top result", func(gtx layout.Context) layout.Dimensions { return p.topResult(gtx, e, top) })
+		return groupHead(gtx, e, i18n.T("Top result"), func(gtx layout.Context) layout.Dimensions { return p.topResult(gtx, e, top) })
 	}
 	table := func(gtx layout.Context) layout.Dimensions {
 		if len(songs) == 0 {
 			return layout.Dimensions{}
 		}
-		return groupHead(gtx, e, "Songs", func(gtx layout.Context) layout.Dimensions { return p.songPreview(gtx, e, songs) })
+		return groupHead(gtx, e, i18n.T("Songs"), func(gtx layout.Context) layout.Dimensions { return p.songPreview(gtx, e, songs) })
 	}
 	if gtx.Metric.PxToDp(gtx.Constraints.Max.X) >= 1000 {
 		return layout.Flex{Axis: layout.Horizontal, Alignment: layout.Start}.Layout(gtx,
@@ -92,7 +93,7 @@ func (p *page) topAndSongs(gtx layout.Context, e *env.Env, top model.BrowseItem,
 func (p *page) topResult(gtx layout.Context, e *env.Env, item model.BrowseItem) layout.Dimensions {
 	p.topPlay.Kind = kit.PlaqueGold
 	p.topPlay.Icon = look.Icon.Play
-	p.topPlay.Label = "Play"
+	p.topPlay.Label = i18n.T("Play")
 	return kit.SlabContent(gtx, e.Th.Theme, func(gtx layout.Context) layout.Dimensions {
 		artSize := gtx.Dp(120)
 		return layout.Flex{Axis: layout.Horizontal, Alignment: layout.Middle}.Layout(gtx,
@@ -153,7 +154,7 @@ func (p *page) trackWidgets(e *env.Env) ([]layout.Widget, bool) {
 	if p.tracks.paging || p.tracks.continuation != nil {
 		paging := p.tracks.paging
 		children = append(children, func(gtx layout.Context) layout.Dimensions {
-			return p.more.Layout(gtx, e.Th, paging, "Finding more songs")
+			return p.more.Layout(gtx, e.Th, paging, i18n.T("Finding more songs"))
 		})
 	}
 	return children, false
@@ -183,7 +184,7 @@ func (p *page) cardWidgets(e *env.Env, index, width int) ([]layout.Widget, bool)
 	if state.paging || state.continuation != nil {
 		paging := state.paging
 		children = append(children, func(gtx layout.Context) layout.Dimensions {
-			return p.more.Layout(gtx, e.Th, paging, "Finding more")
+			return p.more.Layout(gtx, e.Th, paging, i18n.T("Finding more"))
 		})
 	}
 	return children, false
@@ -195,14 +196,14 @@ func loadingSearch(e *env.Env, shape widgets.LoadingShape) layout.Widget {
 		return layout.Flex{Axis: layout.Vertical, Alignment: layout.Start}.Layout(gtx,
 			layout.Rigid(widgets.Skeleton(e, shape)),
 			layout.Rigid(layout.Spacer{Height: unit.Dp(13)}.Layout),
-			layout.Rigid(kit.Text(e.Th.Theme, e.Th.T.Body, e.Th.R.Fg2, "Looking through songs, artists, albums and playlists.")),
+			layout.Rigid(kit.Text(e.Th.Theme, e.Th.T.Body, e.Th.R.Fg2, i18n.T("Looking through songs, artists, albums and playlists."))),
 		)
 	}
 }
 
 func noResults(e *env.Env, query string, provider model.Provider) layout.Widget {
-	return widgets.EmptyState(e, look.Icon.Search, "No results for “"+query+"”",
-		"Nothing on "+look.ProviderName(provider)+" matches. Try another spelling, or switch provider.")
+	return widgets.EmptyState(e, look.Icon.Search, i18n.Tf("No results for “%s”", query),
+		i18n.Tf("Nothing on %s matches. Try another spelling, or switch provider.", look.ProviderName(provider)))
 }
 
 // groupHead sets a group of results under its kind, as the Hub's search results do: the
@@ -284,16 +285,16 @@ func resultKind(item model.BrowseItem) string {
 	kind := strings.ToLower(strings.TrimSpace(item.Kind))
 	switch kind {
 	case "song", "track", "video":
-		return "Song"
+		return i18n.T("Song")
 	case "album", "single", "ep":
-		return "Album"
+		return i18n.T("Album")
 	case "artist", "channel", "user":
-		return "Artist"
+		return i18n.T("Artist")
 	case "playlist", "mix":
-		return "Playlist"
+		return i18n.T("Playlist")
 	default:
 		if kind == "" {
-			return "Result"
+			return i18n.T("Result")
 		}
 		return strings.ToUpper(kind[:1]) + kind[1:]
 	}

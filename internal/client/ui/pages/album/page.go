@@ -2,7 +2,6 @@
 package album
 
 import (
-	"fmt"
 	"image"
 	"image/color"
 	"strconv"
@@ -19,6 +18,7 @@ import (
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/pages/pagesheet"
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/sheet"
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/widgets"
+	"github.com/ryoku-dev/ryotunes/internal/i18n"
 	"github.com/ryoku-dev/ryotunes/internal/model"
 	"github.com/ryoku-dev/ryotunes/internal/protocol"
 )
@@ -144,7 +144,7 @@ func (p *Page) Layout(gtx layout.Context, e *env.Env) layout.Dimensions {
 				}
 				// Centred in the room under the hero, scrolling when there is none.
 				gtx.Constraints.Min.Y = max(0, viewport-p.heroHeight)
-				return widgets.EmptyState(e, look.Icon.Album, "No tracks on this album", "This album has no tracks Ryotunes can play.")(gtx)
+				return widgets.EmptyState(e, look.Icon.Album, i18n.T("No tracks on this album"), i18n.T("This album has no tracks Ryotunes can play."))(gtx)
 			})
 		})
 	}
@@ -206,7 +206,7 @@ func (p *Page) layoutHeroField(gtx layout.Context, e *env.Env, openArtist func()
 		Place:      sheet.Library,
 		PartGloss:  "盤",
 		Kind:       albumKind(p.page),
-		Title:      p.Title(),
+		Title:      i18n.Name(p.Title()),
 		Meta:       p.meta,
 		MetaAction: openArtist,
 		Acts:       p.layoutActs(e),
@@ -239,7 +239,7 @@ func (p *Page) handleActions(gtx layout.Context, e *env.Env) {
 	}
 	if p.save.Clicked(gtx) && !p.savePending {
 		if !albumSaveSignedIn(e, p.route.ID) {
-			e.Toast("Sign in to save albums to your library", env.ToastInfo)
+			e.Toast(i18n.T("Sign in to save albums to your library"), env.ToastInfo)
 		} else {
 			p.setSaved(e, !p.saved, false)
 		}
@@ -263,16 +263,16 @@ func (p *Page) collectionPlaying(e *env.Env) bool {
 func (p *Page) layoutActs(e *env.Env) layout.Widget {
 	return func(gtx layout.Context) layout.Dimensions {
 		playing := p.collectionPlaying(e)
-		p.play.Kind, p.play.Icon, p.play.Label = kit.PlaqueGold, look.Icon.Play, "Play"
+		p.play.Kind, p.play.Icon, p.play.Label = kit.PlaqueGold, look.Icon.Play, i18n.T("Play")
 		if playing {
-			p.play.Icon, p.play.Label = look.Icon.Pause, "Pause"
+			p.play.Icon, p.play.Label = look.Icon.Pause, i18n.T("Pause")
 		}
-		p.shuffle.Kind, p.shuffle.Icon, p.shuffle.Description = kit.PlaqueQuiet, look.Icon.Shuffle, "Shuffle album"
-		p.save.Kind, p.save.Icon, p.save.Description = kit.PlaqueQuiet, look.Icon.HeartOutline, "Save album"
+		p.shuffle.Kind, p.shuffle.Icon, p.shuffle.Description = kit.PlaqueQuiet, look.Icon.Shuffle, i18n.T("Shuffle album")
+		p.save.Kind, p.save.Icon, p.save.Description = kit.PlaqueQuiet, look.Icon.HeartOutline, i18n.T("Save album")
 		if p.saved {
-			p.save.Icon, p.save.Description = look.Icon.Heart, "Remove album from library"
+			p.save.Icon, p.save.Description = look.Icon.Heart, i18n.T("Remove album from library")
 		}
-		p.download.Kind, p.download.Icon, p.download.Description = kit.PlaqueQuiet, look.Icon.Download, "Download album"
+		p.download.Kind, p.download.Icon, p.download.Description = kit.PlaqueQuiet, look.Icon.Download, i18n.T("Download album")
 		active, progress, current, complete := collectionDownload(e, p.Title(), p.trackIDs, len(p.page.Items))
 		if active && e.Th.Engraved() {
 			p.download.Notch = e.Th.R.Lapis
@@ -280,11 +280,11 @@ func (p *Page) layoutActs(e *env.Env) layout.Widget {
 			p.download.Notch = color.NRGBA{}
 		}
 		if active {
-			p.download.Description = fmt.Sprintf("Downloading %d of %d", current, len(p.page.Items))
+			p.download.Description = i18n.Tf("Downloading %d of %d", current, len(p.page.Items))
 		} else if complete {
-			p.download.Icon, p.download.Description = look.Icon.DownloadDone, "Saved"
+			p.download.Icon, p.download.Description = look.Icon.DownloadDone, i18n.T("Saved")
 		}
-		p.more.Kind, p.more.Icon, p.more.Description = kit.PlaqueQuiet, look.Icon.More, "More album actions"
+		p.more.Kind, p.more.Icon, p.more.Description = kit.PlaqueQuiet, look.Icon.More, i18n.T("More album actions")
 		play := func(gtx layout.Context) layout.Dimensions {
 			if len(p.page.Items) == 0 {
 				gtx = gtx.Disabled()
@@ -348,10 +348,10 @@ func (p *Page) setSaved(e *env.Env, saved, undoing bool) {
 		p.saved = saved
 		if saved {
 			if !undoing {
-				e.Toast("Saved to library", env.ToastSuccess)
+				e.Toast(i18n.T("Saved to library"), env.ToastSuccess)
 			}
 		} else {
-			pagesheet.OfferUndo(e, "Removed from your library.", func() {
+			pagesheet.OfferUndo(e, i18n.T("Removed from your library."), func() {
 				if !p.savePending && !p.saved {
 					p.setSaved(e, true, true)
 				}
@@ -366,7 +366,7 @@ func (p *Page) loadMore(e *env.Env) {
 	}
 	token := *p.page.Continuation
 	if _, repeated := p.seenTokens[token]; repeated {
-		p.moreError = "Pagination repeated."
+		p.moreError = i18n.T("Pagination repeated.")
 		return
 	}
 	p.seenTokens[token] = struct{}{}
@@ -388,9 +388,9 @@ func (p *Page) loadMore(e *env.Env) {
 func (p *Page) layoutFooter(e *env.Env) layout.Widget {
 	return func(gtx layout.Context) layout.Dimensions {
 		if p.moreError != "" {
-			p.moreRetry.Kind, p.moreRetry.Icon, p.moreRetry.Label, p.moreRetry.Small = kit.PlaqueQuiet, look.Icon.Refresh, "Retry", true
+			p.moreRetry.Kind, p.moreRetry.Icon, p.moreRetry.Label, p.moreRetry.Small = kit.PlaqueQuiet, look.Icon.Refresh, i18n.T("Retry"), true
 			return layout.Flex{Axis: layout.Horizontal, Alignment: layout.Middle}.Layout(gtx,
-				layout.Flexed(1, kit.Text(e.Th.Theme, e.Th.T.Detail, e.Th.R.Jasper, "The rest of the album did not load. "+p.moreError)),
+				layout.Flexed(1, kit.Text(e.Th.Theme, e.Th.T.Detail, e.Th.R.Jasper, i18n.Tf("The rest of the album did not load. %s", p.moreError))),
 				layout.Rigid(layout.Spacer{Width: e.Th.Sp.S3}.Layout),
 				layout.Rigid(func(gtx layout.Context) layout.Dimensions { return p.moreRetry.Layout(gtx, e.Th.Theme) }),
 			)
@@ -402,7 +402,7 @@ func (p *Page) layoutFooter(e *env.Env) layout.Widget {
 		if !p.loadingMore && !pending {
 			return layout.Dimensions{}
 		}
-		return p.moreLine.Layout(gtx, e.Th, true, "Loading the rest of the album")
+		return p.moreLine.Layout(gtx, e.Th, true, i18n.T("Loading the rest of the album"))
 	}
 }
 
@@ -435,9 +435,9 @@ func albumMeta(page model.AlbumPage) []kit.Span {
 
 func songCount(n int) string {
 	if n == 1 {
-		return "1 song"
+		return i18n.T("1 song")
 	}
-	return fmt.Sprintf("%d songs", n)
+	return i18n.Tf("%d songs", n)
 }
 
 func collectionDuration(seconds int) string {
@@ -446,14 +446,14 @@ func collectionDuration(seconds int) string {
 	}
 	minutes := (seconds + 30) / 60
 	if minutes < 60 {
-		return fmt.Sprintf("%d min", minutes)
+		return i18n.Tf("%d min", minutes)
 	}
 	hours := minutes / 60
 	minutes %= 60
 	if minutes == 0 {
-		return fmt.Sprintf("%d hr", hours)
+		return i18n.Tf("%d hr", hours)
 	}
-	return fmt.Sprintf("%d hr %d min", hours, minutes)
+	return i18n.Tf("%d hr %d min", hours, minutes)
 }
 
 func albumKind(page model.AlbumPage) string {
@@ -461,7 +461,7 @@ func albumKind(page model.AlbumPage) string {
 	if strings.Contains(text, " ep") || strings.HasPrefix(text, "ep") {
 		return "EP"
 	}
-	return "Album"
+	return i18n.T("Album")
 }
 
 func albumArtist(page model.AlbumPage) (string, string) {

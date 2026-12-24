@@ -17,6 +17,7 @@ import (
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/act"
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/env"
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/look"
+	"github.com/ryoku-dev/ryotunes/internal/i18n"
 	"github.com/ryoku-dev/ryotunes/internal/model"
 )
 
@@ -228,7 +229,7 @@ func (c *Card) Layout(gtx layout.Context, e *env.Env, item model.BrowseItem, wid
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions { return c.artLayout(gtx, e, item, artSize) }),
 			layout.Rigid(layout.Spacer{Height: unit.Dp(8)}.Layout),
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-				return kit.Label{Style: e.Th.T.Label, Color: e.Th.R.Fg, MaxLines: 2}.Layout(gtx, e.Th.Theme, item.Title)
+				return kit.Label{Style: e.Th.T.Label, Color: e.Th.R.Fg, MaxLines: 2}.Layout(gtx, e.Th.Theme, i18n.Name(item.Title))
 			}),
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 				return kit.Label{Style: e.Th.T.Caption, Color: e.Th.R.Fg3, MaxLines: 1}.Layout(gtx, e.Th.Theme, browseSubtitle(item))
@@ -314,14 +315,14 @@ func (s *Shelf) header(gtx layout.Context, e *env.Env, title string, more *env.R
 		if more != nil {
 			s.more.Kind = kit.PlaqueQuiet
 			s.more.Small = true
-			s.more.Label = "Show all"
+			s.more.Label = i18n.T("Show all")
 			children = append(children, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 				return s.more.Layout(gtx, e.Th.Theme)
 			}))
 		}
 		if steps {
-			s.prev.Kind, s.prev.Small, s.prev.Icon, s.prev.Description = kit.PlaqueQuiet, true, look.Icon.Back, "Previous cards"
-			s.next.Kind, s.next.Small, s.next.Icon, s.next.Description = kit.PlaqueQuiet, true, look.Icon.Forward, "Next cards"
+			s.prev.Kind, s.prev.Small, s.prev.Icon, s.prev.Description = kit.PlaqueQuiet, true, look.Icon.Back, i18n.T("Previous cards")
+			s.next.Kind, s.next.Small, s.next.Icon, s.next.Description = kit.PlaqueQuiet, true, look.Icon.Forward, i18n.T("Next cards")
 			children = append(children,
 				layout.Rigid(layout.Spacer{Width: unit.Dp(4)}.Layout),
 				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
@@ -505,7 +506,7 @@ func (q *QuickTile) Layout(gtx layout.Context, e *env.Env, item model.BrowseItem
 		children[2] = layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
 			return layout.Center.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 				gtx.Constraints.Min.X = gtx.Constraints.Max.X
-				return kit.Label{Style: e.Th.T.Label, Color: e.Th.R.Fg, MaxLines: 2}.Layout(gtx, e.Th.Theme, item.Title)
+				return kit.Label{Style: e.Th.T.Label, Color: e.Th.R.Fg, MaxLines: 2}.Layout(gtx, e.Th.Theme, i18n.Name(item.Title))
 			})
 		})
 		if hover > 0 {

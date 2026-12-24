@@ -12,6 +12,7 @@ import (
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/env"
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/look"
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/widgets"
+	"github.com/ryoku-dev/ryotunes/internal/i18n"
 	"github.com/ryoku-dev/ryotunes/internal/model"
 )
 
@@ -77,7 +78,7 @@ func (p *page) content(e *env.Env, snapshot state.State) []layout.Widget {
 		p.numberShelves(nil, nil)
 		if len(shelves) == 0 {
 			p.stateIndex = len(children)
-			children = append(children, widgets.EmptyState(e, look.Icon.Sparkle, "Nothing here yet", ""))
+			children = append(children, widgets.EmptyState(e, look.Icon.Sparkle, i18n.T("Nothing here yet"), ""))
 		}
 		p.children = children
 		return p.children
@@ -183,12 +184,12 @@ func (p *page) prepareProjections(e *env.Env, snapshot state.State) {
 	}
 	if recent := recentItems(snapshot.Personal); len(recent) != 0 {
 		p.recentWidget = func(gtx layout.Context) layout.Dimensions {
-			return p.recent.Layout(gtx, e, "Jump back in", recent, nil)
+			return p.recent.Layout(gtx, e, i18n.T("Jump back in"), recent, nil)
 		}
 	}
 	if picked := state.PickedForYou(p.feed, snapshot.Personal); len(picked) != 0 {
 		p.pickedWidget = func(gtx layout.Context) layout.Dimensions {
-			return p.picked.Layout(gtx, e, "Picked for you", picked, nil)
+			return p.picked.Layout(gtx, e, i18n.T("Picked for you"), picked, nil)
 		}
 	}
 }

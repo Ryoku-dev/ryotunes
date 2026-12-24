@@ -21,6 +21,7 @@ import (
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/look"
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/sheet"
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/widgets"
+	"github.com/ryoku-dev/ryotunes/internal/i18n"
 )
 
 // Ryotunes' own name in the sidebar's head and its gloss, "music" [the Hub's head reads
@@ -576,7 +577,7 @@ func (sidebar *Sidebar) layoutNumbered(gtx layout.Context, e *env.Env, row *tree
 				if line.folder || line.holds {
 					nameRest = th.R.Fg
 				}
-				name := spaced(gtx, th, style, mixInk(nameRest, th.R.Fg, th.R.Fg, row.hover, row.sel), trackTreeName, line.name)
+				name := spaced(gtx, th, style, mixInk(nameRest, th.R.Fg, th.R.Fg, row.hover, row.sel), trackTreeName, i18n.Word(line.name))
 				name.at(gtx, x, centre)
 				nameEnd := x + name.size.X
 
@@ -638,7 +639,7 @@ func (sidebar *Sidebar) layoutNumbered(gtx layout.Context, e *env.Env, row *tree
 		})
 	}
 	if m.rail >= .999 {
-		row.tip.Layout(gtx, th, e.Overlays, line.name, body)
+		row.tip.Layout(gtx, th, e.Overlays, i18n.Word(line.name), body)
 		return
 	}
 	body(gtx)
@@ -707,7 +708,7 @@ func (sidebar *Sidebar) layoutAddLeaf(gtx layout.Context, e *env.Env, m treeMetr
 	th := e.Th
 	if m.plain {
 		plainEntry(gtx, slide, alpha, func(gtx layout.Context) {
-			sidebar.plainLine(gtx, e, &t.add, m, treeNumbered{icon: look.Icon.Add, name: "New playlist"})
+			sidebar.plainLine(gtx, e, &t.add, m, treeNumbered{icon: look.Icon.Add, name: i18n.T("New playlist")})
 		})
 		return
 	}
@@ -721,7 +722,7 @@ func (sidebar *Sidebar) layoutAddLeaf(gtx layout.Context, e *env.Env, m treeMetr
 					fade := paint.PushOpacity(gtx.Ops, m.labels)
 					size := gtx.Dp(17)
 					glyph(gtx, e.Th, look.Icon.Add, ink, size, x+size/2, centre, 0, t.add.wash.GlyphScale())
-					words := line(gtx, th, th.T.Detail, ink, "New playlist", full.X-x-size-gtx.Dp(10)-gtx.Dp(treeTail))
+					words := line(gtx, th, th.T.Detail, ink, i18n.T("New playlist"), full.X-x-size-gtx.Dp(10)-gtx.Dp(treeTail))
 					words.at(gtx, x+size+gtx.Dp(10), centre)
 					fade.Pop()
 				}
@@ -735,7 +736,7 @@ func (sidebar *Sidebar) layoutAddLeaf(gtx layout.Context, e *env.Env, m treeMetr
 		})
 	}
 	if m.rail >= .999 {
-		t.add.tip.Layout(gtx, th, e.Overlays, "New playlist", body)
+		t.add.tip.Layout(gtx, th, e.Overlays, i18n.T("New playlist"), body)
 		return
 	}
 	body(gtx)
@@ -793,7 +794,7 @@ func (sidebar *Sidebar) layoutCollectionLeaf(gtx layout.Context, e *env.Env, m t
 				} else if selected {
 					style = bold(style)
 				}
-				title := line(gtx, th, style, ink, item.card.Title, textRight-textX)
+				title := line(gtx, th, style, ink, i18n.Name(item.card.Title), textRight-textX)
 				caption := record(gtx, func(gtx layout.Context) layout.Dimensions {
 					gtx.Constraints.Max.X = max(0, textRight-textX)
 					return sidebarCaption(e, item, sidebar.likedCount, selected)(gtx)
@@ -817,7 +818,7 @@ func (sidebar *Sidebar) layoutCollectionLeaf(gtx layout.Context, e *env.Env, m t
 		return dimensions
 	}
 	if m.rail >= .999 {
-		row.row.tip.Layout(gtx, th, e.Overlays, item.card.Title, body)
+		row.row.tip.Layout(gtx, th, e.Overlays, i18n.Name(item.card.Title), body)
 		return
 	}
 	body(gtx)
@@ -941,7 +942,7 @@ func (sidebar *Sidebar) layoutFoot(gtx layout.Context, e *env.Env, m treeMetrics
 			entering = true
 		}
 		here := index == current
-		name := names[index]
+		name := i18n.Word(names[index])
 		section.row.click.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 			section.row.update(gtx, th, here)
 			fade := paint.PushOpacity(gtx.Ops, alpha)

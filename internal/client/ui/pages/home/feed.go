@@ -5,6 +5,7 @@ import (
 
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/act"
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/env"
+	"github.com/ryoku-dev/ryotunes/internal/i18n"
 	"github.com/ryoku-dev/ryotunes/internal/model"
 	"github.com/ryoku-dev/ryotunes/internal/protocol"
 )
@@ -40,7 +41,7 @@ func (p *page) fetchAll(e *env.Env) {
 		if err != nil {
 			if p.loaded {
 				if e.Toast != nil {
-					e.Toast("Could not load Home", env.ToastError)
+					e.Toast(i18n.T("Could not load Home"), env.ToastError)
 				}
 			} else {
 				p.errorText = err.Error()
@@ -97,7 +98,7 @@ func (p *page) finishChip(e *env.Env, request uint64, previous, selected int, ti
 	if err != nil {
 		p.feedFilters.Selected = previous
 		if e != nil && e.Toast != nil {
-			e.Toast("Could not load "+title, env.ToastError)
+			e.Toast(i18n.Tf("Could not load %s", title), env.ToastError)
 		}
 		p.markContentChanged()
 		return
@@ -148,6 +149,7 @@ func (p *page) setChips(provider []model.FeedChip) {
 	for index := range chips {
 		labels[index] = chips[index].Title
 	}
+	labels[0] = i18n.T("All")
 	p.chips = chips
 	p.chipLabels = labels
 	p.feedFilters.Labels = labels
@@ -188,7 +190,7 @@ func (p *page) loadMore(e *env.Env) {
 		if err != nil {
 			p.moreFailed = token
 			if e.Toast != nil {
-				e.Toast("Could not load more", env.ToastError)
+				e.Toast(i18n.T("Could not load more"), env.ToastError)
 			}
 			return
 		}

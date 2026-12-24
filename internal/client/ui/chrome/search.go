@@ -22,6 +22,7 @@ import (
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/act"
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/env"
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/look"
+	"github.com/ryoku-dev/ryotunes/internal/i18n"
 	"github.com/ryoku-dev/ryotunes/internal/model"
 	"github.com/ryoku-dev/ryotunes/internal/protocol"
 )
@@ -134,7 +135,7 @@ func (search *topSearch) remember(query string) {
 	search.recent = recent
 	search.recentHits = search.recentHits[:0]
 	for _, text := range recent {
-		search.recentHits = append(search.recentHits, topSearchHit{text: text, group: "Recent searches"})
+		search.recentHits = append(search.recentHits, topSearchHit{text: text, group: i18n.T("Recent searches")})
 	}
 }
 
@@ -245,9 +246,9 @@ func topSearchCrumb(item model.BrowseItem, kind string) string {
 		}
 	}
 	if len(names) == 0 {
-		return kind
+		return i18n.Word(kind)
 	}
-	return kind + " › " + strings.Join(names, ", ")
+	return i18n.Word(kind) + " › " + strings.Join(names, ", ")
 }
 
 // topSearchHits picks the first six distinct titles of a mixed search, grouped by kind in
@@ -519,7 +520,7 @@ func (search *topSearch) layoutOverlay(gtx layout.Context, e *env.Env, entries [
 			gtx.Execute(op.InvalidateCmd{})
 		}
 		if heads[index] >= 0 {
-			head := line(gtx, th, th.T.Label, th.R.Fg2, hit.group, width-2*inset)
+			head := line(gtx, th, th.T.Label, th.R.Fg2, i18n.Word(hit.group), width-2*inset)
 			head.at(gtx, inset, heads[index]+gtx.Dp(searchHead)/2)
 		}
 		at := op.Offset(image.Pt(0, tops[index])).Push(gtx.Ops)
@@ -651,7 +652,7 @@ func (search *topSearch) layout(gtx layout.Context, e *env.Env, anchor image.Rec
 	escaped, blurred := search.update(gtx, e)
 	snapshot := e.Store.Snapshot()
 	search.schedule(gtx, e, snapshot.Provider)
-	search.field.Placeholder = "Search tracks, albums, artists…"
+	search.field.Placeholder = i18n.T("Search tracks, albums, artists…")
 	search.field.Hint = "/"
 	requested := search.focusNext
 	dimensions := search.field.Layout(gtx, e.Th.Theme)

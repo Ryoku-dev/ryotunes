@@ -20,6 +20,7 @@ import (
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/pages/pagesheet"
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/sheet"
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/widgets"
+	"github.com/ryoku-dev/ryotunes/internal/i18n"
 	"github.com/ryoku-dev/ryotunes/internal/model"
 	"github.com/ryoku-dev/ryotunes/internal/protocol"
 )
@@ -81,7 +82,7 @@ func (p *Page) trackByArtist(name string) *model.Track {
 	return nil
 }
 
-func (p *Page) Title() string { return "Recap" }
+func (p *Page) Title() string { return i18n.T("Recap") }
 
 // Refresh re-reads the ledger (Ctrl R).
 func (p *Page) Refresh(e *env.Env) { p.load(e, true) }
@@ -127,12 +128,12 @@ func (p *Page) Layout(gtx layout.Context, e *env.Env) layout.Dimensions {
 			p.header.Place = sheet.Recap
 			p.header.Part = ""
 			p.header.Sentence = true
-			p.strip.Set(0, "Minutes", int(p.recap.TotalMs/60_000), p.loaded)
-			p.strip.Set(1, "Plays", p.recap.Plays, p.loaded)
-			p.strip.Set(2, "Songs", p.recap.SongCount, p.loaded)
-			p.strip.Set(3, "Artists", p.recap.ArtistCount, p.loaded)
+			p.strip.Set(0, i18n.T("Minutes"), int(p.recap.TotalMs/60_000), p.loaded)
+			p.strip.Set(1, i18n.T("Plays"), p.recap.Plays, p.loaded)
+			p.strip.Set(2, i18n.T("Songs"), p.recap.SongCount, p.loaded)
+			p.strip.Set(3, i18n.T("Artists"), p.recap.ArtistCount, p.loaded)
 			p.header.Specs = p.strip.Specs(e.Th, p.loaded)
-			return p.header.Layout(gtx, e, "Recap", "Your week in music, counted on this machine.", nil)
+			return p.header.Layout(gtx, e, i18n.T("Recap"), i18n.T("Your week in music, counted on this machine."), nil)
 		},
 	}
 	stateIndex := -1
@@ -144,8 +145,8 @@ func (p *Page) Layout(gtx layout.Context, e *env.Env) layout.Dimensions {
 		children = append(children, widgets.Failed(e, p.err, &p.retry))
 	case !p.recap.Have:
 		stateIndex = len(children)
-		children = append(children, widgets.EmptyState(e, look.Icon.Sparkle, "Not enough of a week yet",
-			"Five minutes of listening makes a story. The ledger counts what you actually heard, here on this machine; nothing is uploaded."))
+		children = append(children, widgets.EmptyState(e, look.Icon.Sparkle, i18n.T("Not enough of a week yet"),
+			i18n.T("Five minutes of listening makes a story. The ledger counts what you actually heard, here on this machine; nothing is uploaded.")))
 	default:
 		children = append(children,
 			p.weekShape(e),
@@ -181,7 +182,7 @@ func (p *Page) weekShape(e *env.Env) layout.Widget {
 			// header card above: a rule against a card edge reads crowded
 			layout.Rigid(layout.Spacer{Height: th.Sp.S4}.Layout),
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-				return widgets.RuledHead(gtx, e, "The week's shape", dayRange(p.recap.FirstDate), p.playWeek(e))
+				return widgets.RuledHead(gtx, e, i18n.T("The week's shape"), dayRange(p.recap.FirstDate), p.playWeek(e))
 			}),
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 				return layout.UniformInset(th.Sp.S3).Layout(gtx, func(gtx layout.Context) layout.Dimensions {
@@ -194,7 +195,7 @@ func (p *Page) weekShape(e *env.Env) layout.Widget {
 								}),
 								layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 									return layout.Inset{Left: th.Sp.S2}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-										return kit.Label{Style: th.T.Caption, Color: th.R.Fg2, MaxLines: 1}.Layout(gtx, th.Theme, "minutes heard")
+										return kit.Label{Style: th.T.Caption, Color: th.R.Fg2, MaxLines: 1}.Layout(gtx, th.Theme, i18n.T("minutes heard"))
 									})
 								}),
 							)
@@ -226,20 +227,20 @@ func (p *Page) weekShape(e *env.Env) layout.Widget {
 func (p *Page) delta() string {
 	switch {
 	case p.recap.Plays == 1:
-		return "One play so far."
+		return i18n.T("One play so far.")
 	case p.recap.PreviousMs < 0:
-		return "The ledger began with this week."
+		return i18n.T("The ledger began with this week.")
 	case p.recap.PreviousMs == 0:
-		return "A new week: nothing counted before it."
+		return i18n.T("A new week: nothing counted before it.")
 	default:
 		percent := int(float64(p.recap.TotalMs-p.recap.PreviousMs) / float64(p.recap.PreviousMs) * 100)
 		switch {
 		case percent == 0:
-			return "As much as last week."
+			return i18n.T("As much as last week.")
 		case percent > 0:
-			return "+" + strconv.Itoa(percent) + "% than last week"
+			return i18n.Tf("+%d%% than last week", percent)
 		default:
-			return strconv.Itoa(percent) + "% than last week"
+			return i18n.Tf("%d%% than last week", percent)
 		}
 	}
 }
@@ -266,7 +267,7 @@ func (p *Page) playWeek(e *env.Env) layout.Widget {
 	if len(p.recap.Songs) == 0 {
 		return nil
 	}
-	p.play.Kind, p.play.Icon, p.play.Label = kit.PlaqueGold, look.Icon.Play, "Play my week"
+	p.play.Kind, p.play.Icon, p.play.Label = kit.PlaqueGold, look.Icon.Play, i18n.T("Play my week")
 	p.play.Small = true
 	return func(gtx layout.Context) layout.Dimensions {
 		size := p.play.Layout(gtx, e.Th.Theme)
@@ -293,7 +294,7 @@ func (p *Page) songs(e *env.Env) layout.Widget {
 		}
 		children := []layout.FlexChild{
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-				return widgets.RuledHead(gtx, e, "Songs that stayed", strconv.Itoa(len(p.recap.Songs)), nil)
+				return widgets.RuledHead(gtx, e, i18n.T("Songs that stayed"), strconv.Itoa(len(p.recap.Songs)), nil)
 			}),
 		}
 		for index, song := range p.recap.Songs {
@@ -376,7 +377,7 @@ func (p *Page) artists(e *env.Env) layout.Widget {
 		}
 		children := []layout.FlexChild{
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-				return widgets.RuledHead(gtx, e, "Your hands were on", strconv.Itoa(len(p.recap.Artists)), nil)
+				return widgets.RuledHead(gtx, e, i18n.T("Your hands were on"), strconv.Itoa(len(p.recap.Artists)), nil)
 			}),
 		}
 		for index, artist := range p.recap.Artists {
@@ -408,7 +409,7 @@ func (p *Page) drawArtist(gtx layout.Context, e *env.Env, line model.RecapArtist
 			return kit.Label{Style: th.T.Row, Color: th.R.Fg, MaxLines: 1}.Layout(gtx, th.Theme, line.Name)
 		})
 		nameStack.Pop()
-		trailing := listenTime(line.Ms) + " · " + strconv.Itoa(line.Songs) + " songs"
+		trailing := listenTime(line.Ms) + " · " + songCount(line.Songs)
 		timeCell := gtx
 		timeCell.Constraints = layout.Exact(image.Pt(size.X/2, height))
 		timeStack := op.Offset(image.Pt(size.X/2, 0)).Push(gtx.Ops)
@@ -453,7 +454,7 @@ func (p *Page) firstHeard(e *env.Env) layout.Widget {
 		}
 		children := []layout.FlexChild{
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-				return widgets.RuledHead(gtx, e, "First heard this week", strconv.Itoa(p.recap.NewSongs), nil)
+				return widgets.RuledHead(gtx, e, i18n.T("First heard this week"), strconv.Itoa(p.recap.NewSongs), nil)
 			}),
 		}
 		for index, song := range fresh {
@@ -531,7 +532,7 @@ func (p *Page) hours(e *env.Env) layout.Widget {
 		}
 		return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-				return widgets.RuledHead(gtx, e, "When you listened", hourLabel(p.recap.PeakHour), nil)
+				return widgets.RuledHead(gtx, e, i18n.T("When you listened"), hourLabel(p.recap.PeakHour), nil)
 			}),
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 				return layout.UniformInset(th.Sp.S3).Layout(gtx, func(gtx layout.Context) layout.Dimensions {
@@ -547,7 +548,7 @@ func (p *Page) footnote(e *env.Env) layout.Widget {
 	return func(gtx layout.Context) layout.Dimensions {
 		return layout.Inset{Top: 13}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 			return kit.Label{Style: e.Th.T.Detail, Color: e.Th.R.Fg3, MaxLines: 2}.Layout(gtx, e.Th.Theme,
-				"Everything here was counted on this machine, from what the player actually heard. Nothing was uploaded.")
+				i18n.T("Everything here was counted on this machine, from what the player actually heard. Nothing was uploaded."))
 		})
 	}
 }
@@ -579,7 +580,7 @@ func hourLabel(hour int) string {
 	if hour < 0 {
 		return ""
 	}
-	return "mostly " + pad2(hour) + ":00"
+	return i18n.Tf("mostly %s:00", pad2(hour))
 }
 
 // listenTime says a duration the way a person would: hours when there are
@@ -587,12 +588,12 @@ func hourLabel(hour int) string {
 func listenTime(ms int64) string {
 	minutes := ms / 60_000
 	if minutes >= 60 {
-		return strconv.FormatInt(minutes/60, 10) + " h " + pad2(int(minutes%60)) + " min"
+		return i18n.Tf("%d h %s min", minutes/60, pad2(int(minutes%60)))
 	}
 	if minutes >= 1 {
-		return strconv.FormatInt(minutes, 10) + " min"
+		return i18n.Tf("%d min", minutes)
 	}
-	return strconv.FormatInt(ms/1000, 10) + " s"
+	return i18n.Tf("%d s", ms/1000)
 }
 
 func pad2(v int) string {

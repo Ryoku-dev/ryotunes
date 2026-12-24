@@ -13,6 +13,7 @@ import (
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/pages/pagesheet"
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/sheet"
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/widgets"
+	"github.com/ryoku-dev/ryotunes/internal/i18n"
 	"github.com/ryoku-dev/ryotunes/internal/model"
 	"github.com/ryoku-dev/ryotunes/internal/protocol"
 )
@@ -40,7 +41,7 @@ func (p *page) Title() string {
 	if title := strings.TrimSpace(p.route.Title); title != "" {
 		return title
 	}
-	return "Browse"
+	return i18n.T("Browse")
 }
 
 func (p *page) Refresh(e *env.Env) { p.fetch(e) }
@@ -62,7 +63,7 @@ func (p *page) Layout(gtx layout.Context, e *env.Env) layout.Dimensions {
 	width := int(gtx.Metric.PxToDp(gtx.Constraints.Max.X - 2*gtx.Dp(inset)))
 	children := []layout.Widget{func(gtx layout.Context) layout.Dimensions {
 		p.header.Place = sheet.Library
-		p.strip.Set(0, "Items", len(p.items), false)
+		p.strip.Set(0, i18n.T("Items"), len(p.items), false)
 		p.header.Specs = p.strip.Specs(e.Th, p.loaded)
 		return p.header.Layout(gtx, e, p.Title(), "", nil)
 	}}
@@ -75,7 +76,7 @@ func (p *page) Layout(gtx layout.Context, e *env.Env) layout.Dimensions {
 		children = append(children, widgets.Failed(e, p.error, &p.retry))
 	case len(p.items) == 0:
 		stateIndex = len(children)
-		children = append(children, widgets.EmptyState(e, look.Icon.Library, "Nothing here yet", "This collection is empty. Go back and open another."))
+		children = append(children, widgets.EmptyState(e, look.Icon.Library, i18n.T("Nothing here yet"), i18n.T("This collection is empty. Go back and open another.")))
 	default:
 		rows := p.grid.Rows(max(1, width), len(p.items))
 		for row := range rows {

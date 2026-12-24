@@ -23,6 +23,7 @@ import (
 	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/palette"
 	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/tokens"
 	"github.com/ryoku-dev/ryotunes/internal/eq"
+	"github.com/ryoku-dev/ryotunes/internal/i18n"
 	"github.com/ryoku-dev/ryotunes/internal/model"
 )
 
@@ -612,7 +613,7 @@ func (graph *EqualizerGraph) draw(gtx layout.Context, th *Theme, equalizer model
 				return kit.Flake(gtx, th.Theme, palette.Paused, 1, unit.Dp(8))
 			}),
 			layout.Rigid(layout.Spacer{Width: unit.Dp(6)}.Layout),
-			layout.Rigid(kit.Text(th.Theme, th.T.Caption, th.R.Fg3, "Bypassed")),
+			layout.Rigid(kit.Text(th.Theme, th.T.Caption, th.R.Fg3, i18n.T("Bypassed"))),
 		)
 		offset.Pop()
 	}
@@ -651,7 +652,7 @@ func (graph *EqualizerGraph) Layout(gtx layout.Context, th *Theme, equalizer *mo
 	EQCard(gtx, th, outer, cut)
 	graph.draw(gtx, th, *equalizer, bounds, spectrum, playing)
 	semantic.Editor.Add(gtx.Ops)
-	semantic.DescriptionOp("Equalizer response graph").Add(gtx.Ops)
+	semantic.DescriptionOp(i18n.T("Equalizer response graph")).Add(gtx.Ops)
 	event.Op(gtx.Ops, &graph.tag)
 	if graph.active {
 		pointer.CursorGrabbing.Add(gtx.Ops)

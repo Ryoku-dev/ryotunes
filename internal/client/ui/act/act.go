@@ -15,6 +15,7 @@ import (
 
 	"github.com/ryoku-dev/ryotunes/internal/client/conn"
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/env"
+	"github.com/ryoku-dev/ryotunes/internal/i18n"
 	"github.com/ryoku-dev/ryotunes/internal/model"
 	"github.com/ryoku-dev/ryotunes/internal/protocol"
 	"github.com/ryoku-dev/ryotunes/internal/spawn"
@@ -78,12 +79,12 @@ func OpenURL(e *env.Env, rawURL string) {
 		return
 	}
 	if e == nil || e.Go == nil {
-		toast(e, "Could not open your browser", env.ToastError)
+		toast(e, i18n.T("Could not open your browser"), env.ToastError)
 		return
 	}
 	e.Go(func(ctx context.Context) {
 		if err := spawn.Command(ctx, "xdg-open", rawURL).Run(); err != nil {
-			toast(e, "Could not open your browser", env.ToastError)
+			toast(e, i18n.T("Could not open your browser"), env.ToastError)
 		}
 	})
 }
@@ -110,7 +111,7 @@ func OpenAuthURLs(e *env.Env) {
 // SignIn starts one provider's authorization flow and opens its browser URL.
 func SignIn(e *env.Env, provider model.Provider) {
 	if e == nil || e.Store == nil {
-		toast(e, "Daemon connection is not available", env.ToastError)
+		toast(e, i18n.T("Daemon connection is not available"), env.ToastError)
 		return
 	}
 	switch provider {
@@ -133,7 +134,7 @@ func SignIn(e *env.Env, provider model.Provider) {
 			finishStartedAuth(e, provider, err)
 		})
 	default:
-		toast(e, "This provider does not require sign in", env.ToastInfo)
+		toast(e, i18n.T("This provider does not require sign in"), env.ToastInfo)
 	}
 }
 
@@ -205,13 +206,13 @@ func queueContext(from string) *model.QueueContext {
 // AddToQueue appends tracks to the manual queue.
 func AddToQueue(e *env.Env, items []model.Track, from string) {
 	items = append([]model.Track(nil), items...)
-	Call[protocol.Null](e, protocol.MethodAddToQueue, protocol.AddToQueueParams{Items: items, From: queueContext(from)}, resultToast(e, "Added to queue"))
+	Call[protocol.Null](e, protocol.MethodAddToQueue, protocol.AddToQueueParams{Items: items, From: queueContext(from)}, resultToast(e, i18n.T("Added to queue")))
 }
 
 // PlayNext inserts tracks after the current row.
 func PlayNext(e *env.Env, items []model.Track, from string) {
 	items = append([]model.Track(nil), items...)
-	Call[protocol.Null](e, protocol.MethodPlayNext, protocol.PlayNextParams{Items: items, From: queueContext(from)}, resultToast(e, "Playing next"))
+	Call[protocol.Null](e, protocol.MethodPlayNext, protocol.PlayNextParams{Items: items, From: queueContext(from)}, resultToast(e, i18n.T("Playing next")))
 }
 
 // CanStartRadio reports whether the daemon has a radio for this seed: YouTube Music for any
@@ -233,7 +234,7 @@ func StartRadio(e *env.Env, kind, id, name string) {
 	if name != "" {
 		params.Name = &name
 	}
-	Call[protocol.Null](e, protocol.MethodStartRadio, params, resultToast(e, "Radio started"))
+	Call[protocol.Null](e, protocol.MethodStartRadio, params, resultToast(e, i18n.T("Radio started")))
 }
 
 // Rate changes a track rating.
@@ -246,7 +247,7 @@ func Download(e *env.Env, t model.Track) {
 	artists := t.Artists
 	Call[protocol.Null](e, protocol.MethodEnqueueDownload, protocol.EnqueueDownloadParams{
 		VideoID: t.VideoID, Title: t.Title, Artists: &artists, Thumbnail: t.Thumbnail,
-	}, resultToast(e, "Download queued"))
+	}, resultToast(e, i18n.T("Download queued")))
 }
 
 // DownloadCollection queues every track in a collection for download.
@@ -268,7 +269,7 @@ func DownloadCollection(e *env.Env, title string, items []model.Track) {
 			toast(e, err.Error(), env.ToastError)
 			return
 		}
-		toast(e, "Downloads queued", env.ToastSuccess)
+		toast(e, i18n.T("Downloads queued"), env.ToastSuccess)
 	})
 }
 
@@ -382,23 +383,23 @@ func OpenAlbum(e *env.Env, id, title string) {
 // AddToPlaylist adds a track to a provider or device playlist.
 func AddToPlaylist(e *env.Env, playlistID string, t model.Track) {
 	if strings.HasPrefix(playlistID, model.LocalPlaylistPrefix) {
-		Call[protocol.Null](e, protocol.MethodAddToLocalPlaylist, protocol.AddToLocalPlaylistParams{PlaylistID: playlistID, Item: t}, resultToast(e, "Added to playlist"))
+		Call[protocol.Null](e, protocol.MethodAddToLocalPlaylist, protocol.AddToLocalPlaylistParams{PlaylistID: playlistID, Item: t}, resultToast(e, i18n.T("Added to playlist")))
 		return
 	}
-	Call[protocol.Null](e, protocol.MethodAddToPlaylist, protocol.PlaylistTrackParams{PlaylistID: playlistID, VideoID: t.VideoID}, resultToast(e, "Added to playlist"))
+	Call[protocol.Null](e, protocol.MethodAddToPlaylist, protocol.PlaylistTrackParams{PlaylistID: playlistID, VideoID: t.VideoID}, resultToast(e, i18n.T("Added to playlist")))
 }
 
 // RemoveFromPlaylist removes a track from a provider or device playlist.
 func RemoveFromPlaylist(e *env.Env, playlistID string, t model.Track) {
 	Call[protocol.Null](e, protocol.MethodRemoveFromPlaylist, protocol.RemoveFromPlaylistParams{
 		PlaylistID: playlistID, VideoID: t.VideoID, SetVideoID: t.SetVideoID,
-	}, resultToast(e, "Removed from playlist"))
+	}, resultToast(e, i18n.T("Removed from playlist")))
 }
 
 // CopyText queues plain text for Gio's next clipboard command.
 func CopyText(e *env.Env, text, success string) {
 	if text == "" {
-		toast(e, "Nothing to copy", env.ToastError)
+		toast(e, i18n.T("Nothing to copy"), env.ToastError)
 		return
 	}
 	pending.Lock()
@@ -411,10 +412,10 @@ func CopyText(e *env.Env, text, success string) {
 func CopyLink(e *env.Env, t model.Track) {
 	link := shareURL(t)
 	if link == "" {
-		toast(e, "This item has no share link", env.ToastError)
+		toast(e, i18n.T("This item has no share link"), env.ToastError)
 		return
 	}
-	CopyText(e, link, "Link copied")
+	CopyText(e, link, i18n.T("Link copied"))
 }
 
 func shareURL(t model.Track) string {

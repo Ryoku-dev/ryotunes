@@ -20,6 +20,7 @@ import (
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/env"
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/look"
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/widgets"
+	"github.com/ryoku-dev/ryotunes/internal/i18n"
 	"github.com/ryoku-dev/ryotunes/internal/model"
 	"github.com/ryoku-dev/ryotunes/internal/protocol"
 )
@@ -206,11 +207,11 @@ func (card *nowPlayingCard) layoutText(gtx layout.Context, e *env.Env) layout.Di
 }
 
 func (card *nowPlayingCard) layoutState(gtx layout.Context, e *env.Env) layout.Dimensions {
-	word, flake := "Playing", e.Th.Accent.Ink
+	word, flake := i18n.T("Playing"), e.Th.Accent.Ink
 	if card.snapshot.PendingVideoID != "" || card.snapshot.Playback.Loading {
-		word, flake = "Loading", e.Th.R.Lapis
+		word, flake = i18n.T("Loading"), e.Th.R.Lapis
 	} else if card.snapshot.Playback.Paused {
-		word, flake = "Paused", e.Th.R.Amber
+		word, flake = i18n.T("Paused"), e.Th.R.Amber
 	}
 	children := []layout.FlexChild{
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions { return playingFlake(gtx, e.Th, flake) }),
@@ -224,7 +225,7 @@ func (card *nowPlayingCard) layoutState(gtx layout.Context, e *env.Env) layout.D
 				dimensions, nextHover := card.sourceHover.Layout(gtx, e.Th, func(gtx layout.Context) layout.Dimensions {
 					return card.source.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 						ink := palette.Mix(e.Th.R.Fg3, e.Th.R.Fg, card.sourceHoverValue)
-						return (kit.Label{Style: e.Th.T.Caption, Color: ink, MaxLines: 1}).Layout(gtx, e.Th.Theme, "· From "+source)
+						return (kit.Label{Style: e.Th.T.Caption, Color: ink, MaxLines: 1}).Layout(gtx, e.Th.Theme, i18n.Tf("· From %s", i18n.Name(source)))
 					})
 				})
 				card.sourceHoverValue = nextHover
@@ -334,9 +335,9 @@ func (card *nowPlayingCard) layoutArtists(gtx layout.Context, e *env.Env, track 
 
 func (card *nowPlayingCard) layoutCompact(gtx layout.Context, e *env.Env) layout.Dimensions {
 	artSide := gtx.Dp(72)
-	playIcon, playDescription := look.Icon.Pause, "Pause"
+	playIcon, playDescription := look.Icon.Pause, i18n.T("Pause")
 	if card.snapshot.Playback.Paused {
-		playIcon, playDescription = look.Icon.Play, "Play"
+		playIcon, playDescription = look.Icon.Play, i18n.T("Play")
 	}
 	dimensions := layout.Flex{Axis: layout.Horizontal, Alignment: layout.Middle}.Layout(gtx,
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
@@ -366,7 +367,7 @@ func (card *nowPlayingCard) layoutCompact(gtx layout.Context, e *env.Env) layout
 
 func (card *nowPlayingCard) layoutInstrument(gtx layout.Context, e *env.Env) layout.Dimensions {
 	styleName := visualizerStyleName(e.Fx.Style)
-	tip := "Visualizer: " + styleName + " · click to change"
+	tip := i18n.Tf("Visualizer: %s · click to change", styleName)
 	dimensions := card.instrumentTip.Layout(gtx, e.Th, e.Overlays, tip, func(gtx layout.Context) layout.Dimensions {
 		return card.instrument.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 			size := gtx.Constraints.Max
@@ -411,7 +412,7 @@ func (card *nowPlayingCard) layoutInstrument(gtx layout.Context, e *env.Env) lay
 		preferences.VisualizerStyle = string(nextVisualizerStyle(preferences.Style(), spectrumInstalled, scopeInstalled))
 		e.Store.SetClientPreferences(preferences)
 		if err := e.Store.SaveClientPreferences(); err != nil && e.Toast != nil {
-			e.Toast("Could not save visualizer style", env.ToastError)
+			e.Toast(i18n.T("Could not save visualizer style"), env.ToastError)
 		}
 	}
 	return dimensions
@@ -469,13 +470,13 @@ func visualizerStyleInstalled(style state.VisualizerStyle, spectrumInstalled, sc
 func visualizerStyleName(style state.VisualizerStyle) string {
 	switch style {
 	case state.VisualizerCurve:
-		return "Curve"
+		return i18n.T("Curve")
 	case state.VisualizerOscilloscope:
-		return "Scope"
+		return i18n.T("Scope")
 	case state.VisualizerVectorscope:
-		return "Stereo"
+		return i18n.T("Stereo")
 	default:
-		return "Bars"
+		return i18n.T("Bars")
 	}
 }
 
@@ -503,7 +504,7 @@ func homeTrackTitle(track model.Track) string {
 	if title := strings.TrimSpace(track.Title); title != "" {
 		return title
 	}
-	return "Untitled track"
+	return i18n.T("Untitled track")
 }
 
 func homeString(value *string) string {

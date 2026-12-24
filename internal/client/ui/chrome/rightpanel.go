@@ -13,6 +13,7 @@ import (
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/env"
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/look"
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/widgets"
+	"github.com/ryoku-dev/ryotunes/internal/i18n"
 )
 
 // panelHead is the panel's head: its tabs and close, 48 tall, over one vein
@@ -40,10 +41,10 @@ type RightPanel struct {
 func (panel *RightPanel) Layout(gtx layout.Context, e *env.Env) layout.Dimensions {
 	current := e.Nav.Panel()
 	selected := rightPanelIndex(current)
-	panel.tabs.Labels = []string{"Queue", "Lyrics", "Together"}
+	panel.tabs.Labels = []string{i18n.T("Queue"), i18n.T("Lyrics"), i18n.T("Together")}
 	panel.tabs.Selected = selected
 	panel.close.Kind = kit.PlaqueQuiet
-	panel.close.Description = "Close panel"
+	panel.close.Description = i18n.T("Close panel")
 	panel.close.Small = true
 	panel.body.Ease = e.Th.Ease
 

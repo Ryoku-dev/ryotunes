@@ -2,9 +2,9 @@
 package playlist
 
 import (
-	"fmt"
 	"image"
 	"image/color"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -21,6 +21,7 @@ import (
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/pages/pagesheet"
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/sheet"
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/widgets"
+	"github.com/ryoku-dev/ryotunes/internal/i18n"
 	"github.com/ryoku-dev/ryotunes/internal/model"
 	"github.com/ryoku-dev/ryotunes/internal/protocol"
 )
@@ -217,15 +218,15 @@ func (p *Page) Layout(gtx layout.Context, e *env.Env) layout.Dimensions {
 				// Centred in the room under the hero, scrolling when there is none.
 				gtx.Constraints.Min.Y = max(0, viewport-p.heroHeight)
 				if model.ProviderOf(p.route.ID) == model.ProviderLocal {
-					return widgets.EmptyState(e, look.Icon.Folder, "No playable local tracks", "Check the paths in the playlist and rescan your music folders.")(gtx)
+					return widgets.EmptyState(e, look.Icon.Folder, i18n.T("No playable local tracks"), i18n.T("Check the paths in the playlist and rescan your music folders."))(gtx)
 				}
 				if p.unanswered() {
 					// the daemon answered with nothing at all: say so and offer to ask again
-					p.reload.Kind, p.reload.Icon, p.reload.Label = kit.PlaqueQuiet, look.Icon.Refresh, "Reload"
-					return widgets.EmptyState(e, look.Icon.Playlist, "No songs came back",
-						"The provider sent this playlist without its songs. Reload, or open it again later.", &p.reload)(gtx)
+					p.reload.Kind, p.reload.Icon, p.reload.Label = kit.PlaqueQuiet, look.Icon.Refresh, i18n.T("Reload")
+					return widgets.EmptyState(e, look.Icon.Playlist, i18n.T("No songs came back"),
+						i18n.T("The provider sent this playlist without its songs. Reload, or open it again later."), &p.reload)(gtx)
 				}
-				return widgets.EmptyState(e, look.Icon.Playlist, "No tracks in this playlist", "Add a song and it will appear here.")(gtx)
+				return widgets.EmptyState(e, look.Icon.Playlist, i18n.T("No tracks in this playlist"), i18n.T("Add a song and it will appear here."))(gtx)
 			})
 		})
 		p.editDialog.Layout(gtx, e)
@@ -285,7 +286,7 @@ func (p *Page) layoutHeroField(gtx layout.Context, e *env.Env, sortInHero bool) 
 		Place:   sheet.Playlists,
 		Collage: strings.HasPrefix(p.cover(), model.CollageThumbnailPrefix),
 		Kind:    playlistKind(p.route.ID),
-		Title:   p.Title(),
+		Title:   i18n.Name(p.Title()),
 		Meta:    p.meta,
 		Acts:    p.layoutActs(e, sortInHero),
 	})
@@ -306,10 +307,15 @@ func (p *Page) sortAvailable() bool {
 
 // sortWidth is the sort picker's width; the round styles pad their fields more.
 func (p *Page) sortWidth(e *env.Env) unit.Dp {
+	width := unit.Dp(168)
 	if e.Th.Engraved() {
-		return 128
+		width = 128
 	}
-	return 168
+	// translated sort names run longer than the English the width was drawn for
+	if len(i18n.Table()) > 0 {
+		width += 80
+	}
+	return width
 }
 
 func (p *Page) layoutTableHeader(gtx layout.Context, e *env.Env, opts widgets.TrackTableOpts, sortInHero bool) layout.Dimensions {
@@ -328,7 +334,7 @@ func (p *Page) layoutTableHeader(gtx layout.Context, e *env.Env, opts widgets.Tr
 	if p.sortPending {
 		choiceGTX = choiceGTX.Disabled()
 	}
-	p.sortChoice.Layout(choiceGTX, e.Th, e.Overlays, sortLabels, sortIndex(p.selectedSort()))
+	p.sortChoice.Layout(choiceGTX, e.Th, e.Overlays, i18n.Words(sortLabels), sortIndex(p.selectedSort()))
 	offset.Pop()
 	return dims
 }
@@ -396,7 +402,7 @@ func (p *Page) setSaved(e *env.Env, save bool) {
 	}
 	if save {
 		if widgets.SetPersonalSaved(e, card, true) < 0 && e.Toast != nil {
-			e.Toast("Saved to library", env.ToastSuccess)
+			e.Toast(i18n.T("Saved to library"), env.ToastSuccess)
 		}
 		return
 	}
@@ -408,16 +414,16 @@ func (p *Page) setSaved(e *env.Env, save bool) {
 func (p *Page) layoutActs(e *env.Env, sortInHero bool) layout.Widget {
 	return func(gtx layout.Context) layout.Dimensions {
 		playing := p.collectionPlaying(e)
-		p.play.Kind, p.play.Icon, p.play.Label = kit.PlaqueGold, look.Icon.Play, "Play"
+		p.play.Kind, p.play.Icon, p.play.Label = kit.PlaqueGold, look.Icon.Play, i18n.T("Play")
 		if playing {
-			p.play.Icon, p.play.Label = look.Icon.Pause, "Pause"
+			p.play.Icon, p.play.Label = look.Icon.Pause, i18n.T("Pause")
 		}
-		p.shuffle.Kind, p.shuffle.Icon, p.shuffle.Description = kit.PlaqueQuiet, look.Icon.Shuffle, "Shuffle playlist"
-		p.save.Kind, p.save.Icon, p.save.Description = kit.PlaqueQuiet, look.Icon.HeartOutline, "Save playlist"
+		p.shuffle.Kind, p.shuffle.Icon, p.shuffle.Description = kit.PlaqueQuiet, look.Icon.Shuffle, i18n.T("Shuffle playlist")
+		p.save.Kind, p.save.Icon, p.save.Description = kit.PlaqueQuiet, look.Icon.HeartOutline, i18n.T("Save playlist")
 		if p.saved(e) {
-			p.save.Icon, p.save.Description = look.Icon.Heart, "Remove playlist from library"
+			p.save.Icon, p.save.Description = look.Icon.Heart, i18n.T("Remove playlist from library")
 		}
-		p.download.Kind, p.download.Icon, p.download.Description = kit.PlaqueQuiet, look.Icon.Download, "Download playlist"
+		p.download.Kind, p.download.Icon, p.download.Description = kit.PlaqueQuiet, look.Icon.Download, i18n.T("Download playlist")
 		active, progress, current, complete := playlistDownload(e, p.Title(), p.trackIDs, len(p.page.Items))
 		if active && e.Th.Engraved() {
 			p.download.Notch = e.Th.R.Lapis
@@ -425,11 +431,11 @@ func (p *Page) layoutActs(e *env.Env, sortInHero bool) layout.Widget {
 			p.download.Notch = color.NRGBA{}
 		}
 		if active {
-			p.download.Description = fmt.Sprintf("Downloading %d of %d", current, len(p.page.Items))
+			p.download.Description = i18n.Tf("Downloading %d of %d", current, len(p.page.Items))
 		} else if complete {
-			p.download.Icon, p.download.Description = look.Icon.DownloadDone, "Saved"
+			p.download.Icon, p.download.Description = look.Icon.DownloadDone, i18n.T("Saved")
 		}
-		p.more.Kind, p.more.Icon, p.more.Description = kit.PlaqueQuiet, look.Icon.More, "More playlist actions"
+		p.more.Kind, p.more.Icon, p.more.Description = kit.PlaqueQuiet, look.Icon.More, i18n.T("More playlist actions")
 		play := func(gtx layout.Context) layout.Dimensions {
 			if len(p.page.Items) == 0 {
 				gtx = gtx.Disabled()
@@ -448,7 +454,7 @@ func (p *Page) layoutActs(e *env.Env, sortInHero bool) layout.Widget {
 					gtx = gtx.Disabled()
 				}
 				gtx.Constraints.Max.X = min(gtx.Constraints.Max.X, gtx.Dp(p.sortWidth(e)))
-				return p.sortChoice.Layout(gtx, e.Th, e.Overlays, sortLabels, sortIndex(p.selectedSort()))
+				return p.sortChoice.Layout(gtx, e.Th, e.Overlays, i18n.Words(sortLabels), sortIndex(p.selectedSort()))
 			}
 		}
 		return p.heroActions.Layout(gtx, actions[:])
@@ -481,6 +487,10 @@ func (p *Page) layoutMore(e *env.Env) layout.Widget {
 		items := playlistMoreItems
 		if editable {
 			items = playlistMoreEditableItems
+		}
+		items = slices.Clone(items)
+		for i := range items {
+			items[i].Label = i18n.Word(items[i].Label)
 		}
 		dims := p.moreMenu.Layout(gtx, e.Th.Theme, items)
 		if index, ok := p.moreMenu.Clicked(gtx); ok {
@@ -540,7 +550,7 @@ func (p *Page) loadMore(e *env.Env) {
 	}
 	token := *p.page.Continuation
 	if _, repeated := p.seenTokens[token]; repeated {
-		p.moreError = "Pagination repeated."
+		p.moreError = i18n.T("Pagination repeated.")
 		return
 	}
 	p.seenTokens[token] = struct{}{}
@@ -551,7 +561,7 @@ func (p *Page) loadMore(e *env.Env) {
 		if err != nil {
 			delete(p.seenTokens, token)
 			p.moreError = err.Error()
-			e.Toast("Could not load more", env.ToastError)
+			e.Toast(i18n.T("Could not load more"), env.ToastError)
 			return
 		}
 		p.page.Items = append(p.page.Items, more.Items...)
@@ -563,9 +573,9 @@ func (p *Page) loadMore(e *env.Env) {
 func (p *Page) layoutFooter(e *env.Env) layout.Widget {
 	return func(gtx layout.Context) layout.Dimensions {
 		if p.moreError != "" {
-			p.moreRetry.Kind, p.moreRetry.Icon, p.moreRetry.Label, p.moreRetry.Small = kit.PlaqueQuiet, look.Icon.Refresh, "Retry", true
+			p.moreRetry.Kind, p.moreRetry.Icon, p.moreRetry.Label, p.moreRetry.Small = kit.PlaqueQuiet, look.Icon.Refresh, i18n.T("Retry"), true
 			return layout.Flex{Axis: layout.Horizontal, Alignment: layout.Middle}.Layout(gtx,
-				layout.Flexed(1, kit.Text(e.Th.Theme, e.Th.T.Detail, e.Th.R.Jasper, "The rest of the playlist did not load. "+p.moreError)),
+				layout.Flexed(1, kit.Text(e.Th.Theme, e.Th.T.Detail, e.Th.R.Jasper, i18n.Tf("The rest of the playlist did not load. %s", p.moreError))),
 				layout.Rigid(layout.Spacer{Width: e.Th.Sp.S3}.Layout),
 				layout.Rigid(func(gtx layout.Context) layout.Dimensions { return p.moreRetry.Layout(gtx, e.Th.Theme) }),
 			)
@@ -577,7 +587,7 @@ func (p *Page) layoutFooter(e *env.Env) layout.Widget {
 		if !p.loadingMore && !pending {
 			return layout.Dimensions{}
 		}
-		return p.moreLine.Layout(gtx, e.Th, true, "Loading the rest of the playlist")
+		return p.moreLine.Layout(gtx, e.Th, true, i18n.T("Loading the rest of the playlist"))
 	}
 }
 
@@ -610,7 +620,7 @@ func playlistMeta(page model.PlaylistPage) []kit.Span {
 func playlistTrackCount(page model.PlaylistPage) string {
 	loaded := len(page.Items)
 	if page.Total != nil && *page.Total > loaded {
-		return fmt.Sprintf("%d of %d tracks", loaded, *page.Total)
+		return i18n.Tf("%d of %d tracks", loaded, *page.Total)
 	}
 	if page.Total != nil && *page.Total > 0 {
 		return trackCount(*page.Total)
@@ -645,16 +655,16 @@ func playlistFact(part string) bool {
 
 func playlistKind(id string) string {
 	if isLiked(id) {
-		return "Your library"
+		return i18n.T("Your library")
 	}
 	switch id {
 	case model.OnRepeatPlaylistID, model.RecentlyPlayedPlaylistID, model.RediscoverPlaylistID:
-		return "Smart playlist"
+		return i18n.T("Smart playlist")
 	}
 	if isDevice(id) || model.ProviderOf(id) == model.ProviderLocal {
-		return "Local playlist"
+		return i18n.T("Local playlist")
 	}
-	return "Playlist"
+	return i18n.T("Playlist")
 }
 
 func playlistEditable(id string, owned bool) bool {
@@ -673,14 +683,14 @@ func collectionDuration(seconds int) string {
 	}
 	minutes := (seconds + 30) / 60
 	if minutes < 60 {
-		return fmt.Sprintf("%d min", minutes)
+		return i18n.Tf("%d min", minutes)
 	}
 	hours := minutes / 60
 	minutes %= 60
 	if minutes == 0 {
-		return fmt.Sprintf("%d hr", hours)
+		return i18n.Tf("%d hr", hours)
 	}
-	return fmt.Sprintf("%d hr %d min", hours, minutes)
+	return i18n.Tf("%d hr %d min", hours, minutes)
 }
 
 func totalDuration(items []model.Track) int {

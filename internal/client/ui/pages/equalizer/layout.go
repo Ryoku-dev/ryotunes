@@ -23,6 +23,7 @@ import (
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/look"
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/sheet"
 	"github.com/ryoku-dev/ryotunes/internal/eq"
+	"github.com/ryoku-dev/ryotunes/internal/i18n"
 	"github.com/ryoku-dev/ryotunes/internal/model"
 )
 
@@ -95,7 +96,7 @@ func (p *Page) Layout(gtx layout.Context, e *env.Env) layout.Dimensions {
 				layout.Rigid(layout.Spacer{Height: headBelow}.Layout),
 				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 					return p.reveal.Group(gtx, e.Th, 1, func(gtx layout.Context) layout.Dimensions {
-						return kit.SectionStyle{Title: "Response", Ruled: true, Mark: responseMark}.Layout(gtx, e.Th.Theme, func(gtx layout.Context) layout.Dimensions {
+						return kit.SectionStyle{Title: i18n.T("Response"), Ruled: true, Mark: responseMark}.Layout(gtx, e.Th.Theme, func(gtx layout.Context) layout.Dimensions {
 							return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 								layout.Rigid(func(gtx layout.Context) layout.Dimensions { return p.layoutGraph(gtx, e) }),
 								layout.Rigid(func(gtx layout.Context) layout.Dimensions { return p.layoutHeadroom(gtx, e) }),
@@ -105,7 +106,7 @@ func (p *Page) Layout(gtx layout.Context, e *env.Env) layout.Dimensions {
 				}),
 				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 					return p.reveal.Group(gtx, e.Th, 2, func(gtx layout.Context) layout.Dimensions {
-						return kit.SectionStyle{Title: "Bands", Ruled: true, Mark: bandsMark}.Layout(gtx, e.Th.Theme, func(gtx layout.Context) layout.Dimensions {
+						return kit.SectionStyle{Title: i18n.T("Bands"), Ruled: true, Mark: bandsMark}.Layout(gtx, e.Th.Theme, func(gtx layout.Context) layout.Dimensions {
 							return p.layoutStripCard(gtx, e)
 						})
 					})
@@ -133,12 +134,12 @@ func (p *Page) handleTitleActions(gtx layout.Context, e *env.Env) {
 		p.importDialog.Open()
 	}
 	if p.exportButton.Clicked(gtx) {
-		act.CopyText(e, eq.Format(p.working), "Copied the profile")
+		act.CopyText(e, eq.Format(p.working), i18n.T("Copied the profile"))
 	}
 	if p.reset.Clicked(gtx) || p.resetIcon.Clicked(gtx) {
 		before, target := p.settledEqualizer(), p.resetTarget()
 		p.animateTo(gtx, e, target)
-		p.offerUndo(e, "Reset to a flat curve.", equalizerChange{before: before, after: target, removed: -1})
+		p.offerUndo(e, i18n.T("Reset to a flat curve."), equalizerChange{before: before, after: target, removed: -1})
 	}
 	if p.lower.Clicked(gtx) {
 		_, peak := p.graph.Curve(p.working)
@@ -163,7 +164,7 @@ func (p *Page) layoutHead(gtx layout.Context, e *env.Env) layout.Dimensions {
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 				gtx.Constraints.Max.X = min(gtx.Constraints.Max.X, gtx.Dp(leadMeasure))
 				gtx.Constraints.Min.X = 0
-				return kit.Label{Style: e.Th.T.Body, Color: e.Th.R.Fg2, MaxLines: 3}.Layout(gtx, e.Th.Theme, pageLead)
+				return kit.Label{Style: e.Th.T.Body, Color: e.Th.R.Fg2, MaxLines: 5}.Layout(gtx, e.Th.Theme, i18n.Word(pageLead))
 			}),
 			layout.Rigid(layout.Spacer{Height: sheet.SpecStripAbove}.Layout),
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
@@ -195,18 +196,18 @@ func (p *Page) updateFigures(th *look.Theme) {
 		return
 	}
 	p.figures = now
-	state := "Bypassed"
+	state := i18n.T("Bypassed")
 	if now.enabled {
-		state = "On"
+		state = i18n.T("On")
 	}
 	p.specs = append(p.specs[:0],
-		sheet.Spec{Label: "State", Value: state, Lit: now.enabled},
-		sheet.Spec{Label: "Preset", Value: now.preset},
-		sheet.Spec{Label: "Bands", Value: look.Count(th, now.bands)},
-		sheet.Spec{Label: "Preamp", Value: look.FormatGain(now.preamp) + " dB"},
-		sheet.Spec{Label: "Peak", Value: look.FormatGain(now.peak) + " dB", Lit: now.enabled && now.peak > .05},
+		sheet.Spec{Label: i18n.T("State"), Value: state, Lit: now.enabled},
+		sheet.Spec{Label: i18n.T("Preset"), Value: now.preset},
+		sheet.Spec{Label: i18n.T("Bands"), Value: look.Count(th, now.bands)},
+		sheet.Spec{Label: i18n.T("Preamp"), Value: look.FormatGain(now.preamp) + " dB"},
+		sheet.Spec{Label: i18n.T("Peak"), Value: look.FormatGain(now.peak) + " dB", Lit: now.enabled && now.peak > .05},
 	)
-	p.headroomText = "Peaks reach " + look.FormatGain(now.peak) + " dB, so loud passages may clip."
+	p.headroomText = i18n.Tf("Peaks reach %s dB, so loud passages may clip.", look.FormatGain(now.peak))
 }
 
 func (p *Page) specStrip(th *look.Theme) []sheet.Spec {
@@ -217,16 +218,16 @@ func (p *Page) specStrip(th *look.Theme) []sheet.Spec {
 func (p *Page) layoutTitle(gtx layout.Context, e *env.Env) layout.Dimensions {
 	p.toggle.Value = p.working.Enabled
 	if p.working.Enabled {
-		p.toggle.Label = "On"
+		p.toggle.Label = i18n.T("On")
 	} else {
-		p.toggle.Label = "Bypassed"
+		p.toggle.Label = i18n.T("Bypassed")
 	}
 	p.presetButton.Kind, p.presetButton.Small = kit.PlaqueLine, true
 	p.presetButton.Icon, p.presetButton.Label = look.Icon.ChevronDown, presetName(p.working)
-	p.importButton.Kind, p.importButton.Small, p.importButton.Label = kit.PlaqueQuiet, true, "Import"
-	p.exportButton.Kind, p.exportButton.Small, p.exportButton.Label = kit.PlaqueQuiet, true, "Export"
-	p.reset.Kind, p.reset.Small, p.reset.Icon, p.reset.Label = kit.PlaqueQuiet, true, look.Icon.Refresh, "Reset"
-	p.resetIcon.Kind, p.resetIcon.Small, p.resetIcon.Icon, p.resetIcon.Description = kit.PlaqueQuiet, true, look.Icon.Refresh, "Reset"
+	p.importButton.Kind, p.importButton.Small, p.importButton.Label = kit.PlaqueQuiet, true, i18n.T("Import")
+	p.exportButton.Kind, p.exportButton.Small, p.exportButton.Label = kit.PlaqueQuiet, true, i18n.T("Export")
+	p.reset.Kind, p.reset.Small, p.reset.Icon, p.reset.Label = kit.PlaqueQuiet, true, look.Icon.Refresh, i18n.T("Reset")
+	p.resetIcon.Kind, p.resetIcon.Small, p.resetIcon.Icon, p.resetIcon.Description = kit.PlaqueQuiet, true, look.Icon.Refresh, i18n.T("Reset")
 
 	gap := layout.Rigid(layout.Spacer{Width: plaqueGap}.Layout)
 	controls := func(gtx layout.Context) layout.Dimensions {
@@ -247,14 +248,14 @@ func (p *Page) layoutTitle(gtx layout.Context, e *env.Env) layout.Dimensions {
 			}),
 		)
 	}
-	p.back.Kind, p.back.Small, p.back.Icon, p.back.Description = kit.PlaqueQuiet, true, look.Icon.Back, "Back"
+	p.back.Kind, p.back.Small, p.back.Icon, p.back.Description = kit.PlaqueQuiet, true, look.Icon.Back, i18n.T("Back")
 	titleStyle := e.Th.T.Sentence
 	titleStyle.Size, titleStyle.Line = pageTitle, pageTitleLn
 	title := func(gtx layout.Context) layout.Dimensions {
 		return layout.Flex{Axis: layout.Horizontal, Alignment: layout.Middle}.Layout(gtx,
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions { return p.back.Layout(gtx, e.Th.Theme) }),
 			layout.Rigid(layout.Spacer{Width: unit.Dp(8)}.Layout),
-			layout.Rigid(kit.Text(e.Th.Theme, titleStyle, e.Th.R.Fg, "Equalizer")),
+			layout.Rigid(kit.Text(e.Th.Theme, titleStyle, e.Th.R.Fg, i18n.T("Equalizer"))),
 		)
 	}
 	var dimensions layout.Dimensions
@@ -391,9 +392,9 @@ func (p *Page) layoutStripScroller(gtx layout.Context, e *env.Env, count int, co
 	// R8: the step plaques at the strip's ends say there is more
 	height := max(button, stripDimensions.Size.Y)
 	p.stripPrevious.Kind, p.stripPrevious.Small = kit.PlaqueQuiet, true
-	p.stripPrevious.Icon, p.stripPrevious.Description = look.Icon.Back, "Previous equalizer bands"
+	p.stripPrevious.Icon, p.stripPrevious.Description = look.Icon.Back, i18n.T("Previous equalizer bands")
 	p.stripNext.Kind, p.stripNext.Small = kit.PlaqueQuiet, true
-	p.stripNext.Icon, p.stripNext.Description = look.Icon.Forward, "Next equalizer bands"
+	p.stripNext.Icon, p.stripNext.Description = look.Icon.Forward, i18n.T("Next equalizer bands")
 	layoutStep := func(x int, plaque *kit.IconPlaque, enabled bool) {
 		buttonGTX := gtx
 		buttonGTX.Constraints = layout.Exact(image.Pt(button, button))
@@ -526,10 +527,10 @@ func (p *Page) layoutPreamp(gtx layout.Context, e *env.Env) layout.Dimensions {
 				})),
 				layout.Rigid(layout.Spacer{Height: unit.Dp(6)}.Layout),
 				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-					return p.preamp.Layout(gtx, e.Th, p.working.Preamp, look.FaderStyle{Min: model.EQMinPreamp, Max: model.EQMaxPreamp, Reset: 0, Step: .5, Height: stripFaderHeight(e.Th.Class), Label: "Preamp"})
+					return p.preamp.Layout(gtx, e.Th, p.working.Preamp, look.FaderStyle{Min: model.EQMinPreamp, Max: model.EQMaxPreamp, Reset: 0, Step: .5, Height: stripFaderHeight(e.Th.Class), Label: i18n.T("Preamp")})
 				}),
 				layout.Rigid(layout.Spacer{Height: unit.Dp(6)}.Layout),
-				layout.Rigid(centered(look.CapsLabel(e.Th, e.Th.NumSm(), e.Th.R.Fg3, 1.2, "Pre"))),
+				layout.Rigid(centered(look.CapsLabel(e.Th, e.Th.NumSm(), e.Th.R.Fg3, 1.2, i18n.T("Pre")))),
 			)
 		})
 	})
@@ -628,7 +629,7 @@ func (p *Page) layoutBand(gtx layout.Context, e *env.Env, index int, selectionAt
 					})),
 					layout.Rigid(layout.Spacer{Height: unit.Dp(6)}.Layout),
 					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-						return control.fader.Layout(gtx, e.Th, band.Gain, look.FaderStyle{Min: model.EQMinGain, Max: model.EQMaxGain, Reset: 0, Step: .5, Height: stripFaderHeight(e.Th.Class), Label: "Band gain", Disabled: !band.HasGain()})
+						return control.fader.Layout(gtx, e.Th, band.Gain, look.FaderStyle{Min: model.EQMinGain, Max: model.EQMaxGain, Reset: 0, Step: .5, Height: stripFaderHeight(e.Th.Class), Label: i18n.T("Band gain"), Disabled: !band.HasGain()})
 					}),
 					layout.Rigid(layout.Spacer{Height: unit.Dp(6)}.Layout),
 					layout.Rigid(centered(func(gtx layout.Context) layout.Dimensions {
@@ -723,7 +724,7 @@ func (p *Page) layoutShapeButton(gtx layout.Context, e *env.Env, index int, cont
 
 func (p *Page) layoutAdd(gtx layout.Context, e *env.Env) layout.Dimensions {
 	disabled := len(p.working.Bands) >= model.EQMaxBands
-	p.add.Kind, p.add.Small, p.add.Icon, p.add.Label = kit.PlaqueQuiet, true, look.Icon.Add, "Band"
+	p.add.Kind, p.add.Small, p.add.Icon, p.add.Label = kit.PlaqueQuiet, true, look.Icon.Add, i18n.T("Band")
 	body := func(gtx layout.Context) layout.Dimensions {
 		return layout.Inset{Left: unit.Dp(8)}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 			if disabled {
@@ -733,7 +734,7 @@ func (p *Page) layoutAdd(gtx layout.Context, e *env.Env) layout.Dimensions {
 		})
 	}
 	if disabled {
-		return p.addTip.Layout(gtx, e.Th, e.Overlays, "Twenty bands is the most", body)
+		return p.addTip.Layout(gtx, e.Th, e.Overlays, i18n.T("Twenty bands is the most"), body)
 	}
 	return body(gtx)
 }
@@ -746,10 +747,10 @@ func (p *Page) layoutHeadroom(gtx layout.Context, e *env.Env) layout.Dimensions 
 	if !p.working.Enabled || p.figures.peak <= .05 {
 		return layout.Dimensions{}
 	}
-	p.lower.Kind, p.lower.Small, p.lower.Label = kit.PlaqueQuiet, true, "Lower preamp"
+	p.lower.Kind, p.lower.Small, p.lower.Label = kit.PlaqueQuiet, true, i18n.T("Lower preamp")
 	return layout.Inset{Top: headroomGap}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 		return layout.Flex{Axis: layout.Horizontal, Alignment: layout.Middle}.Layout(gtx,
-			layout.Rigid(kit.Claim(e.Th.Theme, palette.Paused, "May clip")),
+			layout.Rigid(kit.Claim(e.Th.Theme, palette.Paused, i18n.T("May clip"))),
 			layout.Rigid(layout.Spacer{Width: unit.Dp(13)}.Layout),
 			layout.Flexed(1, kit.Text(e.Th.Theme, e.Th.T.Detail, e.Th.R.Fg2, p.headroomText)),
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions { return p.lower.Layout(gtx, e.Th.Theme) }),
@@ -761,5 +762,5 @@ func presetName(equalizer model.Equalizer) string {
 	if strings.TrimSpace(equalizer.Preset) != "" {
 		return equalizer.Preset
 	}
-	return "Custom"
+	return i18n.T("Custom")
 }

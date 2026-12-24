@@ -19,6 +19,7 @@ import (
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/env"
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/look"
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/widgets"
+	"github.com/ryoku-dev/ryotunes/internal/i18n"
 	"github.com/ryoku-dev/ryotunes/internal/model"
 )
 
@@ -134,7 +135,7 @@ func (mini *Mini) layoutPortrait(gtx layout.Context, e *env.Env, snapshot state.
 		return layout.Flex{Axis: layout.Vertical, Alignment: layout.Middle}.Layout(gtx,
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions { return mini.layoutStrip(gtx, e) }),
 			layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
-				return layout.Center.Layout(gtx, kit.Text(e.Th.Theme, e.Th.T.Title, e.Th.R.Fg, "Nothing playing"))
+				return layout.Center.Layout(gtx, kit.Text(e.Th.Theme, e.Th.T.Title, e.Th.R.Fg, i18n.T("Nothing playing")))
 			}),
 		)
 	}
@@ -199,7 +200,7 @@ func (mini *Mini) layoutLandscape(gtx layout.Context, e *env.Env, snapshot state
 }
 
 func (mini *Mini) layoutLandscapeColumn(gtx layout.Context, e *env.Env, snapshot state.State, fit miniFit) layout.Dimensions {
-	title, artists, key := "Nothing playing", "", "empty"
+	title, artists, key := i18n.T("Nothing playing"), "", "empty"
 	track := model.Track{}
 	provider := model.Provider("")
 	if snapshot.Playback.Now != nil {
@@ -214,8 +215,8 @@ func (mini *Mini) layoutLandscapeColumn(gtx layout.Context, e *env.Env, snapshot
 		}
 	}
 
-	mini.expand.Icon, mini.expand.Description = look.Icon.Expand, "Expand"
-	mini.close.Icon, mini.close.Description = look.Icon.Close, "Close"
+	mini.expand.Icon, mini.expand.Description = look.Icon.Expand, i18n.T("Expand")
+	mini.close.Icon, mini.close.Description = look.Icon.Close, i18n.T("Close")
 	mini.transport.Basic = true
 	if fit.CompactTransport {
 		mini.transport.Gap = 4
@@ -268,13 +269,13 @@ func (mini *Mini) layoutLandscapeControls(gtx layout.Context, e *env.Env) {
 	move := op.Offset(image.Pt(max(0, size.X-child.Constraints.Max.X), 0)).Push(gtx.Ops)
 	layout.Flex{Axis: layout.Horizontal, Alignment: layout.Middle}.Layout(child,
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-			return mini.expandTip.Layout(gtx, e.Th, e.Overlays, "Expand", func(gtx layout.Context) layout.Dimensions {
+			return mini.expandTip.Layout(gtx, e.Th, e.Overlays, i18n.T("Expand"), func(gtx layout.Context) layout.Dimensions {
 				return mini.expand.Layout(gtx, e.Th)
 			})
 		}),
 		layout.Rigid(layout.Spacer{Width: 6}.Layout),
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-			return mini.closeTip.Layout(gtx, e.Th, e.Overlays, "Close", func(gtx layout.Context) layout.Dimensions {
+			return mini.closeTip.Layout(gtx, e.Th, e.Overlays, i18n.T("Close"), func(gtx layout.Context) layout.Dimensions {
 				return mini.close.Layout(gtx, e.Th)
 			})
 		}),
@@ -365,10 +366,10 @@ func (mini *Mini) layoutLyricStage(gtx layout.Context, e *env.Env, index int, cu
 		return layout.Dimensions{Size: size}
 	}
 	if document == nil {
-		return centre("Resolving lyrics")
+		return centre(i18n.T("Resolving lyrics"))
 	}
 	if !document.Synced || len(document.Lines) == 0 || index >= len(document.Lines) {
-		return centre("No synced lyrics")
+		return centre(i18n.T("No synced lyrics"))
 	}
 	gap := gtx.Dp(miniLineGap)
 	plain := func(at int, ink color.NRGBA) layout.Widget {
@@ -439,19 +440,19 @@ func (mini *Mini) layoutLyricStage(gtx layout.Context, e *env.Env, index int, cu
 
 func (mini *Mini) layoutStrip(gtx layout.Context, e *env.Env) layout.Dimensions {
 	gtx.Constraints.Min.Y, gtx.Constraints.Max.Y = gtx.Dp(48), gtx.Dp(48)
-	mini.expand.Icon, mini.expand.Description = look.Icon.Expand, "Expand"
-	mini.close.Icon, mini.close.Description = look.Icon.Close, "Close"
+	mini.expand.Icon, mini.expand.Description = look.Icon.Expand, i18n.T("Expand")
+	mini.close.Icon, mini.close.Description = look.Icon.Close, i18n.T("Close")
 	return layout.Inset{Left: 12, Right: 12}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 		return layout.Flex{Axis: layout.Horizontal, Alignment: layout.Middle}.Layout(gtx,
 			layout.Flexed(1, miniMoveArea),
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-				return mini.expandTip.Layout(gtx, e.Th, e.Overlays, "Expand", func(gtx layout.Context) layout.Dimensions {
+				return mini.expandTip.Layout(gtx, e.Th, e.Overlays, i18n.T("Expand"), func(gtx layout.Context) layout.Dimensions {
 					return mini.expand.Layout(gtx, e.Th)
 				})
 			}),
 			layout.Rigid(layout.Spacer{Width: 6}.Layout),
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-				return mini.closeTip.Layout(gtx, e.Th, e.Overlays, "Close", func(gtx layout.Context) layout.Dimensions {
+				return mini.closeTip.Layout(gtx, e.Th, e.Overlays, i18n.T("Close"), func(gtx layout.Context) layout.Dimensions {
 					return mini.close.Layout(gtx, e.Th)
 				})
 			}),
@@ -580,9 +581,9 @@ func (mini *Mini) layoutLandscapeActions(gtx layout.Context, e *env.Env, snapsho
 
 func (mini *Mini) layoutLike(gtx layout.Context, e *env.Env, snapshot state.State) layout.Dimensions {
 	liked := snapshot.Rating == model.RatingLike
-	tip := "Like"
+	tip := i18n.T("Like")
 	if liked {
-		tip = "Remove like"
+		tip = i18n.T("Remove like")
 	}
 	return mini.likeTip.Layout(gtx, e.Th, e.Overlays, tip, func(gtx layout.Context) layout.Dimensions {
 		return mini.like.Layout(gtx, e.Th, liked, true)
@@ -590,12 +591,12 @@ func (mini *Mini) layoutLike(gtx layout.Context, e *env.Env, snapshot state.Stat
 }
 
 func (mini *Mini) layoutLyricsAction(gtx layout.Context, e *env.Env) layout.Dimensions {
-	mini.lyricsAct.Small, mini.lyricsAct.Description = true, "Lyrics"
+	mini.lyricsAct.Small, mini.lyricsAct.Description = true, i18n.T("Lyrics")
 	mini.lyricsAct.Kind = kit.PlaqueQuiet
 	if mini.showLyrics {
 		mini.lyricsAct.Kind = kit.PlaqueOn
 	}
-	return mini.lyricsTip.Layout(gtx, e.Th, e.Overlays, "Lyrics", func(gtx layout.Context) layout.Dimensions {
+	return mini.lyricsTip.Layout(gtx, e.Th, e.Overlays, i18n.T("Lyrics"), func(gtx layout.Context) layout.Dimensions {
 		return mini.lyricsPress.Layout(gtx, e.Th, &mini.lyricsAct, look.Icon.Lyrics)
 	})
 }

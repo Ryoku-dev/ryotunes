@@ -31,6 +31,7 @@ import (
 	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/palette"
 	libtheme "github.com/ryoku-dev/ryoku/docs/lithic/library/go/theme"
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/look"
+	"github.com/ryoku-dev/ryotunes/internal/i18n"
 )
 
 // Kind is what a card is saved as.
@@ -332,7 +333,7 @@ func Dir() string {
 	dir := os.Getenv("XDG_PICTURES_DIR")
 	if dir == "" {
 		home, _ := os.UserHomeDir()
-		dir = filepath.Join(home, "Pictures")
+		dir = filepath.Join(home, i18n.T("Pictures"))
 	}
 	return filepath.Join(dir, "Ryotunes")
 }

@@ -2,7 +2,6 @@ package settings
 
 import (
 	"image"
-	"strconv"
 
 	"gioui.org/gesture"
 	"gioui.org/io/semantic"
@@ -19,6 +18,7 @@ import (
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/look"
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/sheet"
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/widgets"
+	"github.com/ryoku-dev/ryotunes/internal/i18n"
 )
 
 // The page's sheet geometry, from the Hub's SettingsPage and PageHeader, in
@@ -75,7 +75,7 @@ func (p *page) Layout(gtx layout.Context, e *env.Env) layout.Dimensions {
 		return widgets.Loading(e, widgets.LoadingTable)(gtx)
 	}
 	if p.loadError != "" && len(snapshot.Settings) == 0 {
-		p.retry.Kind, p.retry.Label = kit.PlaqueQuiet, "Retry"
+		p.retry.Kind, p.retry.Label = kit.PlaqueQuiet, i18n.T("Retry")
 		return widgets.Failed(e, p.loadError, &p.retry)(gtx)
 	}
 	p.forgetSettledWrites(snapshot)
@@ -101,7 +101,7 @@ func (p *page) Layout(gtx layout.Context, e *env.Env) layout.Dimensions {
 // layoutChips draws the sections as wrapping chips; a chip glides the sheet
 // to its section.
 func (p *page) layoutChips(gtx layout.Context, e *env.Env) layout.Dimensions {
-	p.sectionChips.Labels, p.sectionChips.Selected = outlineNames, p.currentSection
+	p.sectionChips.Labels, p.sectionChips.Selected = i18n.Words(outlineNames), p.currentSection
 	dims := p.sectionChips.Layout(gtx, e.Th)
 	if selected, ok := p.sectionChips.Changed(); ok {
 		p.GoTo(selected)
@@ -193,13 +193,13 @@ func (p *page) layoutHead(gtx layout.Context, e *env.Env, snapshot state.State) 
 	return layout.Inset{Bottom: headBelow}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 		return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-				semantic.LabelOp("Settings").Add(gtx.Ops)
-				return kit.Label{Style: title, Color: th.R.Fg, MaxLines: 1}.Layout(gtx, th.Theme, "Settings")
+				semantic.LabelOp(i18n.T("Settings")).Add(gtx.Ops)
+				return kit.Label{Style: title, Color: th.R.Fg, MaxLines: 1}.Layout(gtx, th.Theme, i18n.T("Settings"))
 			}),
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 				gtx.Constraints.Max.X = min(gtx.Constraints.Max.X, gtx.Dp(leadMax))
 				return layout.Inset{Top: 4}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-					return kit.Label{Style: th.T.Body, Color: th.R.Fg2}.Layout(gtx, th.Theme, pageLead)
+					return kit.Label{Style: th.T.Body, Color: th.R.Fg2}.Layout(gtx, th.Theme, i18n.Word(pageLead))
 				})
 			}),
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
@@ -208,7 +208,7 @@ func (p *page) layoutHead(gtx layout.Context, e *env.Env, snapshot state.State) 
 					if changed == 0 {
 						return layout.Dimensions{}
 					}
-					return kit.Label{Style: th.T.Detail, Color: th.R.Fg2}.Layout(gtx, th.Theme, strconv.Itoa(changed)+" changed from the default")
+					return kit.Label{Style: th.T.Detail, Color: th.R.Fg2}.Layout(gtx, th.Theme, i18n.Tf("%d changed from the default", changed))
 				}
 				return layout.Spacer{Height: sheet.SpecStripAbove}.Layout(gtx)
 			}),
@@ -230,7 +230,7 @@ func (p *page) layoutSpecStrip(gtx layout.Context, th *look.Theme, changed int) 
 	sections := sheet.SpecStrip(gtx, th, p.sectionsFig[:])
 	x := sections.Size.X + gtx.Dp(18)
 	offset := op.Offset(image.Pt(x, 0)).Push(gtx.Ops)
-	label := look.Caps(gtx, th, th.NumSm(), th.R.Fg3, specTracking, "Changed")
+	label := look.Caps(gtx, th, th.NumSm(), th.R.Fg3, specTracking, i18n.T("Changed"))
 	offset.Pop()
 	x += label.Size.X + gtx.Dp(6)
 	ink := th.R.Fg
@@ -246,7 +246,7 @@ func (p *page) layoutSpecStrip(gtx layout.Context, th *look.Theme, changed int) 
 // layoutSection draws one section: its ruled head numbered "04 / 12" and its
 // rows in a slab; the last section keeps the page's foot.
 func (p *page) layoutSection(gtx layout.Context, e *env.Env, snapshot state.State, index int) layout.Dimensions {
-	section := kit.SectionStyle{Title: sections[index].title, Ruled: true, Mark: sectionMarks[index]}
+	section := kit.SectionStyle{Title: i18n.Word(sections[index].title), Ruled: true, Mark: sectionMarks[index]}
 	body := p.sectionBody(index, e, snapshot)
 	dims := section.Layout(gtx, e.Th.Theme, body)
 	if index == len(sections)-1 {

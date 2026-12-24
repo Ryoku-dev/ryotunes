@@ -1,7 +1,6 @@
 package equalizer
 
 import (
-	"fmt"
 	"math"
 	"slices"
 	"sort"
@@ -15,6 +14,7 @@ import (
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/act"
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/env"
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/look"
+	"github.com/ryoku-dev/ryotunes/internal/i18n"
 	"github.com/ryoku-dev/ryotunes/internal/model"
 	"github.com/ryoku-dev/ryotunes/internal/protocol"
 )
@@ -66,7 +66,7 @@ func (p *Page) loadPresets(e *env.Env) {
 		p.presetsLoading = false
 		if err != nil {
 			if e.Toast != nil {
-				e.Toast("Could not load equalizer presets", env.ToastError)
+				e.Toast(i18n.T("Could not load equalizer presets"), env.ToastError)
 			}
 			return
 		}
@@ -239,7 +239,7 @@ func (p *Page) resetTarget() model.Equalizer {
 			return presetEqualizer(preset, p.working.Enabled)
 		}
 	}
-	return model.Equalizer{Enabled: p.working.Enabled, Preset: "Flat"}
+	return model.Equalizer{Enabled: p.working.Enabled, Preset: i18n.T("Flat")}
 }
 
 func widestGapFrequency(bands []model.EQBand) float64 {
@@ -299,7 +299,7 @@ func (p *Page) finishRemoval(gtx layout.Context, e *env.Env) {
 		p.graph.Select(len(p.working.Bands) - 1)
 	}
 	p.markEdit(gtx, e, false, true)
-	p.offerUndo(e, "Removed the band at "+hertz(p.removeBefore.Bands[index].Frequency)+".", equalizerChange{before: p.removeBefore, after: cloneEqualizer(p.working), removed: index})
+	p.offerUndo(e, i18n.Tf("Removed the band at %s.", hertz(p.removeBefore.Bands[index].Frequency)), equalizerChange{before: p.removeBefore, after: cloneEqualizer(p.working), removed: index})
 }
 
 // hertz writes a frequency for a sentence: "60 Hz", "1.2 kHz".
@@ -315,7 +315,7 @@ func (p *Page) lowerPreamp(gtx layout.Context, e *env.Env, peak float64) {
 	before := cloneEqualizer(p.working)
 	p.working.Preamp = max(model.EQMinPreamp, p.working.Preamp-peak)
 	p.markEdit(gtx, e, false, true)
-	p.offerUndo(e, fmt.Sprintf("Lowered the preamp by %.1f dB.", peak), equalizerChange{before: before, after: cloneEqualizer(p.working), removed: -1})
+	p.offerUndo(e, i18n.Tf("Lowered the preamp by %.1f dB.", peak), equalizerChange{before: before, after: cloneEqualizer(p.working), removed: -1})
 }
 
 // equalizerChange is one action an Undo can take back: the equalizer before

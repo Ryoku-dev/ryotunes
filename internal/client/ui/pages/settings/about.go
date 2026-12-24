@@ -10,6 +10,7 @@ import (
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/act"
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/env"
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/look"
+	"github.com/ryoku-dev/ryotunes/internal/i18n"
 	"github.com/ryoku-dev/ryotunes/internal/model"
 	"github.com/ryoku-dev/ryotunes/internal/protocol"
 	"github.com/ryoku-dev/ryotunes/internal/version"
@@ -33,30 +34,30 @@ var aboutLinks = []struct {
 func (p *page) layoutAbout(gtx layout.Context, e *env.Env) layout.Dimensions {
 	daemon := p.daemonVersion
 	if daemon == "" {
-		daemon = "Not connected"
+		daemon = i18n.T("Not connected")
 	}
 	engine := p.diagnostics.EngineVersion
 	if engine == "" {
-		engine = "Unavailable"
+		engine = i18n.T("Unavailable")
 	}
 	rows := []layout.Widget{
-		p.settingRow(e.Th, "Ryotunes", "A focused Ryoku desktop music instrument: your library, local media, queue, lyrics and playback engine in one surface that wears the desktop's look.", func(gtx layout.Context) layout.Dimensions {
+		p.settingRow(e.Th, "Ryotunes", i18n.T("A focused Ryoku desktop music instrument: your library, local media, queue, lyrics and playback engine in one surface that wears the desktop's look."), func(gtx layout.Context) layout.Dimensions {
 			return look.RyokuMark(unit.Dp(40), e.Th.R.Fg)(gtx)
 		}),
-		p.versionRow(e, "App", version.Version),
-		p.versionRow(e, "Daemon", daemon),
-		p.versionRow(e, "Client", clientVersion()),
-		p.versionRow(e, "Engine", engine),
+		p.versionRow(e, i18n.T("App"), version.Version),
+		p.versionRow(e, i18n.T("Daemon"), daemon),
+		p.versionRow(e, i18n.T("Client"), clientVersion()),
+		p.versionRow(e, i18n.T("Engine"), engine),
 		p.licenseRow(e),
 		p.updateRow(e),
 	}
 	for i, link := range aboutLinks {
 		button := &p.about.links[i]
 		rows = append(rows, p.row(e.Th, rowSpec{
-			title: link.label, detail: link.url,
+			title: i18n.Word(link.label), detail: link.url,
 			activate: func() { openExternal(e, link.url) },
 			control: func(gtx layout.Context) layout.Dimensions {
-				button.Kind, button.Small, button.Icon, button.Label = kit.PlaqueQuiet, true, look.Icon.OpenInNew, "Open"
+				button.Kind, button.Small, button.Icon, button.Label = kit.PlaqueQuiet, true, look.Icon.OpenInNew, i18n.T("Open")
 				if button.Clicked(gtx) {
 					openExternal(e, link.url)
 				}
@@ -66,9 +67,9 @@ func (p *page) layoutAbout(gtx layout.Context, e *env.Env) layout.Dimensions {
 	}
 	if p.update != nil && p.update.Notes != "" {
 		rows = append(rows, func(gtx layout.Context) layout.Dimensions {
-			return p.about.notes.layout(gtx, e.Th, "Release notes", func(gtx layout.Context) layout.Dimensions {
+			return p.about.notes.layout(gtx, e.Th, i18n.T("Release notes"), func(gtx layout.Context) layout.Dimensions {
 				if !e.Th.Engraved() {
-					return p.foldRows(gtx, p.settingRow(e.Th, "What changed", p.update.Notes, nil))
+					return p.foldRows(gtx, p.settingRow(e.Th, i18n.T("What changed"), p.update.Notes, nil))
 				}
 				return layout.Inset{Top: e.Th.Sp.S2, Bottom: e.Th.Sp.S2}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 					return kit.Label{Style: e.Th.T.Detail, Color: e.Th.R.Fg2}.Layout(gtx, e.Th.Theme, p.update.Notes)
@@ -80,8 +81,8 @@ func (p *page) layoutAbout(gtx layout.Context, e *env.Env) layout.Dimensions {
 }
 
 func (p *page) licenseRow(e *env.Env) layout.Widget {
-	return p.settingRow(e.Th, "License", copyrightLine, func(gtx layout.Context) layout.Dimensions {
-		p.about.licenses.Kind, p.about.licenses.Small, p.about.licenses.Label = kit.PlaqueQuiet, true, "Licenses"
+	return p.settingRow(e.Th, i18n.T("License"), copyrightLine, func(gtx layout.Context) layout.Dimensions {
+		p.about.licenses.Kind, p.about.licenses.Small, p.about.licenses.Label = kit.PlaqueQuiet, true, i18n.T("Licenses")
 		if p.about.licenses.Clicked(gtx) {
 			act.OpenURL(e, licensesURL())
 		}
@@ -103,7 +104,7 @@ func licensesURL() string {
 }
 
 func (p *page) versionRow(e *env.Env, label, value string) layout.Widget {
-	return p.settingRow(e.Th, label, "Version", func(gtx layout.Context) layout.Dimensions {
+	return p.settingRow(e.Th, label, i18n.T("Version"), func(gtx layout.Context) layout.Dimensions {
 		return kit.Text(e.Th.Theme, e.Th.T.Mono, e.Th.R.Fg, value)(gtx)
 	})
 }
@@ -120,39 +121,39 @@ func clientVersion() string {
 }
 
 func (p *page) updateRow(e *env.Env) layout.Widget {
-	detail := "Updates are checked only when you ask."
+	detail := i18n.T("Updates are checked only when you ask.")
 	if p.update != nil {
 		switch {
 		case p.update.RestartPending:
-			detail = "Restart to finish the update."
+			detail = i18n.T("Restart to finish the update.")
 		case p.update.Available && p.update.LatestVersion != nil:
-			detail = "Ryotunes " + *p.update.LatestVersion + " is available."
+			detail = i18n.Tf("Ryotunes %s is available.", *p.update.LatestVersion)
 		case p.update.UnsupportedReason != nil && *p.update.UnsupportedReason != "":
 			detail = *p.update.UnsupportedReason
 		default:
-			detail = "Ryotunes is up to date."
+			detail = i18n.T("Ryotunes is up to date.")
 		}
 	}
 	if p.installing {
-		detail = "Downloading and verifying the update, then asking for administrator approval. Keep Ryotunes open until it finishes."
+		detail = i18n.T("Downloading and verifying the update, then asking for administrator approval. Keep Ryotunes open until it finishes.")
 	}
-	return p.settingRow(e.Th, "Updates", detail, func(gtx layout.Context) layout.Dimensions {
-		p.about.check.Kind, p.about.check.Small, p.about.check.Busy, p.about.check.Label = kit.PlaqueQuiet, true, p.checking, "Check"
+	return p.settingRow(e.Th, i18n.T("Updates"), detail, func(gtx layout.Context) layout.Dimensions {
+		p.about.check.Kind, p.about.check.Small, p.about.check.Busy, p.about.check.Label = kit.PlaqueQuiet, true, p.checking, i18n.T("Check")
 		if p.checking {
-			p.about.check.Label = "Checking…"
+			p.about.check.Label = i18n.T("Checking…")
 		}
-		p.about.install.Kind, p.about.install.Small, p.about.install.Busy, p.about.install.Label = kit.PlaqueQuiet, true, p.installing, "Install"
+		p.about.install.Kind, p.about.install.Small, p.about.install.Busy, p.about.install.Label = kit.PlaqueQuiet, true, p.installing, i18n.T("Install")
 		if p.installing {
-			p.about.install.Label = "Installing…"
+			p.about.install.Label = i18n.T("Installing…")
 		}
-		p.about.changelog.Kind, p.about.changelog.Small, p.about.changelog.Icon, p.about.changelog.Label = kit.PlaqueQuiet, true, look.Icon.OpenInNew, "View changelog"
+		p.about.changelog.Kind, p.about.changelog.Small, p.about.changelog.Icon, p.about.changelog.Label = kit.PlaqueQuiet, true, look.Icon.OpenInNew, i18n.T("View changelog")
 		if p.about.check.Clicked(gtx) && !p.checking {
 			p.checking = true
-			e.Toast("Checking for a new version…", env.ToastInfo)
+			e.Toast(i18n.T("Checking for a new version…"), env.ToastInfo)
 			act.Call[model.UpdateInfo](e, protocol.MethodCheckForUpdates, protocol.Null{}, func(update model.UpdateInfo, err error) {
 				p.checking = false
 				if err != nil {
-					toastError(e, err, "Could not check for updates")
+					toastError(e, err, i18n.T("Could not check for updates"))
 					return
 				}
 				p.update = &update
@@ -164,13 +165,13 @@ func (p *page) updateRow(e *env.Env) layout.Widget {
 			act.Call[model.UpdateResult](e, protocol.MethodInstallUpdate, protocol.InstallUpdateParams{Version: latest}, func(result model.UpdateResult, err error) {
 				p.installing = false
 				if err != nil {
-					toastError(e, err, "Could not install update")
+					toastError(e, err, i18n.T("Could not install update"))
 					return
 				}
 				updated := *p.update
 				updated.Available, updated.CurrentVersion, updated.RestartPending = false, result.Version, result.RestartRequired
 				p.update = &updated
-				e.Toast("Ryotunes "+result.Version+" is installed. Restart Ryotunes to finish.", env.ToastSuccess)
+				e.Toast(i18n.Tf("Ryotunes %s is installed. Restart Ryotunes to finish.", result.Version), env.ToastSuccess)
 			})
 		}
 		if p.about.changelog.Clicked(gtx) {
@@ -192,5 +193,5 @@ func (p *page) updateRow(e *env.Env) layout.Widget {
 }
 
 func openExternal(e *env.Env, url string) {
-	callNull(e, protocol.MethodOpenExternal, protocol.URLParams{URL: url}, "Could not open link", nil)
+	callNull(e, protocol.MethodOpenExternal, protocol.URLParams{URL: url}, i18n.T("Could not open link"), nil)
 }

@@ -14,6 +14,7 @@ import (
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/act"
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/env"
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/look"
+	"github.com/ryoku-dev/ryotunes/internal/i18n"
 	"github.com/ryoku-dev/ryotunes/internal/model"
 	"github.com/ryoku-dev/ryotunes/internal/protocol"
 )
@@ -102,11 +103,11 @@ func (together *Together) layoutIdle(gtx layout.Context, e *env.Env, lt model.LT
 
 func (together *Together) layoutIdentity(gtx layout.Context, e *env.Env) layout.Dimensions {
 	return togetherSlab(gtx, e, func(gtx layout.Context) layout.Dimensions {
-		together.username.Label = "Your name"
-		together.username.Placeholder = "Name"
-		together.server.Label = "Sync server"
+		together.username.Label = i18n.T("Your name")
+		together.username.Placeholder = i18n.T("Name")
+		together.server.Label = i18n.T("Sync server")
 		together.server.Placeholder = "wss://sync.example"
-		together.server.Help = "Use a ws:// or wss:// relay address."
+		together.server.Help = i18n.T("Use a ws:// or wss:// relay address.")
 		together.server.Mono = true
 		return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
@@ -126,12 +127,12 @@ func (together *Together) layoutCreate(gtx layout.Context, e *env.Env, lt model.
 	return togetherSlab(gtx, e, func(gtx layout.Context) layout.Dimensions {
 		together.create.Kind = kit.PlaqueLine
 		together.create.Icon = look.Icon.Person
-		together.create.Label = "Create room"
+		together.create.Label = i18n.T("Create room")
 		return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
-			layout.Rigid(kit.Text(e.Th.Theme, e.Th.T.Section, e.Th.R.Fg, "Create a room")),
+			layout.Rigid(kit.Text(e.Th.Theme, e.Th.T.Section, e.Th.R.Fg, i18n.T("Create a room"))),
 			layout.Rigid(layout.Spacer{Height: 8}.Layout),
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-				return (kit.Label{Style: e.Th.T.Body, Color: e.Th.R.Fg2, MaxLines: 3}).Layout(gtx, e.Th.Theme, "Host playback and approve who joins.")
+				return (kit.Label{Style: e.Th.T.Body, Color: e.Th.R.Fg2, MaxLines: 3}).Layout(gtx, e.Th.Theme, i18n.T("Host playback and approve who joins."))
 			}),
 			layout.Rigid(layout.Spacer{Height: 13}.Layout),
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
@@ -147,13 +148,13 @@ func (together *Together) layoutCreate(gtx layout.Context, e *env.Env, lt model.
 
 func (together *Together) layoutJoin(gtx layout.Context, e *env.Env, lt model.LTState) layout.Dimensions {
 	return togetherSlab(gtx, e, func(gtx layout.Context) layout.Dimensions {
-		together.roomCode.Label = "Invite or room code"
-		together.roomCode.Placeholder = "Paste invite"
+		together.roomCode.Label = i18n.T("Invite or room code")
+		together.roomCode.Placeholder = i18n.T("Paste invite")
 		together.roomCode.Mono = true
 		together.join.Kind = kit.PlaqueLine
-		together.join.Label = "Join"
+		together.join.Label = i18n.T("Join")
 		return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
-			layout.Rigid(kit.Text(e.Th.Theme, e.Th.T.Section, e.Th.R.Fg, "Join a room")),
+			layout.Rigid(kit.Text(e.Th.Theme, e.Th.T.Section, e.Th.R.Fg, i18n.T("Join a room"))),
 			layout.Rigid(layout.Spacer{Height: 13}.Layout),
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 				look.EditKeys(gtx, &together.roomCode.Editor)
@@ -172,9 +173,9 @@ func (together *Together) layoutJoin(gtx layout.Context, e *env.Env, lt model.LT
 }
 
 func (together *Together) layoutConnecting(gtx layout.Context, e *env.Env, requesting bool) layout.Dimensions {
-	copy := "Connecting to the room."
+	copy := i18n.T("Connecting to the room.")
 	if requesting {
-		copy = "Waiting for the host to approve your request."
+		copy = i18n.T("Waiting for the host to approve your request.")
 	}
 	working := kit.Working{Active: true, Size: 34}
 	return layout.Center.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
@@ -190,26 +191,26 @@ func (together *Together) layoutHost(gtx layout.Context, e *env.Env, lt model.LT
 	rows := make([]layout.Widget, 0, 5+len(lt.Users)+len(lt.PendingJoins)+len(lt.Suggestions))
 	rows = append(rows, together.roomHeader(e, lt))
 	if len(lt.Users) > 0 {
-		rows = append(rows, togetherSection(e, "Members", len(lt.Users)))
+		rows = append(rows, togetherSection(e, i18n.T("Members"), len(lt.Users)))
 		for _, user := range lt.Users {
 			rows = append(rows, together.memberRow(e, lt, user))
 		}
 	}
 	if len(lt.PendingJoins) > 0 {
-		rows = append(rows, togetherSection(e, "Pending joins", len(lt.PendingJoins)))
+		rows = append(rows, togetherSection(e, i18n.T("Pending joins"), len(lt.PendingJoins)))
 		for _, join := range lt.PendingJoins {
 			rows = append(rows, together.joinRow(e, join))
 		}
 	}
 	if len(lt.Suggestions) > 0 {
-		rows = append(rows, togetherSection(e, "Suggestions", len(lt.Suggestions)))
+		rows = append(rows, togetherSection(e, i18n.T("Suggestions"), len(lt.Suggestions)))
 		for _, suggestion := range lt.Suggestions {
 			rows = append(rows, together.suggestionRow(e, suggestion))
 		}
 	}
 	rows = append(rows, func(gtx layout.Context) layout.Dimensions {
 		together.leave.Kind = kit.PlaqueDangerLine
-		together.leave.Label = "Leave"
+		together.leave.Label = i18n.T("Leave")
 		dims := together.leave.Layout(gtx, e.Th.Theme)
 		if together.leave.Clicked(gtx) {
 			callVoid(e, protocol.MethodLTLeave, protocol.Null{})
@@ -230,11 +231,11 @@ func (together *Together) roomHeader(e *env.Env, lt model.LTState) layout.Widget
 		return togetherSlab(gtx, e, func(gtx layout.Context) layout.Dimensions {
 			together.copyInvite.Kind = kit.PlaqueQuiet
 			together.copyInvite.Icon = look.Icon.Share
-			together.copyInvite.Description = "Copy invite"
+			together.copyInvite.Description = i18n.T("Copy invite")
 			return layout.Flex{Axis: layout.Horizontal, Alignment: layout.Middle}.Layout(gtx,
 				layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
 					return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
-						layout.Rigid(look.CapsLabel(e.Th, e.Th.NumSm(), e.Th.R.Fg3, factTracking, "Room code")),
+						layout.Rigid(look.CapsLabel(e.Th, e.Th.NumSm(), e.Th.R.Fg3, factTracking, i18n.T("Room code"))),
 						layout.Rigid(layout.Spacer{Height: 4}.Layout),
 						layout.Rigid(kit.Text(e.Th.Theme, e.Th.T.Mono, e.Th.R.Fg, code)),
 					)
@@ -245,7 +246,7 @@ func (together *Together) roomHeader(e *env.Env, lt model.LTState) layout.Widget
 						invite := togetherInvite(lt.ServerURL, code)
 						gtx.Execute(clipboard.WriteCmd{Type: "text/plain", Data: io.NopCloser(strings.NewReader(invite))})
 						if e.Toast != nil {
-							e.Toast("Invite copied, send it to a friend", env.ToastSuccess)
+							e.Toast(i18n.T("Invite copied, send it to a friend"), env.ToastSuccess)
 						}
 					}
 					return dims
@@ -270,12 +271,12 @@ func togetherSlab(gtx layout.Context, e *env.Env, body layout.Widget) layout.Dim
 func (together *Together) memberRow(e *env.Env, lt model.LTState, user model.LTUser) layout.Widget {
 	return func(gtx layout.Context) layout.Dimensions {
 		actions := together.memberActions(user.UserID)
-		status, tone := "Connected", palette.Alive
+		status, tone := i18n.T("Connected"), palette.Alive
 		if !user.IsConnected {
-			status, tone = "Disconnected", palette.Idle
+			status, tone = i18n.T("Disconnected"), palette.Idle
 		}
 		if user.IsHost {
-			status = "Host · " + status
+			status = i18n.Tf("Host · %s", status)
 		}
 		return togetherSlab(gtx, e, func(gtx layout.Context) layout.Dimensions {
 			return layout.Flex{Axis: layout.Horizontal, Alignment: layout.Middle, Gap: gtx.Dp(4)}.Layout(gtx,
@@ -290,7 +291,7 @@ func (together *Together) memberRow(e *env.Env, lt model.LTState, user model.LTU
 						return layout.Dimensions{}
 					}
 					actions.transfer.Kind = kit.PlaqueQuiet
-					actions.transfer.Label = "Transfer"
+					actions.transfer.Label = i18n.T("Transfer")
 					actions.transfer.Small = true
 					dims := actions.transfer.Layout(gtx, e.Th.Theme)
 					if actions.transfer.Clicked(gtx) {
@@ -303,7 +304,7 @@ func (together *Together) memberRow(e *env.Env, lt model.LTState, user model.LTU
 						return layout.Dimensions{}
 					}
 					actions.kick.Kind = kit.PlaqueDangerLine
-					actions.kick.Label = "Kick"
+					actions.kick.Label = i18n.T("Kick")
 					actions.kick.Small = true
 					dims := actions.kick.Layout(gtx, e.Th.Theme)
 					if actions.kick.Clicked(gtx) {
@@ -319,7 +320,7 @@ func (together *Together) memberRow(e *env.Env, lt model.LTState, user model.LTU
 func (together *Together) joinRow(e *env.Env, join model.LTPendingJoin) layout.Widget {
 	return func(gtx layout.Context) layout.Dimensions {
 		actions := together.joinActions(join.UserID)
-		return togetherDecision(gtx, e, join.Username, "Wants to join", actions, func() {
+		return togetherDecision(gtx, e, join.Username, i18n.T("Wants to join"), actions, func() {
 			callVoid(e, protocol.MethodLTApproveJoin, protocol.LTUserParams{UserID: join.UserID})
 		}, func() {
 			callVoid(e, protocol.MethodLTRejectJoin, protocol.LTUserParams{UserID: join.UserID})
@@ -335,7 +336,7 @@ func (together *Together) suggestionRow(e *env.Env, suggestion model.LTSuggestio
 			if detail != "" {
 				detail += " · "
 			}
-			detail += "Suggested by " + suggestion.FromUsername
+			detail += i18n.Tf("Suggested by %s", suggestion.FromUsername)
 		}
 		return togetherDecision(gtx, e, suggestion.Track.Title, detail, actions, func() {
 			callVoid(e, protocol.MethodLTApproveSuggestion, protocol.LTSuggestionParams{ID: suggestion.ID})
@@ -349,11 +350,11 @@ func togetherDecision(gtx layout.Context, e *env.Env, title, detail string, acti
 	return togetherSlab(gtx, e, func(gtx layout.Context) layout.Dimensions {
 		actions.approve.Kind = kit.PlaqueQuiet
 		actions.approve.Icon = look.Icon.Check
-		actions.approve.Description = "Approve"
+		actions.approve.Description = i18n.T("Approve")
 		actions.approve.Small = true
 		actions.reject.Kind = kit.PlaqueQuiet
 		actions.reject.Icon = look.Icon.Close
-		actions.reject.Description = "Reject"
+		actions.reject.Description = i18n.T("Reject")
 		actions.reject.Small = true
 		return layout.Flex{Axis: layout.Horizontal, Alignment: layout.Middle, Gap: gtx.Dp(4)}.Layout(gtx,
 			layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
@@ -383,7 +384,7 @@ func togetherDecision(gtx layout.Context, e *env.Env, title, detail string, acti
 }
 
 func (together *Together) layoutGuest(gtx layout.Context, e *env.Env, snapshot state.State) layout.Dimensions {
-	host := "The host"
+	host := i18n.T("The host")
 	for _, user := range snapshot.LT.Users {
 		if user.IsHost {
 			host = user.Username
@@ -395,7 +396,7 @@ func (together *Together) layoutGuest(gtx layout.Context, e *env.Env, snapshot s
 		case 0:
 			return togetherSlab(gtx, e, func(gtx layout.Context) layout.Dimensions {
 				return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
-					layout.Rigid(look.CapsLabel(e.Th, e.Th.NumSm(), e.Th.R.Fg3, factTracking, "Host")),
+					layout.Rigid(look.CapsLabel(e.Th, e.Th.NumSm(), e.Th.R.Fg3, factTracking, i18n.T("Host"))),
 					layout.Rigid(layout.Spacer{Height: 4}.Layout),
 					layout.Rigid(kit.Text(e.Th.Theme, e.Th.T.Section, e.Th.R.Fg, host)),
 				)
@@ -403,7 +404,7 @@ func (together *Together) layoutGuest(gtx layout.Context, e *env.Env, snapshot s
 		case 1:
 			together.suggest.Kind = kit.PlaqueLine
 			together.suggest.Icon = look.Icon.PlaylistAdd
-			together.suggest.Label = "Suggest current track"
+			together.suggest.Label = i18n.T("Suggest current track")
 			enabled := snapshot.Playback.Now != nil
 			buttonGTX := gtx
 			if !enabled {
@@ -417,7 +418,7 @@ func (together *Together) layoutGuest(gtx layout.Context, e *env.Env, snapshot s
 		case 2:
 			together.requestSync.Kind = kit.PlaqueQuiet
 			together.requestSync.Icon = look.Icon.Refresh
-			together.requestSync.Label = "Request sync"
+			together.requestSync.Label = i18n.T("Request sync")
 			dims := together.requestSync.Layout(gtx, e.Th.Theme)
 			if together.requestSync.Clicked(gtx) {
 				callVoid(e, protocol.MethodLTRequestSync, protocol.Null{})
@@ -425,7 +426,7 @@ func (together *Together) layoutGuest(gtx layout.Context, e *env.Env, snapshot s
 			return dims
 		default:
 			together.leave.Kind = kit.PlaqueDangerLine
-			together.leave.Label = "Leave"
+			together.leave.Label = i18n.T("Leave")
 			dims := together.leave.Layout(gtx, e.Th.Theme)
 			if together.leave.Clicked(gtx) {
 				callVoid(e, protocol.MethodLTLeave, protocol.Null{})
@@ -446,7 +447,7 @@ func currentTogetherTrack(snapshot state.State) model.Track {
 func (together *Together) createRoom(e *env.Env, lt model.LTState) {
 	username := strings.TrimSpace(together.username.Text())
 	if username == "" {
-		showTogetherError(e, "Enter a name first")
+		showTogetherError(e, i18n.T("Enter a name first"))
 		return
 	}
 	together.withServer(e, lt, func() {
@@ -457,24 +458,24 @@ func (together *Together) createRoom(e *env.Env, lt model.LTState) {
 func (together *Together) joinRoom(e *env.Env, lt model.LTState) {
 	username := strings.TrimSpace(together.username.Text())
 	if username == "" {
-		showTogetherError(e, "Enter a name first")
+		showTogetherError(e, i18n.T("Enter a name first"))
 		return
 	}
 	raw := strings.TrimSpace(together.roomCode.Text())
 	if raw == "" {
-		showTogetherError(e, "Paste the invite code your friend sent")
+		showTogetherError(e, i18n.T("Paste the invite code your friend sent"))
 		return
 	}
 	code, inviteServer, full, valid := parseTogetherInvite(raw)
 	if full && !valid {
-		showTogetherError(e, "The invite does not contain a valid sync server")
+		showTogetherError(e, i18n.T("The invite does not contain a valid sync server"))
 		return
 	}
 	if inviteServer != "" {
 		together.server.SetText(inviteServer)
 	}
 	if code == "" {
-		showTogetherError(e, "Paste the full invite from the host, it carries the server address")
+		showTogetherError(e, i18n.T("Paste the full invite from the host, it carries the server address"))
 		return
 	}
 	together.withServer(e, lt, func() {
@@ -485,11 +486,11 @@ func (together *Together) joinRoom(e *env.Env, lt model.LTState) {
 func (together *Together) withServer(e *env.Env, lt model.LTState, then func()) {
 	server := strings.TrimSpace(together.server.Text())
 	if server == "" {
-		showTogetherError(e, "Enter your sync server URL")
+		showTogetherError(e, i18n.T("Enter your sync server URL"))
 		return
 	}
 	if !validTogetherServer(server) {
-		showTogetherError(e, "Use a ws:// or wss:// sync server address")
+		showTogetherError(e, i18n.T("Use a ws:// or wss:// sync server address"))
 		return
 	}
 	if server == strings.TrimSpace(lt.ServerURL) {

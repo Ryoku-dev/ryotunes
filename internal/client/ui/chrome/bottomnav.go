@@ -1,6 +1,7 @@
 package chrome
 
 import (
+	"github.com/ryoku-dev/ryotunes/internal/i18n"
 	"image"
 
 	"gioui.org/layout"
@@ -77,7 +78,7 @@ func (nav *BottomNav) layoutItem(gtx layout.Context, e *env.Env, item *bottomNav
 			}
 			rest := th.R.Paint(spec.Paint.NavInk)
 			iconSize, middle := gtx.Dp(unit.Dp(spec.Size.NavIcon)), (mark.Min.Y+mark.Max.Y)/2
-			label := line(gtx, th, th.T.Caption, palette.Mix(rest, th.R.Paint(spec.Paint.RailOnLabel), item.row.sel), item.place.Name, size.X)
+			label := line(gtx, th, th.T.Caption, palette.Mix(rest, th.R.Paint(spec.Paint.RailOnLabel), item.row.sel), i18n.Word(item.place.Name), size.X)
 			foot := mark.Max.Y + gtx.Dp(2) + label.size.Y/2
 			if spec.Size.RailMarkWidth <= 0 {
 				// the mark holds the icon and its label
@@ -99,7 +100,7 @@ func (nav *BottomNav) layoutItem(gtx layout.Context, e *env.Env, item *bottomNav
 		glyph(gtx, e.Th, icon, glyphInk, iconSize, size.X/2, size.Y/2-gtx.Dp(8), 0, item.row.wash.GlyphScale())
 		label := record(gtx, func(gtx layout.Context) layout.Dimensions {
 			gtx.Constraints.Max.X = size.X
-			return kit.Label{Style: th.T.Caption, Color: ink, MaxLines: 1, Align: text.Middle}.Layout(gtx, th.Theme, item.place.Name)
+			return kit.Label{Style: th.T.Caption, Color: ink, MaxLines: 1, Align: text.Middle}.Layout(gtx, th.Theme, i18n.Word(item.place.Name))
 		})
 		label.at(gtx, (size.X-label.size.X)/2, size.Y/2+gtx.Dp(12))
 		return layout.Dimensions{Size: size}

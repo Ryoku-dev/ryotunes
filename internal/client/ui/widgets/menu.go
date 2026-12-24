@@ -18,6 +18,7 @@ import (
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/act"
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/env"
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/look"
+	"github.com/ryoku-dev/ryotunes/internal/i18n"
 	"github.com/ryoku-dev/ryotunes/internal/model"
 	"github.com/ryoku-dev/ryotunes/internal/protocol"
 )
@@ -177,7 +178,7 @@ func ToggleLike(e *env.Env, track model.Track, liked bool) {
 		return
 	}
 	rate(e, track, model.RatingIndifferent, func() {
-		offerUndo(e, "Removed from liked songs.", func() { rate(e, track, model.RatingLike, nil) })
+		offerUndo(e, i18n.T("Removed from liked songs."), func() { rate(e, track, model.RatingLike, nil) })
 	})
 }
 
@@ -233,7 +234,7 @@ func withCollection(e *env.Env, card model.BrowseItem, run func([]model.Track)) 
 		}
 		if len(items) == 0 {
 			if e.Toast != nil {
-				e.Toast("This collection has no songs", env.ToastInfo)
+				e.Toast(i18n.T("This collection has no songs"), env.ToastInfo)
 			}
 			return
 		}
@@ -242,7 +243,7 @@ func withCollection(e *env.Env, card model.BrowseItem, run func([]model.Track)) 
 }
 
 func removeQueue(e *env.Env, index int) {
-	toastCall(e, protocol.MethodRemoveFromQueue, protocol.IndexParams{Index: index}, "Removed from queue")
+	toastCall(e, protocol.MethodRemoveFromQueue, protocol.IndexParams{Index: index}, i18n.T("Removed from queue"))
 }
 
 func trackEntries(m *ItemMenu, e *env.Env, target env.MenuTarget) []menuEntry {
@@ -250,18 +251,18 @@ func trackEntries(m *ItemMenu, e *env.Env, target env.MenuTarget) []menuEntry {
 	provider := model.ProviderOf(track.VideoID)
 	var entries []menuEntry
 	if !(target.Context == "queue" && track.Autoplay && target.QueueIndex > e.Store.Snapshot().Queue.CurrentIndex) {
-		entries = append(entries, menuItem(look.Icon.Next, "Play next", func() { act.PlayNext(e, []model.Track{track}, target.Context) }))
+		entries = append(entries, menuItem(look.Icon.Next, i18n.T("Play next"), func() { act.PlayNext(e, []model.Track{track}, target.Context) }))
 	}
-	entries = append(entries, menuItem(look.Icon.Queue, "Add to queue", func() { act.AddToQueue(e, []model.Track{track}, target.Context) }))
+	entries = append(entries, menuItem(look.Icon.Queue, i18n.T("Add to queue"), func() { act.AddToQueue(e, []model.Track{track}, target.Context) }))
 	if canHandoff(e, track) {
 		entries = append(entries, m.handoffEntries(e, track)...)
 	}
 	if act.CanStartRadio(provider, "song") {
-		entries = append(entries, menuItem(look.Icon.Radio, "Start radio", func() {
+		entries = append(entries, menuItem(look.Icon.Radio, i18n.T("Start radio"), func() {
 			act.StartRadio(e, "song", track.VideoID, track.Title)
 		}))
 	}
-	add := menuItem(look.Icon.PlaylistAdd, "Add to playlist", func() {
+	add := menuItem(look.Icon.PlaylistAdd, i18n.T("Add to playlist"), func() {
 		m.add.Tracks = []model.Track{track}
 		m.add.Open = true
 		m.subdialog = true
@@ -280,37 +281,37 @@ func trackEntries(m *ItemMenu, e *env.Env, target env.MenuTarget) []menuEntry {
 		}
 	}
 	if artistID != "" {
-		entries = append(entries, menuItem(look.Icon.Person, "Go to artist", func() { act.OpenArtist(e, artistID, artistName) }))
+		entries = append(entries, menuItem(look.Icon.Person, i18n.T("Go to artist"), func() { act.OpenArtist(e, artistID, artistName) }))
 	}
 	if track.AlbumID != nil && *track.AlbumID != "" {
-		entries = append(entries, menuItem(look.Icon.Album, "Go to album", func() {
+		entries = append(entries, menuItem(look.Icon.Album, i18n.T("Go to album"), func() {
 			act.OpenAlbum(e, *track.AlbumID, textValue(track.Album))
 		}))
 	}
 	if provider != model.ProviderLocal && provider != model.ProviderRadio {
-		entries = append(entries, menuItem(look.Icon.Download, "Download", func() { act.Download(e, track) }))
+		entries = append(entries, menuItem(look.Icon.Download, i18n.T("Download"), func() { act.Download(e, track) }))
 	}
-	shareCard := menuItem(look.Icon.Share, "Share card", func() {
+	shareCard := menuItem(look.Icon.Share, i18n.T("Share card"), func() {
 		m.share.OpenFor(track)
 		m.subdialog = true
 	})
 	shareCard.keep = true
 	entries = append(entries, shareCard)
 	if provider == model.ProviderYouTube || provider == model.ProviderSpotify || provider == model.ProviderSoundCloud || provider == model.ProviderTidal {
-		entries = append(entries, menuItem(look.Icon.Share, "Copy link", func() { act.CopyLink(e, track) }))
+		entries = append(entries, menuItem(look.Icon.Share, i18n.T("Copy link"), func() { act.CopyLink(e, track) }))
 	}
 	if target.Context == "queue" {
-		entries = append(entries, dangerItem(look.Icon.Remove, "Remove from queue", func() { removeQueue(e, target.QueueIndex) }))
+		entries = append(entries, dangerItem(look.Icon.Remove, i18n.T("Remove from queue"), func() { removeQueue(e, target.QueueIndex) }))
 	} else if target.Context != "" && target.Context != "search" && target.Context != "album" && target.Context != "library" {
-		entries = append(entries, dangerItem(look.Icon.Remove, "Remove from playlist", func() {
+		entries = append(entries, dangerItem(look.Icon.Remove, i18n.T("Remove from playlist"), func() {
 			act.RemoveFromPlaylist(e, target.Context, track)
 		}))
 	}
 	if trackRateable(track) {
 		if trackLiked(e, track) {
-			entries = append(entries, menuItem(look.Icon.Heart, "Unlike", func() { ToggleLike(e, track, true) }))
+			entries = append(entries, menuItem(look.Icon.Heart, i18n.T("Unlike"), func() { ToggleLike(e, track, true) }))
 		} else {
-			entries = append(entries, menuItem(look.Icon.HeartOutline, "Like", func() { ToggleLike(e, track, false) }))
+			entries = append(entries, menuItem(look.Icon.HeartOutline, i18n.T("Like"), func() { ToggleLike(e, track, false) }))
 		}
 	}
 	return entries
@@ -379,9 +380,9 @@ func RestorePersonalSaved(e *env.Env, card model.BrowseItem, at int) {
 // LibraryRemoved is the notice for a collection taken out of the library.
 func LibraryRemoved(card model.BrowseItem) string {
 	if title := strings.TrimSpace(card.Title); title != "" {
-		return "Removed " + title + " from your library."
+		return i18n.Tf("Removed %s from your library.", title)
 	}
-	return "Removed from your library."
+	return i18n.T("Removed from your library.")
 }
 
 // CollectionLink is the provider's own web link for a card, or "" when the
@@ -422,24 +423,24 @@ func collectionEntries(m *ItemMenu, e *env.Env, card model.BrowseItem) []menuEnt
 	kind := strings.ToLower(card.Kind)
 	provider := model.ProviderOf(card.ID)
 	entries := []menuEntry{
-		menuItem(look.Icon.Play, "Play", func() {
+		menuItem(look.Icon.Play, i18n.T("Play"), func() {
 			withCollection(e, card, func(items []model.Track) { act.PlayCollection(e, items, 0, card.ID, card.Title, false, nil) })
 		}),
-		menuItem(look.Icon.OpenInNew, "Open", func() { act.OpenCard(e, card) }),
-		menuItem(look.Icon.Shuffle, "Shuffle", func() {
+		menuItem(look.Icon.OpenInNew, i18n.T("Open"), func() { act.OpenCard(e, card) }),
+		menuItem(look.Icon.Shuffle, i18n.T("Shuffle"), func() {
 			withCollection(e, card, func(items []model.Track) { act.PlayCollection(e, items, 0, card.ID, card.Title, true, nil) })
 		}),
-		menuItem(look.Icon.Queue, "Add to queue", func() {
+		menuItem(look.Icon.Queue, i18n.T("Add to queue"), func() {
 			withCollection(e, card, func(items []model.Track) { act.AddToQueue(e, items, card.Title) })
 		}),
 	}
 	if act.CanStartRadio(provider, kind) {
-		entries = append(entries, menuItem(look.Icon.Radio, "Start radio", func() { act.StartRadio(e, kind, card.ID, card.Title) }))
+		entries = append(entries, menuItem(look.Icon.Radio, i18n.T("Start radio"), func() { act.StartRadio(e, kind, card.ID, card.Title) }))
 	}
 	if (kind == "album" || kind == "playlist" || kind == "mix") && provider != model.ProviderLocal && provider != model.ProviderRadio {
-		label := "Download album"
+		label := i18n.T("Download album")
 		if kind != "album" {
-			label = "Download playlist"
+			label = i18n.T("Download playlist")
 		}
 		entries = append(entries, menuItem(look.Icon.Download, label, func() {
 			withCollection(e, card, func(items []model.Track) { act.DownloadCollection(e, card.Title, items) })
@@ -458,9 +459,9 @@ func collectionEntries(m *ItemMenu, e *env.Env, card model.BrowseItem) []menuEnt
 		if accountSave {
 			saved, known = m.spotifySaved(e, card)
 		}
-		label, icon := "Save to library", look.Icon.HeartOutline
+		label, icon := i18n.T("Save to library"), look.Icon.HeartOutline
 		if saved {
-			label, icon = "Remove from library", look.Icon.Heart
+			label, icon = i18n.T("Remove from library"), look.Icon.Heart
 		}
 		save := menuItem(icon, label, saveCollection(e, card, kind, saved, accountSave))
 		if accountSave && !known {
@@ -469,7 +470,7 @@ func collectionEntries(m *ItemMenu, e *env.Env, card model.BrowseItem) []menuEnt
 		entries = append(entries, save)
 	}
 	if link := CollectionLink(card); link != "" {
-		entries = append(entries, menuItem(look.Icon.Share, "Copy link", func() { act.CopyText(e, link, "Link copied") }))
+		entries = append(entries, menuItem(look.Icon.Share, i18n.T("Copy link"), func() { act.CopyText(e, link, i18n.T("Link copied")) }))
 	}
 	return entries
 }
@@ -480,7 +481,7 @@ func saveCollection(e *env.Env, card model.BrowseItem, kind string, saved, accou
 	return func() {
 		if kind == "album" || accountSave {
 			if !saved {
-				toastCall(e, protocol.MethodSetAlbumSaved, protocol.SetAlbumSavedParams{PlaylistID: card.ID, Saved: true}, "Saved to your library.")
+				toastCall(e, protocol.MethodSetAlbumSaved, protocol.SetAlbumSavedParams{PlaylistID: card.ID, Saved: true}, i18n.T("Saved to your library."))
 				return
 			}
 			undoableCall(e, protocol.MethodSetAlbumSaved, protocol.SetAlbumSavedParams{PlaylistID: card.ID, Saved: false}, LibraryRemoved(card), func() {
@@ -550,14 +551,14 @@ func targetEntries(m *ItemMenu, e *env.Env, target env.MenuTarget) []menuEntry {
 	if !target.Playlist.Owned {
 		return entries
 	}
-	edit := menuItem(nil, "Edit playlist", func() {
+	edit := menuItem(nil, i18n.T("Edit playlist"), func() {
 		m.edit.Page = target.Playlist
 		m.edit.Open = true
 		m.subdialog = true
 	})
 	edit.keep = true
 	entries = append(entries, edit,
-		menuItem(look.Icon.Album, "Change cover", func() {
+		menuItem(look.Icon.Album, i18n.T("Change cover"), func() {
 			act.Call[protocol.SetPlaylistCoverResult](e, protocol.MethodSetPlaylistCover, protocol.SetPlaylistCoverParams{PlaylistID: id, Pick: true}, func(result protocol.SetPlaylistCoverResult, err error) {
 				if err != nil {
 					if e.Toast != nil {
@@ -568,16 +569,16 @@ func targetEntries(m *ItemMenu, e *env.Env, target env.MenuTarget) []menuEntry {
 				target.Playlist.Cover = result.Cover
 				target.Playlist.Thumbnail = result.Thumbnail
 				if e.Toast != nil {
-					e.Toast("Playlist cover changed", env.ToastSuccess)
+					e.Toast(i18n.T("Playlist cover changed"), env.ToastSuccess)
 				}
 			})
 		}),
-		dangerItem(look.Icon.Remove, "Delete playlist", func() {
+		dangerItem(look.Icon.Remove, i18n.T("Delete playlist"), func() {
 			if e.Confirm == nil {
 				return
 			}
 			confirmTitle, body, proof := deleteConfirmCopy(id, title)
-			e.Confirm(confirmTitle, body, "Delete", proof, func() {
+			e.Confirm(confirmTitle, body, i18n.T("Delete"), proof, func() {
 				act.Call[protocol.Null](e, protocol.MethodDeletePlaylist, protocol.PlaylistIDParams{PlaylistID: id}, func(_ protocol.Null, err error) {
 					if err != nil {
 						if e.Toast != nil {
@@ -610,15 +611,15 @@ const (
 func menuHead(target env.MenuTarget) (kind, title, detail string) {
 	switch {
 	case target.Track != nil:
-		kind = "Song"
+		kind = i18n.T("Song")
 		if target.Context == "queue" {
-			kind = "In the queue"
+			kind = i18n.T("In the queue")
 		}
 		return kind, target.Track.Title, target.Track.Artists
 	case target.Card != nil:
 		return browseKind(*target.Card), target.Card.Title, textValue(target.Card.Subtitle)
 	case target.Playlist != nil:
-		return "Playlist", playlistTitle(target.Playlist), ""
+		return i18n.T("Playlist"), playlistTitle(target.Playlist), ""
 	}
 	return "", "", ""
 }

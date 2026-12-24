@@ -15,6 +15,7 @@ import (
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/look"
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/sheet"
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/widgets"
+	"github.com/ryoku-dev/ryotunes/internal/i18n"
 	"github.com/ryoku-dev/ryotunes/internal/model"
 	"github.com/ryoku-dev/ryotunes/internal/protocol"
 	"github.com/ryoku-dev/ryotunes/internal/version"
@@ -63,13 +64,13 @@ func (p *Page) Layout(gtx layout.Context, e *env.Env) layout.Dimensions {
 		})
 	}
 	if p.copyAll.Clicked(gtx) && len(p.logs.Entries) > 0 {
-		act.CopyText(e, formatLogClipboard(p.logs.Entries), "Logs copied")
+		act.CopyText(e, formatLogClipboard(p.logs.Entries), i18n.T("Logs copied"))
 	}
 	if p.loading && !p.loaded {
 		return widgets.Loading(e, widgets.LoadingTable)(gtx)
 	}
 	if p.error != "" {
-		return widgets.Failed(e, "The daemon did not send its logs ("+p.error+"). Retry once it is running.", &p.retry)(gtx)
+		return widgets.Failed(e, i18n.Tf("The daemon did not send its logs (%s). Retry once it is running.", p.error), &p.retry)(gtx)
 	}
 	inset := look.ContentInset(e.Th.Class)
 	count := 4 + max(1, len(p.logs.Entries))
@@ -89,11 +90,11 @@ func (p *Page) Masthead() (part, partGloss string, progress float32) {
 // there are any.
 func (p *Page) layoutHeader(gtx layout.Context, e *env.Env) layout.Dimensions {
 	p.header.Place = sheet.Diagnostics
-	p.strip.Set(0, "Entries", p.logs.Total, false)
-	p.strip.Set(1, "Errors", p.logs.Errors, p.logs.Errors > 0)
-	p.strip.Set(2, "Warnings", p.logs.Warnings, false)
+	p.strip.Set(0, i18n.T("Entries"), p.logs.Total, false)
+	p.strip.Set(1, i18n.T("Errors"), p.logs.Errors, p.logs.Errors > 0)
+	p.strip.Set(2, i18n.T("Warnings"), p.logs.Warnings, false)
 	p.header.Specs = p.strip.Specs(e.Th, p.loaded)
-	return p.header.Layout(gtx, e, "Diagnostics", "Recent daemon and client evidence.", p.headerActions(e))
+	return p.header.Layout(gtx, e, i18n.T("Diagnostics"), i18n.T("Recent daemon and client evidence."), p.headerActions(e))
 }
 
 func (p *Page) layoutElement(gtx layout.Context, e *env.Env, index, count int, inset unit.Dp) layout.Dimensions {
@@ -103,7 +104,7 @@ func (p *Page) layoutElement(gtx layout.Context, e *env.Env, index, count int, i
 		})
 	}
 	if index == 4 && len(p.logs.Entries) == 0 {
-		return widgets.EmptyState(e, look.Icon.Search, "No log entries", "Try a broader level, source, or search filter.")(gtx)
+		return widgets.EmptyState(e, look.Icon.Search, i18n.T("No log entries"), i18n.T("Try a broader level, source, or search filter."))(gtx)
 	}
 	var body layout.Widget
 	switch index {
@@ -112,7 +113,7 @@ func (p *Page) layoutElement(gtx layout.Context, e *env.Env, index, count int, i
 			return layout.Inset{Top: unit.Dp(21)}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 				return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-						return widgets.RuledHead(gtx, e, "Runtime", look.Ordinal(e.Th, 1, 2), nil)
+						return widgets.RuledHead(gtx, e, i18n.T("Runtime"), look.Ordinal(e.Th, 1, 2), nil)
 					}),
 					layout.Rigid(layout.Spacer{Height: e.Th.Sp.S3}.Layout),
 					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
@@ -132,7 +133,7 @@ func (p *Page) layoutElement(gtx layout.Context, e *env.Env, index, count int, i
 			return layout.Inset{Top: unit.Dp(13), Bottom: gap}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 				return layout.Flex{Axis: layout.Vertical, Alignment: layout.Start}.Layout(gtx,
 					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-						return widgets.RuledHead(gtx, e, "Log entries", look.Ordinal(e.Th, 2, 2), nil)
+						return widgets.RuledHead(gtx, e, i18n.T("Log entries"), look.Ordinal(e.Th, 2, 2), nil)
 					}),
 					layout.Rigid(layout.Spacer{Height: unit.Dp(4)}.Layout),
 					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
@@ -164,8 +165,8 @@ func (p *Page) layoutElement(gtx layout.Context, e *env.Env, index, count int, i
 
 func (p *Page) headerActions(e *env.Env) layout.Widget {
 	return func(gtx layout.Context) layout.Dimensions {
-		p.openLogs.Kind, p.openLogs.Icon, p.openLogs.Label = kit.PlaqueLine, look.Icon.Folder, "Open logs folder"
-		p.copyAll.Kind, p.copyAll.Label = kit.PlaqueQuiet, "Copy all"
+		p.openLogs.Kind, p.openLogs.Icon, p.openLogs.Label = kit.PlaqueLine, look.Icon.Folder, i18n.T("Open logs folder")
+		p.copyAll.Kind, p.copyAll.Label = kit.PlaqueQuiet, i18n.T("Copy all")
 		children := []layout.FlexChild{layout.Rigid(func(gtx layout.Context) layout.Dimensions { return p.openLogs.Layout(gtx, e.Th.Theme) })}
 		if len(p.logs.Entries) > 0 {
 			children = append(children,
@@ -178,10 +179,10 @@ func (p *Page) headerActions(e *env.Env) layout.Widget {
 }
 
 func (p *Page) filterLayout(gtx layout.Context, e *env.Env) layout.Dimensions {
-	p.search.Placeholder, p.search.Hint = "Search messages or targets", "Enter"
+	p.search.Placeholder, p.search.Hint = i18n.T("Search messages or targets"), i18n.T("Enter")
 	p.levelCounts = [3]int{p.logs.Total, p.logs.Warnings, p.logs.Errors}
-	p.levelFilters.Labels, p.levelFilters.Counts, p.levelFilters.Selected = levelLabels, p.levelCounts[:], p.levelIndex
-	p.sourceFilters.Labels, p.sourceFilters.Selected = sourceLabels, p.sourceIndex
+	p.levelFilters.Labels, p.levelFilters.Counts, p.levelFilters.Selected = i18n.Words(levelLabels), p.levelCounts[:], p.levelIndex
+	p.sourceFilters.Labels, p.sourceFilters.Selected = i18n.Words(sourceLabels), p.sourceIndex
 	return layout.Inset{Top: unit.Dp(13), Bottom: unit.Dp(13)}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 		return layout.Flex{Axis: layout.Vertical, Alignment: layout.Start}.Layout(gtx,
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
@@ -197,38 +198,38 @@ func (p *Page) filterLayout(gtx layout.Context, e *env.Env) layout.Dimensions {
 }
 
 func (p *Page) runtimeFacts(e *env.Env) []kit.Fact {
-	facts := []kit.Fact{{Label: "Client version", Value: version.Version, Mono: e.Th.Engraved()}}
+	facts := []kit.Fact{{Label: i18n.T("Client version"), Value: version.Version, Mono: e.Th.Engraved()}}
 	if p.helloLoaded {
 		facts = append(facts,
-			kit.Fact{Label: "Daemon version", Value: p.hello.Daemon, Mono: e.Th.Engraved()},
-			kit.Fact{Label: "Protocol", Value: strconv.Itoa(p.hello.Protocol), Mono: e.Th.Engraved()},
+			kit.Fact{Label: i18n.T("Daemon version"), Value: p.hello.Daemon, Mono: e.Th.Engraved()},
+			kit.Fact{Label: i18n.T("Protocol"), Value: strconv.Itoa(p.hello.Protocol), Mono: e.Th.Engraved()},
 		)
 	}
-	connected := "No"
+	connected := i18n.T("No")
 	if e.Conn != nil && e.Conn.Connected() {
-		connected = "Yes"
+		connected = i18n.T("Yes")
 	}
 	facts = append(facts,
-		kit.Fact{Label: "Connected", Value: connected},
-		kit.Fact{Label: "Socket", Value: protocol.SocketPath(), Mono: true},
+		kit.Fact{Label: i18n.T("Connected"), Value: connected},
+		kit.Fact{Label: i18n.T("Socket"), Value: protocol.SocketPath(), Mono: true},
 	)
 	if p.logs.EngineVersion != "" {
-		facts = append(facts, kit.Fact{Label: "Engine", Value: p.logs.EngineVersion, Mono: e.Th.Engraved()})
+		facts = append(facts, kit.Fact{Label: i18n.T("Engine"), Value: p.logs.EngineVersion, Mono: e.Th.Engraved()})
 	}
-	mpris := "Unavailable"
+	mpris := i18n.T("Unavailable")
 	if p.logs.MPRIS {
-		mpris = "Connected"
+		mpris = i18n.T("Connected")
 	}
 	facts = append(facts, kit.Fact{Label: "MPRIS", Value: mpris})
 	if p.dataDir != "" {
-		facts = append(facts, kit.Fact{Label: "Data directory", Value: p.dataDir, Mono: true})
+		facts = append(facts, kit.Fact{Label: i18n.T("Data directory"), Value: p.dataDir, Mono: true})
 	}
 	if source := e.Th.Desktop.Palette.Source; source != "" {
-		facts = append(facts, kit.Fact{Label: "Palette source", Value: source})
+		facts = append(facts, kit.Fact{Label: i18n.T("Palette source"), Value: source})
 	}
 	facts = append(facts,
-		kit.Fact{Label: "Renderer", Value: p.renderer, Mono: e.Th.Engraved()},
-		kit.Fact{Label: "Log size", Value: formatBytes(p.logs.FileBytes), Mono: e.Th.Engraved()},
+		kit.Fact{Label: i18n.T("Renderer"), Value: p.renderer, Mono: e.Th.Engraved()},
+		kit.Fact{Label: i18n.T("Log size"), Value: formatBytes(p.logs.FileBytes), Mono: e.Th.Engraved()},
 	)
 	return facts
 }
@@ -250,7 +251,7 @@ type totalsKey struct {
 }
 
 func totalsLine(th *look.Theme, logs model.LogsResult) string {
-	return fmt.Sprintf("Showing %s of %s · log %s", look.Count(th, len(logs.Entries)), look.Count(th, logs.Total), formatBytes(logs.FileBytes))
+	return i18n.Tf("Showing %s of %s · log %s", look.Count(th, len(logs.Entries)), look.Count(th, logs.Total), formatBytes(logs.FileBytes))
 }
 
 func formatBytes(bytes int64) string {

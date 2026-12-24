@@ -1,7 +1,6 @@
 package home
 
 import (
-	"fmt"
 	"image"
 	"image/color"
 	"math"
@@ -21,6 +20,7 @@ import (
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/env"
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/look"
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/widgets"
+	"github.com/ryoku-dev/ryotunes/internal/i18n"
 	"github.com/ryoku-dev/ryotunes/internal/model"
 	"github.com/ryoku-dev/ryotunes/internal/protocol"
 )
@@ -111,20 +111,20 @@ func (v *insightsView) prepare() {
 	v.facts = v.facts[:0]
 	if v.statsReady {
 		if v.stats.Plays > 0 {
-			v.facts = append(v.facts, readingFact{key: "Plays this week", value: strconv.Itoa(v.stats.Plays)})
+			v.facts = append(v.facts, readingFact{key: i18n.T("Plays this week"), value: strconv.Itoa(v.stats.Plays)})
 		}
 		if v.stats.KnownDurationSeconds > 0 {
-			v.facts = append(v.facts, readingFact{key: "Time listening", value: listeningTime(v.stats.KnownDurationSeconds)})
+			v.facts = append(v.facts, readingFact{key: i18n.T("Time listening"), value: listeningTime(v.stats.KnownDurationSeconds)})
 		}
 		if len(v.stats.TopArtists) != 0 && strings.TrimSpace(v.stats.TopArtists[0].Name) != "" {
-			v.facts = append(v.facts, readingFact{key: "Top artist", value: strings.TrimSpace(v.stats.TopArtists[0].Name)})
+			v.facts = append(v.facts, readingFact{key: i18n.T("Top artist"), value: strings.TrimSpace(v.stats.TopArtists[0].Name)})
 		}
 		if len(v.stats.TopTracks) != 0 && strings.TrimSpace(v.stats.TopTracks[0].Title) != "" {
 			song := strings.TrimSpace(v.stats.TopTracks[0].Title)
 			if artists := strings.TrimSpace(v.stats.TopTracks[0].Artists); artists != "" {
 				song += ", " + artists
 			}
-			v.facts = append(v.facts, readingFact{key: "Top song", value: song})
+			v.facts = append(v.facts, readingFact{key: i18n.T("Top song"), value: song})
 		}
 	}
 	v.quiet = false
@@ -151,14 +151,14 @@ func (v *insightsView) prepare() {
 	}
 	ticks := readingTicks(days, plays.ticks)
 	plays.ticks, seconds.ticks = ticks, ticks
-	plays.name = "Plays"
+	plays.name = i18n.T("Plays")
 	plays.total = float64(totalPlays)
 	plays.format = formatCount
-	plays.proof = fmt.Sprintf("Last %d days, most on %s", len(days), dayName(days[busiest].Date))
-	seconds.name = "Listening time"
+	plays.proof = i18n.Tf("Last %d days, most on %s", len(days), dayName(days[busiest].Date))
+	seconds.name = i18n.T("Listening time")
 	seconds.total = float64(totalSeconds)
 	seconds.format = formatListening
-	seconds.proof = "About " + listeningTime(totalSeconds/int64(len(days))) + " a day"
+	seconds.proof = i18n.Tf("About %s a day", listeningTime(totalSeconds/int64(len(days))))
 	plays.chart.revision++
 	seconds.chart.revision++
 }
@@ -183,20 +183,20 @@ func (v *insightsView) draw(gtx layout.Context, e *env.Env, charted bool) layout
 	fraction := v.up.Fraction(gtx, th, true)
 	mark := ""
 	if charted || v.quiet {
-		mark = look.Count(e.Th, readingDays) + " days"
+		mark = i18n.Tf("%s days", look.Count(e.Th, readingDays))
 	}
 	children := [4]layout.FlexChild{
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 			v.recapLink.Kind = kit.PlaqueQuiet
 			v.recapLink.Small = true
-			v.recapLink.Label = "Whole week"
+			v.recapLink.Label = i18n.T("Whole week")
 			trailing := layout.Widget(func(gtx layout.Context) layout.Dimensions {
 				return v.recapLink.Layout(gtx, th.Theme)
 			})
 			if v.recapLink.Clicked(gtx) {
 				e.Nav.Push(env.Route{Kind: env.RouteRecap, Title: "Recap"})
 			}
-			return widgets.RuledHead(gtx, e, "Your listening", mark, trailing)
+			return widgets.RuledHead(gtx, e, i18n.T("Your listening"), mark, trailing)
 		}),
 		layout.Rigid(layout.Spacer{Height: th.Sp.S3}.Layout),
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions { return v.datasheet(gtx, e) }),
@@ -208,7 +208,7 @@ func (v *insightsView) draw(gtx layout.Context, e *env.Env, charted bool) layout
 				})
 			case v.quiet:
 				return layout.Inset{Top: th.Sp.S3}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-					return kit.Label{Style: th.T.Body, Color: th.R.Fg2, MaxLines: 2}.Layout(gtx, th.Theme, "Play something and your days draw here.")
+					return kit.Label{Style: th.T.Body, Color: th.R.Fg2, MaxLines: 2}.Layout(gtx, th.Theme, i18n.T("Play something and your days draw here."))
 				})
 			}
 			return layout.Dimensions{}
@@ -370,7 +370,7 @@ func readingTicks(days []model.DailyListening, into []string) []string {
 		case 0, middle:
 			into = append(into, shortDate(day.Date))
 		case len(days) - 1:
-			into = append(into, "Today")
+			into = append(into, i18n.T("Today"))
 		default:
 			into = append(into, "")
 		}
@@ -389,7 +389,7 @@ func shortDate(date string) string {
 func dayName(date string) string {
 	parsed, err := time.Parse(time.DateOnly, date)
 	if err != nil {
-		return "one day"
+		return i18n.T("one day")
 	}
 	return parsed.Format("Monday, Jan 2")
 }
@@ -401,12 +401,12 @@ func formatListening(seconds float64) string { return listeningTime(int64(second
 func listeningTime(seconds int64) string {
 	minutes := seconds / 60
 	if minutes < 60 {
-		return fmt.Sprintf("%d min", minutes)
+		return i18n.Tf("%d min", minutes)
 	}
 	hours := minutes / 60
 	remaining := minutes % 60
 	if remaining == 0 {
-		return fmt.Sprintf("%d h", hours)
+		return i18n.Tf("%d h", hours)
 	}
-	return fmt.Sprintf("%d h %d min", hours, remaining)
+	return i18n.Tf("%d h %d min", hours, remaining)
 }

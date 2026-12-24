@@ -11,6 +11,7 @@ import (
 
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/env"
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/look"
+	"github.com/ryoku-dev/ryotunes/internal/i18n"
 	"github.com/ryoku-dev/ryotunes/internal/model"
 )
 
@@ -52,9 +53,9 @@ func (m *ItemMenu) handoffEntries(e *env.Env, track model.Track) []menuEntry {
 	}
 	entries := make([]menuEntry, 0, len(phones))
 	for _, phone := range phones {
-		label := "Continue on phone"
+		label := i18n.T("Continue on phone")
 		if len(phones) > 1 {
-			label = "Continue on " + phone.Name
+			label = i18n.Tf("Continue on %s", phone.Name)
 		}
 		entries = append(entries, menuItem(look.Icon.Share, label, func() {
 			if !canHandoff(e, track) {
@@ -73,11 +74,11 @@ func (m *ItemMenu) handoffEntries(e *env.Env, track model.Track) []menuEntry {
 				}
 				switch {
 				case errors.Is(err, exec.ErrNotFound):
-					e.Toast("Install Ryoku Hub to continue on your phone.", env.ToastError)
+					e.Toast(i18n.T("Install Ryoku Hub to continue on your phone."), env.ToastError)
 				case err != nil:
-					e.Toast("Check pairing and enable Music, Files and Controls in Super + K → Phone.", env.ToastError)
+					e.Toast(i18n.T("Check pairing and enable Music, Files and Controls in Super + K → Phone."), env.ToastError)
 				default:
-					e.Toast("Tap Continue in Ryoku Hub on your phone.", env.ToastSuccess)
+					e.Toast(i18n.T("Tap Continue in Ryoku Hub on your phone."), env.ToastSuccess)
 				}
 			})
 		}))

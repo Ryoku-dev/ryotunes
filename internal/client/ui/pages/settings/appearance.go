@@ -10,6 +10,7 @@ import (
 	"github.com/ryoku-dev/ryotunes/internal/client/state"
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/env"
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/look"
+	"github.com/ryoku-dev/ryotunes/internal/i18n"
 	"github.com/ryoku-dev/ryotunes/internal/model"
 )
 
@@ -71,19 +72,19 @@ func claimsOf(desktop palette.Desktop) styleClaims {
 	claims[claimDesign] = nameOr(designNames[:], int(desktop.Design), "Lithic")
 	claims[claimColours] = "Ryoku"
 	if desktop.Colours == palette.Wallpaper {
-		claims[claimColours] = "Wallpaper"
+		claims[claimColours] = i18n.T("Wallpaper")
 	}
-	claims[claimMode] = "Dark"
+	claims[claimMode] = i18n.T("Dark")
 	if !desktop.Palette.Dark {
-		claims[claimMode] = "Light"
+		claims[claimMode] = i18n.T("Light")
 	}
-	claims[claimContrast] = nameOr(contrastNames[:], int(desktop.Look.Contrast), "Standard")
+	claims[claimContrast] = i18n.Word(nameOr(contrastNames[:], int(desktop.Look.Contrast), "Standard"))
 	if desktop.Colours == palette.Wallpaper && design.For(desktop.Design).Look.Engraved {
-		claims[claimTint] = nameOr(tintNames[:], int(desktop.Look.Tint), "Off")
+		claims[claimTint] = i18n.Word(nameOr(tintNames[:], int(desktop.Look.Tint), "Off"))
 	}
-	claims[claimMotion] = "Off"
+	claims[claimMotion] = i18n.T("Off")
 	if desktop.ReduceMotion {
-		claims[claimMotion] = "On"
+		claims[claimMotion] = i18n.T("On")
 	}
 	return claims
 }
@@ -124,8 +125,8 @@ func (p *page) layoutStyleClaims(gtx layout.Context, e *env.Env) layout.Dimensio
 		}
 		roll := &p.appearance.claimRoll[claim]
 		rows = append(rows, p.row(e.Th, rowSpec{
-			title:  claimTitles[claim],
-			detail: claimDetails[claim],
+			title:  i18n.Word(claimTitles[claim]),
+			detail: i18n.Word(claimDetails[claim]),
 			control: func(gtx layout.Context) layout.Dimensions {
 				return roll.Layout(gtx, e.Th, e.Th.T.Body, e.Th.R.Fg, value)
 			},
@@ -133,7 +134,7 @@ func (p *page) layoutStyleClaims(gtx layout.Context, e *env.Env) layout.Dimensio
 	}
 	rows = append(rows, p.row(e.Th, rowSpec{
 		title:    "Ryoku Settings",
-		detail:   "The look is the desktop's: change it once in Style and every Ryoku app follows",
+		detail:   i18n.T("The look is the desktop's: change it once in Style and every Ryoku app follows"),
 		control:  p.handoffControl(e),
 		activate: func() { handOff(e, stylePage) },
 	}))
@@ -144,7 +145,7 @@ func (p *page) layoutStyleClaims(gtx layout.Context, e *env.Env) layout.Dimensio
 func (p *page) handoffControl(e *env.Env) layout.Widget {
 	return func(gtx layout.Context) layout.Dimensions {
 		button := &p.appearance.handoff
-		button.Kind, button.Small, button.Icon, button.Label = kit.PlaqueQuiet, true, look.Icon.OpenInNew, "Open Ryoku Settings"
+		button.Kind, button.Small, button.Icon, button.Label = kit.PlaqueQuiet, true, look.Icon.OpenInNew, i18n.T("Open Ryoku Settings")
 		if button.Clicked(gtx) {
 			handOff(e, stylePage)
 		}
@@ -173,23 +174,23 @@ func (p *page) layoutOwnLook(gtx layout.Context, e *env.Env, snapshot state.Stat
 		scopeAvailable,
 	)
 	if selectedVisualizerAvailable && reduced {
-		visualizerDetail += " Reduced motion pauses it without changing this setting."
+		visualizerDetail += i18n.T(" Reduced motion pauses it without changing this setting.")
 	} else if selectedVisualizerAvailable && lowResource {
-		visualizerDetail += " Low resource mode pauses it without changing this setting."
+		visualizerDetail += i18n.T(" Low resource mode pauses it without changing this setting.")
 	}
 	styleLabels, styleValues := visualizerStyleOptions(spectrumInstalled, scopeInstalled)
 	visualizerStyleDetail := visualizerStylePreferenceDetail(spectrumInstalled, scopeInstalled)
-	waveDetail := "A sharp travelling wave marks the played part of every seek bar."
+	waveDetail := i18n.T("A sharp travelling wave marks the played part of every seek bar.")
 	if !e.Th.Engraved() {
-		waveDetail = "A travelling wave marks the played part of every seek bar."
+		waveDetail = i18n.T("A travelling wave marks the played part of every seek bar.")
 	}
 	if !e.Th.Waves() {
-		waveDetail = "This style draws a straight seek bar. The wave shows in Lithic and Material."
+		waveDetail = i18n.T("This style draws a straight seek bar. The wave shows in Lithic and Material.")
 	}
 	if reduced {
-		waveDetail += " Reduced motion pauses it without changing this setting."
+		waveDetail += i18n.T(" Reduced motion pauses it without changing this setting.")
 	} else if lowResource {
-		waveDetail += " Low resource mode pauses it without changing this setting."
+		waveDetail += i18n.T(" Low resource mode pauses it without changing this setting.")
 	}
 	accentMode := preferences.AccentMode()
 	openFloating := preferences.OpenFloatingOn()
@@ -202,10 +203,10 @@ func (p *page) layoutOwnLook(gtx layout.Context, e *env.Env, snapshot state.Stat
 	}
 	return p.settingRows(gtx,
 		p.row(e.Th, rowSpec{
-			title: "Accent colour", detail: accentPreferenceDetail(accentMode), wide: true,
+			title: i18n.T("Accent colour"), detail: accentPreferenceDetail(accentMode), wide: true,
 			changed: accentChanged(preferences), reset: save(func(p *state.ClientPreferences) { p.Accent = "" }),
 			control: func(gtx layout.Context) layout.Dimensions {
-				p.appearance.accent.Labels = accentLabels
+				p.appearance.accent.Labels = i18n.Words(accentLabels)
 				p.appearance.accent.Selected = indexOf(accentValues, accentMode, 0)
 				dims := p.appearance.accent.Layout(gtx, e.Th)
 				if selected, changed := p.appearance.accent.Changed(); changed && selected >= 0 && selected < len(accentValues) {
@@ -216,16 +217,16 @@ func (p *page) layoutOwnLook(gtx layout.Context, e *env.Env, snapshot state.Stat
 			},
 		}),
 		p.toggleRow(e.Th, &p.appearance.coverTint, preferences.CoverTintOn(), accentMode != state.AccentArt, rowSpec{
-			title: "Tint with the cover", detail: coverTintDetail(accentMode),
+			title: i18n.T("Tint with the cover"), detail: coverTintDetail(accentMode),
 			changed: coverTintChanged(preferences), reset: save(func(p *state.ClientPreferences) { p.CoverTint = nil }),
 		}, func(on bool) {
 			save(func(p *state.ClientPreferences) { p.CoverTint = &on })()
 		}),
 		p.row(e.Th, rowSpec{
-			title: "Density", detail: "Compact changes resource rows from 56 dp to 48 dp.",
+			title: i18n.T("Density"), detail: i18n.T("Compact changes resource rows from 56 dp to 48 dp."),
 			changed: densityChanged(preferences), reset: func() { setDensity(e, preferences, "") },
 			control: func(gtx layout.Context) layout.Dimensions {
-				dims := p.appearance.density.Layout(gtx, e.Th, e.Overlays, densityLabels, density)
+				dims := p.appearance.density.Layout(gtx, e.Th, e.Overlays, i18n.Words(densityLabels), density)
 				if selected, ok := p.appearance.density.Changed(); ok {
 					setDensity(e, preferences, densityValues[selected])
 				}
@@ -233,7 +234,7 @@ func (p *page) layoutOwnLook(gtx layout.Context, e *env.Env, snapshot state.Stat
 			},
 		}),
 		p.row(e.Th, rowSpec{
-			title: "UI scale", detail: "Preferred renderer scale, persisted for every Ryotunes client on this account.",
+			title: i18n.T("UI scale"), detail: i18n.T("Preferred renderer scale, persisted for every Ryotunes client on this account."),
 			changed: p.settingChanged(snapshot.Settings, model.SettingUIScale),
 			reset:   func() { p.write(e, model.SettingUIScale, settingDefaults[model.SettingUIScale], "", nil) },
 			control: func(gtx layout.Context) layout.Dimensions {
@@ -247,18 +248,18 @@ func (p *page) layoutOwnLook(gtx layout.Context, e *env.Env, snapshot state.Stat
 			},
 		}),
 		p.toggleSettingRow(e, &p.appearance.lowResource, snapshot.Settings, model.SettingLowResourceMode,
-			"Low resource mode", "Reduce automatic Home and network work, and pause visualizers and wave progress without changing their settings."),
+			i18n.T("Low resource mode"), i18n.T("Reduce automatic Home and network work, and pause visualizers and wave progress without changing their settings.")),
 		p.toggleRow(e.Th, &p.appearance.visualizer, preferences.VisualizerOn(), !anyVisualizerInstalled, rowSpec{
-			title: "Visualizer", detail: visualizerDetail,
+			title: i18n.T("Visualizer"), detail: visualizerDetail,
 			changed: visualizerChanged(preferences), reset: save(func(p *state.ClientPreferences) { p.Visualizer = nil }),
 		}, func(on bool) {
 			save(func(p *state.ClientPreferences) { p.Visualizer = &on })()
 		}),
 		p.row(e.Th, rowSpec{
-			title: "Visualizer style", detail: visualizerStyleDetail, wide: true,
+			title: i18n.T("Visualizer style"), detail: visualizerStyleDetail, wide: true,
 			changed: visualizerStyleChanged(preferences), reset: save(func(p *state.ClientPreferences) { p.VisualizerStyle = "" }),
 			control: func(gtx layout.Context) layout.Dimensions {
-				p.appearance.visualizerStyle.Labels = styleLabels
+				p.appearance.visualizerStyle.Labels = i18n.Words(styleLabels)
 				p.appearance.visualizerStyle.Selected = visualizerStyleIndex(styleValues, visualizerStyle)
 				styleGTX := gtx
 				if !preferences.VisualizerOn() || !anyVisualizerInstalled {
@@ -273,13 +274,13 @@ func (p *page) layoutOwnLook(gtx layout.Context, e *env.Env, snapshot state.Stat
 			},
 		}),
 		p.toggleRow(e.Th, &p.appearance.waveProgress, preferences.WaveOn(), false, rowSpec{
-			title: "Wave progress", detail: waveDetail,
+			title: i18n.T("Wave progress"), detail: waveDetail,
 			changed: waveChanged(preferences), reset: save(func(p *state.ClientPreferences) { p.WaveProgress = nil }),
 		}, func(on bool) {
 			save(func(p *state.ClientPreferences) { p.WaveProgress = &on })()
 		}),
 		p.toggleRow(e.Th, &p.appearance.openFloating, openFloating, false, rowSpec{
-			title: "Open as a floating window", detail: floatingWindowDetail(openFloating, e.Store.MainWindowOpenedFloating()),
+			title: i18n.T("Open as a floating window"), detail: floatingWindowDetail(openFloating, e.Store.MainWindowOpenedFloating()),
 			changed: openFloatingChanged(preferences), reset: save(func(p *state.ClientPreferences) { p.OpenFloating = nil }),
 		}, func(on bool) {
 			save(func(p *state.ClientPreferences) { p.OpenFloating = &on })()
@@ -321,18 +322,18 @@ func (p *page) toggleRow(th *look.Theme, toggle *kit.Toggle, value, disabled boo
 // coverTintDetail says what tinting with the cover does, or why it waits.
 func coverTintDetail(accentMode string) string {
 	if accentMode != state.AccentArt {
-		return "Follows the album art accent"
+		return i18n.T("Follows the album art accent")
 	}
-	return "The window takes a tint of the cover that is playing over the desktop's surfaces"
+	return i18n.T("The window takes a tint of the cover that is playing over the desktop's surfaces")
 }
 
 func floatingWindowDetail(preferred, opened bool) string {
-	detail := "Opens tiled in your layout like any other window"
+	detail := i18n.T("Opens tiled in your layout like any other window")
 	if preferred {
-		detail = "Opens at its own size above your tiled windows"
+		detail = i18n.T("Opens at its own size above your tiled windows")
 	}
 	if preferred != opened {
-		detail += " from the next launch"
+		detail = i18n.Tf("%s from the next launch", detail)
 	}
 	return detail
 }
@@ -360,13 +361,13 @@ func visualizerStyleOptions(spectrumInstalled, scopeInstalled bool) ([]string, [
 func visualizerStylePreferenceDetail(spectrumInstalled, scopeInstalled bool) string {
 	switch {
 	case spectrumInstalled && !scopeInstalled:
-		return "Install pw-record to see the waveform and stereo field"
+		return i18n.T("Install pw-record to see the waveform and stereo field")
 	case !spectrumInstalled && scopeInstalled:
-		return "Install cava to see Bars and Curve"
+		return i18n.T("Install cava to see Bars and Curve")
 	case !spectrumInstalled && !scopeInstalled:
-		return "Install cava or pw-record to choose a visualizer style"
+		return i18n.T("Install cava or pw-record to choose a visualizer style")
 	default:
-		return "Choose how the visualizer draws the music."
+		return i18n.T("Choose how the visualizer draws the music.")
 	}
 }
 
@@ -374,34 +375,34 @@ func visualizerPreferenceDetail(style state.VisualizerStyle, spectrumInstalled, 
 	if style == state.VisualizerBars || style == state.VisualizerCurve {
 		switch {
 		case !spectrumInstalled:
-			return "Install cava to see Bars and Curve", false
+			return i18n.T("Install cava to see Bars and Curve"), false
 		case !spectrumAvailable:
-			return "cava stopped; play again to retry", false
+			return i18n.T("cava stopped; play again to retry"), false
 		case style == state.VisualizerCurve:
-			return "A curve that moves with the music in page headers and the now playing view.", true
+			return i18n.T("A curve that moves with the music in page headers and the now playing view."), true
 		default:
-			return "Bars that move with the music in page headers and the now playing view.", true
+			return i18n.T("Bars that move with the music in page headers and the now playing view."), true
 		}
 	}
 	switch {
 	case !scopeInstalled:
-		return "Install pw-record to see the waveform and stereo field", false
+		return i18n.T("Install pw-record to see the waveform and stereo field"), false
 	case !scopeAvailable:
-		return "pw-record stopped; play again to retry", false
+		return i18n.T("pw-record stopped; play again to retry"), false
 	case style == state.VisualizerVectorscope:
-		return "The stereo field moves with the music in page headers and the now playing view.", true
+		return i18n.T("The stereo field moves with the music in page headers and the now playing view."), true
 	default:
-		return "A waveform that moves with the music in page headers and the now playing view.", true
+		return i18n.T("A waveform that moves with the music in page headers and the now playing view."), true
 	}
 }
 
 func accentPreferenceDetail(mode string) string {
 	switch mode {
 	case state.AccentSource:
-		return "The colour of the service you are listening on"
+		return i18n.T("The colour of the service you are listening on")
 	case state.AccentDesktop:
-		return "Your Ryoku palette's accent"
+		return i18n.T("Your Ryoku palette's accent")
 	default:
-		return "The colour of the cover that is playing"
+		return i18n.T("The colour of the cover that is playing")
 	}
 }

@@ -12,6 +12,7 @@ import (
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/env"
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/look"
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/sheet"
+	"github.com/ryoku-dev/ryotunes/internal/i18n"
 	"github.com/ryoku-dev/ryotunes/internal/model"
 )
 
@@ -125,7 +126,7 @@ func New(route env.Route) env.Page {
 }
 
 // Title returns the destination title.
-func (p *Page) Title() string { return "Equalizer" }
+func (p *Page) Title() string { return i18n.T("Equalizer") }
 
 // Masthead feeds the frame's running head: the equalizer is one place with
 // no parts, and the ruler's marker follows how far the page is read.

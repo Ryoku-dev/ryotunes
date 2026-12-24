@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/env"
+	"github.com/ryoku-dev/ryotunes/internal/i18n"
 	"github.com/ryoku-dev/ryotunes/internal/spawn"
 )
 
@@ -28,7 +29,7 @@ func handOff(e *env.Env, page string) {
 	}
 	e.Go(func(ctx context.Context) {
 		if err := openHub(ctx, page); err != nil && e.Toast != nil {
-			e.Toast("Could not open Ryoku Settings", env.ToastError)
+			e.Toast(i18n.T("Could not open Ryoku Settings"), env.ToastError)
 		}
 	})
 }

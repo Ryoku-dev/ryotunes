@@ -1,7 +1,6 @@
 package chrome
 
 import (
-	"fmt"
 	"image"
 
 	"gioui.org/f32"
@@ -17,6 +16,7 @@ import (
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/act"
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/env"
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/look"
+	"github.com/ryoku-dev/ryotunes/internal/i18n"
 	"github.com/ryoku-dev/ryotunes/internal/model"
 	"github.com/ryoku-dev/ryotunes/internal/protocol"
 )
@@ -74,9 +74,9 @@ func providerSignedIn(snapshot state.State, provider model.Provider) bool {
 }
 
 func providerTip(snapshot state.State, provider model.Provider) string {
-	status := "Not signed in"
+	status := i18n.T("Not signed in")
 	if providerSignedIn(snapshot, provider) {
-		status = "Signed in"
+		status = i18n.T("Signed in")
 	}
 	return look.ProviderName(provider) + " · " + status
 }
@@ -122,7 +122,7 @@ func (switcher *providerSwitcher) choose(gtx layout.Context, e *env.Env, snapsho
 			switcher.pending = false
 			switcher.acknowledge = false
 			if e.Toast != nil {
-				e.Toast(fmt.Sprintf("Could not switch to %s: %v", look.ProviderName(provider), err), env.ToastError)
+				e.Toast(i18n.Tf("Could not switch to %s: %v", look.ProviderName(provider), err), env.ToastError)
 			}
 			return
 		}
@@ -228,9 +228,9 @@ func (switcher *providerSwitcher) openCompactMenu(gtx layout.Context, e *env.Env
 	for index, provider := range topProviders {
 		label := look.ProviderName(provider)
 		if providerSignedIn(snapshot, provider) {
-			label += " · Signed in"
+			label += i18n.T(" · Signed in")
 		} else {
-			label += " · Not signed in"
+			label += i18n.T(" · Not signed in")
 		}
 		items[index] = kit.MenuItem{Label: label}
 	}

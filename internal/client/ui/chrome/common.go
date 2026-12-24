@@ -19,6 +19,7 @@ import (
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/env"
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/look"
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/widgets"
+	"github.com/ryoku-dev/ryotunes/internal/i18n"
 	"github.com/ryoku-dev/ryotunes/internal/model"
 	"github.com/ryoku-dev/ryotunes/internal/protocol"
 )
@@ -150,9 +151,9 @@ type likePlaque struct {
 // Layout draws the plaque, small or not, with the heart for liked.
 func (l *likePlaque) Layout(gtx layout.Context, th *look.Theme, liked, small bool) layout.Dimensions {
 	l.plaque.Small, l.plaque.Kind, l.plaque.Icon = small, kit.PlaqueQuiet, nil
-	l.plaque.Description = "Like"
+	l.plaque.Description = i18n.T("Like")
 	if liked {
-		l.plaque.Description = "Liked"
+		l.plaque.Description = i18n.T("Liked")
 	}
 	dimensions := l.plaque.Layout(gtx, th.Theme)
 	pressed := l.press.Value(gtx, th, l.plaque.Pressed())

@@ -1,6 +1,7 @@
 package sheet
 
 import (
+	"github.com/ryoku-dev/ryotunes/internal/i18n"
 	"strings"
 
 	"gioui.org/layout"
@@ -42,9 +43,9 @@ func (m *Masthead) Layout(gtx layout.Context, th *look.Theme, page Page, progres
 	if !m.ready || page != m.page || gloss != m.gloss {
 		m.ready, m.page, m.gloss = true, page, gloss
 		m.head.Number = page.Place.Number
-		m.head.Where = page.Place.Name
+		m.head.Where = i18n.Word(page.Place.Name)
 		if page.Part != "" {
-			m.head.Where += "  /  " + page.Part
+			m.head.Where += "  /  " + i18n.Word(page.Part)
 		}
 		m.head.Gloss = ""
 		if gloss {

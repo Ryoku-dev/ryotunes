@@ -10,6 +10,7 @@ import (
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/act"
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/env"
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/look"
+	"github.com/ryoku-dev/ryotunes/internal/i18n"
 	"github.com/ryoku-dev/ryotunes/internal/model"
 	"github.com/ryoku-dev/ryotunes/internal/protocol"
 )
@@ -38,7 +39,7 @@ func (d *exportDialog) Layout(gtx layout.Context, e *env.Env, p *Page) layout.Di
 	if d.export.Clicked(gtx) && !d.busy {
 		path := strings.TrimSpace(d.path.Text())
 		if path == "" {
-			d.err = "Enter where to write the playlist file."
+			d.err = i18n.T("Enter where to write the playlist file.")
 		} else {
 			d.busy = true
 			d.err = ""
@@ -55,21 +56,21 @@ func (d *exportDialog) Layout(gtx layout.Context, e *env.Env, p *Page) layout.Di
 						return
 					}
 					d.dialog.Open = false
-					e.Toast("Playlist exported", env.ToastSuccess)
+					e.Toast(i18n.T("Playlist exported"), env.ToastSuccess)
 				})
 			})
 		}
 	}
-	d.path.Label = "File path"
+	d.path.Label = i18n.T("File path")
 	d.path.Placeholder = "/home/you/Music/playlist.json"
-	d.path.Help = "JSON for online songs; M3U/M3U8 for local files. Keep the music beside the playlist."
+	d.path.Help = i18n.T("JSON for online songs; M3U/M3U8 for local files. Keep the music beside the playlist.")
 	d.path.Error = d.err
 	d.path.Mono = true
-	d.cancel.Kind, d.cancel.Label = kit.PlaqueQuiet, "Cancel"
-	d.export.Kind, d.export.Icon, d.export.Label = kit.PlaqueGold, look.Icon.Download, "Export"
+	d.cancel.Kind, d.cancel.Label = kit.PlaqueQuiet, i18n.T("Cancel")
+	d.export.Kind, d.export.Icon, d.export.Label = kit.PlaqueGold, look.Icon.Download, i18n.T("Export")
 	d.export.Busy = d.busy
 	d.dialog.Width = 520
-	dims := d.dialog.Layout(gtx, e.Th.Theme, "Export playlist",
+	dims := d.dialog.Layout(gtx, e.Th.Theme, i18n.T("Export playlist"),
 		func(gtx layout.Context) layout.Dimensions {
 			look.EditKeys(gtx, &d.path.Editor)
 			return d.path.Layout(gtx, e.Th.Theme)
@@ -102,18 +103,18 @@ func (p *Page) confirmDownload(e *env.Env) {
 		return
 	}
 	e.Confirm(
-		"Download playlist?",
-		"This queues every available track in "+p.Title()+". Tracks already saved are left alone.",
-		"Download",
+		i18n.T("Download playlist?"),
+		i18n.Tf("This queues every available track in %s. Tracks already saved are left alone.", i18n.Name(p.Title())),
+		i18n.T("Download"),
 		"",
 		func() {
-			e.Toast("Preparing "+p.Title()+" downloads…", env.ToastInfo)
+			e.Toast(i18n.Tf("Preparing %s downloads…", i18n.Name(p.Title())), env.ToastInfo)
 			p.collectAll(e, append([]model.Track(nil), p.page.Items...), p.page.Continuation, make(map[string]struct{}), func(items []model.Track, err error) {
 				if err != nil {
 					if err.Error() == "Pagination repeated" {
-						e.Toast("Pagination repeated; no downloads were added.", env.ToastError)
+						e.Toast(i18n.T("Pagination repeated; no downloads were added."), env.ToastError)
 					} else {
-						e.Toast("Could not download "+p.Title(), env.ToastError)
+						e.Toast(i18n.Tf("Could not download %s", i18n.Name(p.Title())), env.ToastError)
 					}
 					return
 				}
@@ -153,21 +154,21 @@ func (p *Page) enqueueDownloads(e *env.Env, items []model.Track) {
 	}
 	act.Call[model.DownloadCollectionResult](e, protocol.MethodEnqueueCollection, protocol.EnqueueCollectionParams{Entries: entries}, func(result model.DownloadCollectionResult, err error) {
 		if err != nil {
-			e.Toast("Could not download "+p.Title(), env.ToastError)
+			e.Toast(i18n.Tf("Could not download %s", i18n.Name(p.Title())), env.ToastError)
 			return
 		}
 		if result.Added == 0 {
-			e.Toast("Nothing new to download", env.ToastInfo)
+			e.Toast(i18n.T("Nothing new to download"), env.ToastInfo)
 			return
 		}
-		message := fmt.Sprintf("%s added · %d already saved · %d unavailable", trackCount(result.Added), result.AlreadyDownloaded, result.Skipped)
+		message := i18n.Tf("%s added · %d already saved · %d unavailable", trackCount(result.Added), result.AlreadyDownloaded, result.Skipped)
 		e.Toast(message, env.ToastSuccess)
 	})
 }
 
 func trackCount(n int) string {
 	if n == 1 {
-		return "1 track"
+		return i18n.T("1 track")
 	}
-	return fmt.Sprintf("%d tracks", n)
+	return i18n.Tf("%d tracks", n)
 }

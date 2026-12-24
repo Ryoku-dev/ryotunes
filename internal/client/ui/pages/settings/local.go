@@ -11,6 +11,7 @@ import (
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/act"
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/env"
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/look"
+	"github.com/ryoku-dev/ryotunes/internal/i18n"
 	"github.com/ryoku-dev/ryotunes/internal/model"
 	"github.com/ryoku-dev/ryotunes/internal/protocol"
 	localprovider "github.com/ryoku-dev/ryotunes/internal/provider/local"
@@ -19,10 +20,10 @@ import (
 func (p *page) layoutLocal(gtx layout.Context, e *env.Env) layout.Dimensions {
 	rows := make([]layout.Widget, 0, len(p.local.library.Folders)+len(p.local.library.Excluded)+2)
 	if p.local.errorMessage != "" {
-		rows = append(rows, p.settingRow(e.Th, "Local music", p.local.errorMessage, nil))
+		rows = append(rows, p.settingRow(e.Th, i18n.T("Local music"), p.local.errorMessage, nil))
 	}
 	if p.local.loaded && len(p.local.library.Folders) == 0 {
-		rows = append(rows, p.settingRow(e.Th, "Watched folders", "No folders yet. Add the one your music sits in.", nil))
+		rows = append(rows, p.settingRow(e.Th, i18n.T("Watched folders"), i18n.T("No folders yet. Add the one your music sits in."), nil))
 	}
 	for _, folder := range p.local.library.Folders {
 		folder := folder
@@ -37,16 +38,16 @@ func (p *page) layoutLocal(gtx layout.Context, e *env.Env) layout.Dimensions {
 			p.local.counts[folder] = roll
 		}
 		rows = append(rows, p.settingRow(e.Th, filepath.Base(folder), folder, func(gtx layout.Context) layout.Dimensions {
-			button.Kind, button.Label, button.Small = kit.PlaqueQuiet, "Remove", true
+			button.Kind, button.Label, button.Small = kit.PlaqueQuiet, i18n.T("Remove"), true
 			if button.Clicked(gtx) && !p.local.busy {
-				confirm(e, "Stop watching "+filepath.Base(folder)+"?", "Its tracks leave your local library; the files stay on disk.", "Remove", func() {
+				confirm(e, i18n.Tf("Stop watching %s?", filepath.Base(folder)), i18n.T("Its tracks leave your local library; the files stay on disk."), i18n.T("Remove"), func() {
 					p.changeLocalFolder(e, protocol.MethodRemoveLocalFolder, folder)
 				})
 			}
 			count := localTrackCount(folder, p.local.library.Songs)
 			return layout.Flex{Axis: layout.Horizontal, Alignment: layout.Middle}.Layout(gtx,
 				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-					return roll.Layout(gtx, e.Th, e.Th.Num(), e.Th.R.Fg2, pluralCount(count, "track"))
+					return roll.Layout(gtx, e.Th, e.Th.Num(), e.Th.R.Fg2, trackCount(count))
 				}),
 				layout.Rigid(layout.Spacer{Width: unit.Dp(8)}.Layout),
 				layout.Rigid(func(gtx layout.Context) layout.Dimensions { return button.Layout(gtx, e.Th.Theme) }),
@@ -54,26 +55,26 @@ func (p *page) layoutLocal(gtx layout.Context, e *env.Env) layout.Dimensions {
 		}))
 	}
 	for _, folder := range p.local.library.Excluded {
-		rows = append(rows, p.settingRow(e.Th, "Excluded: use Add folder to restore", folder, nil))
+		rows = append(rows, p.settingRow(e.Th, i18n.T("Excluded: use Add folder to restore"), folder, nil))
 	}
 	rows = append(rows,
-		p.settingRow(e.Th, "Rescan watched folders", "Refresh every watched folder and update the local library.", func(gtx layout.Context) layout.Dimensions {
-			p.local.rescan.Kind, p.local.rescan.Small, p.local.rescan.Label, p.local.rescan.Busy = kit.PlaqueQuiet, true, "Rescan", p.local.busy
+		p.settingRow(e.Th, i18n.T("Rescan watched folders"), i18n.T("Refresh every watched folder and update the local library."), func(gtx layout.Context) layout.Dimensions {
+			p.local.rescan.Kind, p.local.rescan.Small, p.local.rescan.Label, p.local.rescan.Busy = kit.PlaqueQuiet, true, i18n.T("Rescan"), p.local.busy
 			if p.local.rescan.Clicked(gtx) && !p.local.busy {
 				p.local.loaded = false
 				p.loadLocal(e, p.generation)
 			}
 			return p.local.rescan.Layout(gtx, e.Th.Theme)
 		}),
-		p.settingRow(e.Th, "Manage music folders", "Add a watched folder or exclude a subfolder. Add an excluded folder again to restore it.", func(gtx layout.Context) layout.Dimensions {
+		p.settingRow(e.Th, i18n.T("Manage music folders"), i18n.T("Add a watched folder or exclude a subfolder. Add an excluded folder again to restore it."), func(gtx layout.Context) layout.Dimensions {
 			p.local.path.field.Mono = true
 			p.local.path.field.Placeholder = "/home/you/Music"
-			p.local.add.Kind, p.local.add.Small, p.local.add.Label, p.local.add.Busy = kit.PlaqueQuiet, true, "Add folder", p.local.busy
-			p.local.exclude.Kind, p.local.exclude.Small, p.local.exclude.Label, p.local.exclude.Busy = kit.PlaqueQuiet, true, "Exclude", p.local.busy
+			p.local.add.Kind, p.local.add.Small, p.local.add.Label, p.local.add.Busy = kit.PlaqueQuiet, true, i18n.T("Add folder"), p.local.busy
+			p.local.exclude.Kind, p.local.exclude.Small, p.local.exclude.Label, p.local.exclude.Busy = kit.PlaqueQuiet, true, i18n.T("Exclude"), p.local.busy
 			path := strings.TrimSpace(p.local.path.field.Text())
 			if p.local.add.Clicked(gtx) && !p.local.busy {
 				if path == "" {
-					toastError(e, nil, "Choose a music folder")
+					toastError(e, nil, i18n.T("Choose a music folder"))
 				} else {
 					p.changeLocalFolder(e, protocol.MethodAddLocalFolder, path)
 				}
@@ -105,14 +106,14 @@ func (p *page) excludeLocalFolder(e *env.Env, path string) {
 	if err == nil && path != "" {
 		for _, root := range p.local.library.Folders {
 			if rel, err := filepath.Rel(root, absolute); err == nil && rel != "." && filepath.IsLocal(rel) {
-				confirm(e, "Exclude "+filepath.Base(absolute)+"?", "Its tracks will be hidden. Files stay on disk; add the folder again to restore it.", "Exclude", func() {
+				confirm(e, i18n.Tf("Exclude %s?", filepath.Base(absolute)), i18n.T("Its tracks will be hidden. Files stay on disk; add the folder again to restore it."), i18n.T("Exclude"), func() {
 					p.changeLocalFolder(e, protocol.MethodExcludeLocalFolder, absolute)
 				})
 				return
 			}
 		}
 	}
-	toastError(e, nil, "Choose a subfolder of a watched music folder")
+	toastError(e, nil, i18n.T("Choose a subfolder of a watched music folder"))
 }
 
 func (p *page) changeLocalFolder(e *env.Env, method, path string) {
@@ -123,7 +124,7 @@ func (p *page) changeLocalFolder(e *env.Env, method, path string) {
 	act.Call[model.LocalLibrary](e, method, protocol.PathParams{Path: path}, func(local model.LocalLibrary, err error) {
 		p.local.busy = false
 		if err != nil {
-			toastError(e, err, "Could not update local folders")
+			toastError(e, err, i18n.T("Could not update local folders"))
 			return
 		}
 		p.local.library, p.local.loaded = local, true
@@ -149,9 +150,9 @@ func localTrackCount(folder string, tracks []model.Track) int {
 	return count
 }
 
-func pluralCount(count int, noun string) string {
+func trackCount(count int) string {
 	if count == 1 {
-		return "1 " + noun
+		return i18n.T("1 track")
 	}
-	return intString(count) + " " + noun + "s"
+	return i18n.Tf("%d tracks", count)
 }

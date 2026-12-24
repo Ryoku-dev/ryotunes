@@ -12,6 +12,7 @@ import (
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/env"
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/look"
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/widgets"
+	"github.com/ryoku-dev/ryotunes/internal/i18n"
 	"github.com/ryoku-dev/ryotunes/internal/model"
 	"github.com/ryoku-dev/ryotunes/internal/protocol"
 )
@@ -93,9 +94,9 @@ func (bar *PlayerBar) LayoutCompact(gtx layout.Context, e *env.Env) layout.Dimen
 			}),
 			layout.Rigid(layout.Spacer{Width: 8}.Layout),
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-				icon, description := look.Icon.Play, "Play"
+				icon, description := look.Icon.Play, i18n.T("Play")
 				if !snapshot.Playback.Paused {
-					icon, description = look.Icon.Pause, "Pause"
+					icon, description = look.Icon.Pause, i18n.T("Pause")
 				}
 				return compact.playTip.Layout(gtx, e.Th, e.Overlays, description, func(gtx layout.Context) layout.Dimensions {
 					return compact.play.Layout(gtx, e.Th, icon, description)
@@ -105,8 +106,8 @@ func (bar *PlayerBar) LayoutCompact(gtx layout.Context, e *env.Env) layout.Dimen
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 				compact.next.Small = true
 				compact.next.Kind = kit.PlaqueQuiet
-				compact.next.Description = "Next"
-				return compact.nextTip.Layout(gtx, e.Th, e.Overlays, "Next", func(gtx layout.Context) layout.Dimensions {
+				compact.next.Description = i18n.T("Next")
+				return compact.nextTip.Layout(gtx, e.Th, e.Overlays, i18n.T("Next"), func(gtx layout.Context) layout.Dimensions {
 					return compact.nextGlyph.Layout(gtx, e.Th, &compact.next, look.Icon.Next)
 				})
 			}),

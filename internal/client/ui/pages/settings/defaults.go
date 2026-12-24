@@ -1,6 +1,7 @@
 package settings
 
 import (
+	"github.com/ryoku-dev/ryotunes/internal/i18n"
 	"strconv"
 
 	"github.com/ryoku-dev/ryotunes/internal/client/state"
@@ -165,7 +166,7 @@ func (p *page) resetWithUndo(title string, reset func()) {
 	for index, key := range settingDefaultKeys {
 		settled[index] = p.value(after.Settings, key)
 	}
-	e.Undoable(title+" is back to its default.", func() {
+	e.Undoable(i18n.Tf("%s is back to its default.", title), func() {
 		now := e.Store.Snapshot()
 		for index, key := range settingDefaultKeys {
 			if prior[index] == settled[index] || p.value(now.Settings, key) != settled[index] {

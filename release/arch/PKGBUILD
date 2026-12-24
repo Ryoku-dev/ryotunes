@@ -79,7 +79,7 @@ build() {
 
 check() {
   cd "$srcdir/ryotunes"
-  go test ./...
+  RYOKU_LANG=en go test ./...
 }
 
 package() {

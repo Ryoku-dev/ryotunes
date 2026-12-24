@@ -11,6 +11,7 @@ import (
 	"github.com/ryoku-dev/ryotunes/internal/client/state"
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/env"
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/look"
+	"github.com/ryoku-dev/ryotunes/internal/i18n"
 	"github.com/ryoku-dev/ryotunes/internal/model"
 	"github.com/ryoku-dev/ryotunes/internal/protocol"
 )
@@ -26,7 +27,7 @@ func (p *page) layoutIntegrations(gtx layout.Context, e *env.Env, snapshot state
 		p.lastfmRow(e, snapshot),
 		p.mprisRow(e),
 		func(gtx layout.Context) layout.Dimensions {
-			return p.integrations.more.layout(gtx, e.Th, "More options", func(gtx layout.Context) layout.Dimensions {
+			return p.integrations.more.layout(gtx, e.Th, i18n.T("More options"), func(gtx layout.Context) layout.Dimensions {
 				return p.foldRows(gtx, p.listenTogetherRow(e))
 			})
 		})
@@ -39,7 +40,7 @@ func (p *page) discordRow(e *env.Env, snapshot state.State) layout.Widget {
 	tone, claim := discordClaim(p.discord, enabled)
 	set := func(on bool) { p.write(e, model.SettingDiscordRPC, boolString(on), "", nil) }
 	return p.row(e.Th, rowSpec{
-		title: "Discord rich presence", detail: "Show what you are listening to on your Discord profile",
+		title: i18n.T("Discord rich presence"), detail: i18n.T("Show what you are listening to on your Discord profile"),
 		changed:  p.settingChanged(snapshot.Settings, model.SettingDiscordRPC),
 		reset:    func() { set(false) },
 		activate: func() { set(!enabled) },
@@ -57,16 +58,16 @@ func (p *page) discordRow(e *env.Env, snapshot state.State) layout.Widget {
 }
 
 func (p *page) discordTitleRow(e *env.Env) layout.Widget {
-	return p.settingRow(e.Th, "Discord presence title", "The text Discord renders as “Listening to …”.", func(gtx layout.Context) layout.Dimensions {
+	return p.settingRow(e.Th, i18n.T("Discord presence title"), i18n.T("The text Discord renders as “Listening to …”."), func(gtx layout.Context) layout.Dimensions {
 		p.integrations.presence.field.Placeholder = "Ryotunes"
-		p.integrations.presence.field.Help = "Listening to " + p.integrations.presence.field.Text()
-		p.integrations.savePresence.Kind, p.integrations.savePresence.Small, p.integrations.savePresence.Label = kit.PlaqueQuiet, true, "Save"
+		p.integrations.presence.field.Help = i18n.Tf("Listening to %s", p.integrations.presence.field.Text())
+		p.integrations.savePresence.Kind, p.integrations.savePresence.Small, p.integrations.savePresence.Label = kit.PlaqueQuiet, true, i18n.T("Save")
 		if p.integrations.savePresence.Clicked(gtx) {
 			name := strings.TrimSpace(p.integrations.presence.field.Text())
 			if len(name) < 2 || len(name) > 128 {
-				e.Toast("Discord presence title must be between 2 and 128 characters", env.ToastError)
+				e.Toast(i18n.T("Discord presence title must be between 2 and 128 characters"), env.ToastError)
 			} else {
-				p.write(e, model.SettingDiscordPresenceName, name, "Discord now shows “Listening to "+name+"”.", nil)
+				p.write(e, model.SettingDiscordPresenceName, name, i18n.Tf("Discord now shows “Listening to %s”.", name), nil)
 			}
 		}
 		return layout.Flex{Axis: layout.Vertical, Alignment: layout.End}.Layout(gtx,
@@ -87,20 +88,20 @@ func (p *page) lastfmRow(e *env.Env, snapshot state.State) layout.Widget {
 	if snapshot.Lastfm.Username != nil {
 		username = snapshot.Lastfm.Username
 	}
-	tone, claim, detail := palette.Idle, "Not connected", "Connect Last.fm to scrobble what you play."
+	tone, claim, detail := palette.Idle, i18n.T("Not connected"), i18n.T("Connect Last.fm to scrobble what you play.")
 	if !configured {
-		tone, claim, detail = palette.Attention, "Not configured", "Last.fm credentials are not configured on this daemon."
+		tone, claim, detail = palette.Attention, i18n.T("Not configured"), i18n.T("Last.fm credentials are not configured on this daemon.")
 	} else if connected {
-		tone, claim, detail = palette.Alive, "Connected", valueOr(username, "Last.fm")
+		tone, claim, detail = palette.Alive, i18n.T("Connected"), valueOr(username, "Last.fm")
 	} else if snapshot.Lastfm.Error != nil && *snapshot.Lastfm.Error != "" {
-		tone, claim, detail = palette.Failed, "Failed", *snapshot.Lastfm.Error
+		tone, claim, detail = palette.Failed, i18n.T("Failed"), *snapshot.Lastfm.Error
 	}
 	return p.settingRow(e.Th, "Last.fm", detail, func(gtx layout.Context) layout.Dimensions {
 		return accountControl(gtx, e, tone, claim, func(gtx layout.Context) layout.Dimensions {
 			if connected {
-				return providerButton(gtx, e, &p.integrations.lastfmDisconnect, kit.PlaqueQuiet, "Disconnect", func() {
-					confirm(e, "Disconnect Last.fm?", "Ryotunes stops scrobbling what you play until you connect again.", "Disconnect", func() {
-						callNull(e, protocol.MethodLastfmDisconnect, protocol.Null{}, "Could not disconnect Last.fm", nil)
+				return providerButton(gtx, e, &p.integrations.lastfmDisconnect, kit.PlaqueQuiet, i18n.T("Disconnect"), func() {
+					confirm(e, i18n.T("Disconnect Last.fm?"), i18n.T("Ryotunes stops scrobbling what you play until you connect again."), i18n.T("Disconnect"), func() {
+						callNull(e, protocol.MethodLastfmDisconnect, protocol.Null{}, i18n.T("Could not disconnect Last.fm"), nil)
 					})
 				})
 			}
@@ -108,9 +109,9 @@ func (p *page) lastfmRow(e *env.Env, snapshot state.State) layout.Widget {
 			if !configured {
 				buttonGTX = buttonGTX.Disabled()
 			}
-			return providerButton(buttonGTX, e, &p.integrations.lastfmConnect, kit.PlaqueQuiet, "Connect", func() {
+			return providerButton(buttonGTX, e, &p.integrations.lastfmConnect, kit.PlaqueQuiet, i18n.T("Connect"), func() {
 				if configured {
-					callNull(e, protocol.MethodLastfmConnect, protocol.Null{}, "Could not connect Last.fm", nil)
+					callNull(e, protocol.MethodLastfmConnect, protocol.Null{}, i18n.T("Could not connect Last.fm"), nil)
 				}
 			})
 		})
@@ -118,9 +119,9 @@ func (p *page) lastfmRow(e *env.Env, snapshot state.State) layout.Widget {
 }
 
 func (p *page) mprisRow(e *env.Env) layout.Widget {
-	tone, claim, detail := palette.Attention, "Unavailable", "Desktop media controls are unavailable in this session."
+	tone, claim, detail := palette.Attention, i18n.T("Unavailable"), i18n.T("Desktop media controls are unavailable in this session.")
 	if p.diagnostics.MPRIS {
-		tone, claim, detail = palette.Alive, "Connected", "Desktop media keys and player controls can operate Ryotunes."
+		tone, claim, detail = palette.Alive, i18n.T("Connected"), i18n.T("Desktop media keys and player controls can operate Ryotunes.")
 	}
 	return p.settingRow(e.Th, "MPRIS", detail, func(gtx layout.Context) layout.Dimensions {
 		return kit.Claim(e.Th.Theme, tone, claim)(gtx)
@@ -128,13 +129,13 @@ func (p *page) mprisRow(e *env.Env) layout.Widget {
 }
 
 func (p *page) listenTogetherRow(e *env.Env) layout.Widget {
-	return p.settingRow(e.Th, "Listen Together server", "The ws:// or wss:// relay used to host and join synchronized rooms.", func(gtx layout.Context) layout.Dimensions {
+	return p.settingRow(e.Th, i18n.T("Listen Together server"), i18n.T("The ws:// or wss:// relay used to host and join synchronized rooms."), func(gtx layout.Context) layout.Dimensions {
 		p.integrations.listenURL.field.Mono = true
 		p.integrations.listenURL.field.Placeholder = "wss://sync.example"
-		p.integrations.saveListenURL.Kind, p.integrations.saveListenURL.Small, p.integrations.saveListenURL.Label = kit.PlaqueQuiet, true, "Save server"
+		p.integrations.saveListenURL.Kind, p.integrations.saveListenURL.Small, p.integrations.saveListenURL.Label = kit.PlaqueQuiet, true, i18n.T("Save server")
 		if p.integrations.saveListenURL.Clicked(gtx) {
-			callNull(e, protocol.MethodLTSetServerURL, protocol.LTServerURLParams{URL: strings.TrimSpace(p.integrations.listenURL.field.Text())}, "Could not save Listen Together server", func() {
-				e.Toast("Listen Together server saved.", env.ToastSuccess)
+			callNull(e, protocol.MethodLTSetServerURL, protocol.LTServerURLParams{URL: strings.TrimSpace(p.integrations.listenURL.field.Text())}, i18n.T("Could not save Listen Together server"), func() {
+				e.Toast(i18n.T("Listen Together server saved."), env.ToastSuccess)
 			})
 		}
 		return layout.Flex{Axis: layout.Vertical, Alignment: layout.End}.Layout(gtx,
@@ -152,14 +153,14 @@ func (p *page) listenTogetherRow(e *env.Env) layout.Widget {
 
 func discordClaim(status model.DiscordStatus, enabled bool) (palette.Tone, string) {
 	if !enabled {
-		return palette.Idle, "Off"
+		return palette.Idle, i18n.T("Off")
 	}
 	switch strings.ToLower(status.Status) {
 	case "connected":
-		return palette.Alive, "Connected"
+		return palette.Alive, i18n.T("Connected")
 	case "connecting":
-		return palette.Becoming, "Connecting"
+		return palette.Becoming, i18n.T("Connecting")
 	default:
-		return palette.Attention, "Discord is not running"
+		return palette.Attention, i18n.T("Discord is not running")
 	}
 }

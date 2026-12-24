@@ -10,6 +10,7 @@ import (
 	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/kit"
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/env"
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/look"
+	"github.com/ryoku-dev/ryotunes/internal/i18n"
 )
 
 const dividerCommand = -2
@@ -44,7 +45,7 @@ func (p *Page) openPresetMenu(gtx layout.Context, e *env.Env) {
 		if !preset.Builtin {
 			items = append(items, kit.MenuItem{Label: preset.Name})
 			p.presetCommands = append(p.presetCommands, index)
-			items = append(items, kit.MenuItem{Label: "Remove " + preset.Name, Danger: true})
+			items = append(items, kit.MenuItem{Label: i18n.Tf("Remove %s", preset.Name), Danger: true})
 			p.presetCommands = append(p.presetCommands, deletePresetCommandBase-index)
 		}
 	}
@@ -52,7 +53,7 @@ func (p *Page) openPresetMenu(gtx layout.Context, e *env.Env) {
 		items = append(items, kit.MenuItem{Divider: true})
 		p.presetCommands = append(p.presetCommands, dividerCommand)
 	}
-	items = append(items, kit.MenuItem{Label: "Save as preset"})
+	items = append(items, kit.MenuItem{Label: i18n.T("Save as preset")})
 	p.presetCommands = append(p.presetCommands, savePresetCommand)
 	content := func(menuGTX layout.Context) layout.Dimensions {
 		dimensions := p.presetMenu.Layout(menuGTX, e.Th.Theme, items)
@@ -70,7 +71,7 @@ func (p *Page) openPresetMenu(gtx layout.Context, e *env.Env) {
 			case command >= 0 && command < len(p.presets):
 				before, target := p.settledEqualizer(), presetEqualizer(p.presets[command], p.working.Enabled)
 				p.animateTo(menuGTX, e, target)
-				p.offerUndo(e, "Switched to "+p.presets[command].Name+".", equalizerChange{before: before, after: target, removed: -1})
+				p.offerUndo(e, i18n.Tf("Switched to %s.", p.presets[command].Name), equalizerChange{before: before, after: target, removed: -1})
 			}
 			menuGTX.Execute(op.InvalidateCmd{})
 		}
@@ -94,19 +95,19 @@ func (p *Page) openShapeMenu(e *env.Env, band int, at image.Point) {
 		items := make([]kit.MenuItem, 0, len(shapeTypes)+3)
 		for index, label := range shapeLabels {
 			current := shapeTypes[index] == bandValue.Type
-			item := kit.MenuItem{Label: label, Checked: current}
+			item := kit.MenuItem{Label: i18n.Word(label), Checked: current}
 			if e.Th.Engraved() {
-				item = kit.MenuItem{Label: label, Preview: selectedPreview(current)}
+				item = kit.MenuItem{Label: i18n.Word(label), Preview: selectedPreview(current)}
 			}
 			items = append(items, item)
 		}
 		items = append(items, kit.MenuItem{Divider: true})
 		if bandValue.Enabled {
-			items = append(items, kit.MenuItem{Label: "Disable"})
+			items = append(items, kit.MenuItem{Label: i18n.T("Disable")})
 		} else {
-			items = append(items, kit.MenuItem{Label: "Enable"})
+			items = append(items, kit.MenuItem{Label: i18n.T("Enable")})
 		}
-		items = append(items, kit.MenuItem{Label: "Remove", Danger: true})
+		items = append(items, kit.MenuItem{Label: i18n.T("Remove"), Danger: true})
 		dimensions := p.shapeMenu.Layout(gtx, e.Th.Theme, items)
 		if selected, ok := p.shapeMenu.Clicked(gtx); ok {
 			e.Overlays.Close(&p.shapeTag)

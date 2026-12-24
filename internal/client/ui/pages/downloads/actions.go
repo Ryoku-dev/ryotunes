@@ -7,6 +7,7 @@ import (
 
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/act"
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/env"
+	"github.com/ryoku-dev/ryotunes/internal/i18n"
 	"github.com/ryoku-dev/ryotunes/internal/model"
 	"github.com/ryoku-dev/ryotunes/internal/protocol"
 )
@@ -30,7 +31,7 @@ func openDownloadFolder(e *env.Env) {
 }
 
 func clearHistory(e *env.Env) {
-	act.Call[protocol.Null](e, protocol.MethodClearDownloadHistory, protocol.Null{}, nullResult(e, "Download history cleared"))
+	act.Call[protocol.Null](e, protocol.MethodClearDownloadHistory, protocol.Null{}, nullResult(e, i18n.T("Download history cleared")))
 }
 
 func nullResult(e *env.Env, success string) func(protocol.Null, error) {

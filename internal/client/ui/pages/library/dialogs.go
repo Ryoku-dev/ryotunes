@@ -10,6 +10,7 @@ import (
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/act"
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/env"
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/look"
+	"github.com/ryoku-dev/ryotunes/internal/i18n"
 	"github.com/ryoku-dev/ryotunes/internal/model"
 	"github.com/ryoku-dev/ryotunes/internal/protocol"
 )
@@ -36,7 +37,7 @@ func (d *newPlaylistDialog) Layout(gtx layout.Context, e *env.Env, p *Page) layo
 	if d.create.Clicked(gtx) && !d.busy {
 		title := strings.TrimSpace(d.name.Text())
 		if title == "" {
-			d.err = "Name the playlist first."
+			d.err = i18n.T("Name the playlist first.")
 		} else {
 			d.busy = true
 			d.err = ""
@@ -47,17 +48,17 @@ func (d *newPlaylistDialog) Layout(gtx layout.Context, e *env.Env, p *Page) layo
 					return
 				}
 				d.dialog.Open = false
-				e.Toast("Playlist created", env.ToastSuccess)
+				e.Toast(i18n.T("Playlist created"), env.ToastSuccess)
 				e.Nav.Push(env.Route{Kind: env.RoutePlaylist, ID: string(id), Title: title})
 				p.Refresh(e)
 			})
 		}
 	}
-	d.name.Label, d.name.Placeholder, d.name.Error = "Playlist name", "New playlist", d.err
-	d.cancel.Kind, d.cancel.Label = kit.PlaqueQuiet, "Cancel"
-	d.create.Kind, d.create.Icon, d.create.Label, d.create.Busy = kit.PlaqueGold, look.Icon.Add, "Create", d.busy
+	d.name.Label, d.name.Placeholder, d.name.Error = i18n.T("Playlist name"), i18n.T("New playlist"), d.err
+	d.cancel.Kind, d.cancel.Label = kit.PlaqueQuiet, i18n.T("Cancel")
+	d.create.Kind, d.create.Icon, d.create.Label, d.create.Busy = kit.PlaqueGold, look.Icon.Add, i18n.T("Create"), d.busy
 	d.dialog.Width = 520
-	return d.dialog.Layout(gtx, e.Th.Theme, "New playlist",
+	return d.dialog.Layout(gtx, e.Th.Theme, i18n.T("New playlist"),
 		func(gtx layout.Context) layout.Dimensions {
 			look.EditKeys(gtx, &d.name.Editor)
 			return d.name.Layout(gtx, e.Th.Theme)
@@ -87,7 +88,7 @@ func (d *importPlaylistDialog) Layout(gtx layout.Context, e *env.Env, p *Page) l
 	if d.importButton.Clicked(gtx) && !d.busy {
 		path := strings.TrimSpace(d.path.Text())
 		if path == "" {
-			d.err = "Enter the playlist file path."
+			d.err = i18n.T("Enter the playlist file path.")
 		} else {
 			d.busy = true
 			d.err = ""
@@ -99,25 +100,25 @@ func (d *importPlaylistDialog) Layout(gtx layout.Context, e *env.Env, p *Page) l
 				}
 				if len(transfer.Items) == 0 {
 					d.busy = false
-					d.err = "That playlist file has no tracks."
+					d.err = i18n.T("That playlist file has no tracks.")
 					return
 				}
 				d.createImported(e, p, transfer.CreateParams(path), transfer.Items)
 			})
 		}
 	}
-	d.path.Label = "Playlist file"
+	d.path.Label = i18n.T("Playlist file")
 	d.path.Placeholder = "/home/you/Music/playlist.json"
-	d.path.Help = "JSON for online songs; M3U/M3U8 for local files. Keep the music beside the playlist."
+	d.path.Help = i18n.T("JSON for online songs; M3U/M3U8 for local files. Keep the music beside the playlist.")
 	d.path.Error = d.err
 	d.path.Mono = true
-	d.cancel.Kind, d.cancel.Label = kit.PlaqueQuiet, "Cancel"
-	d.importButton.Kind, d.importButton.Icon, d.importButton.Label, d.importButton.Busy = kit.PlaqueGold, look.Icon.OpenInNew, "Import", d.busy
+	d.cancel.Kind, d.cancel.Label = kit.PlaqueQuiet, i18n.T("Cancel")
+	d.importButton.Kind, d.importButton.Icon, d.importButton.Label, d.importButton.Busy = kit.PlaqueGold, look.Icon.OpenInNew, i18n.T("Import"), d.busy
 	d.dialog.Width = 520
-	return d.dialog.Layout(gtx, e.Th.Theme, "Import playlist",
+	return d.dialog.Layout(gtx, e.Th.Theme, i18n.T("Import playlist"),
 		func(gtx layout.Context) layout.Dimensions {
 			return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
-				layout.Rigid(kit.Text(e.Th.Theme, e.Th.T.Body, e.Th.R.Fg2, "Scan local files before importing. A new playlist will be created.")),
+				layout.Rigid(kit.Text(e.Th.Theme, e.Th.T.Body, e.Th.R.Fg2, i18n.T("Scan local files before importing. A new playlist will be created."))),
 				layout.Rigid(layout.Spacer{Height: unit.Dp(21)}.Layout),
 				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 					look.EditKeys(gtx, &d.path.Editor)
@@ -137,7 +138,7 @@ func (d *importPlaylistDialog) createImported(e *env.Env, p *Page, params protoc
 		}
 		if params.LocalOnly && !isDevicePlaylist(string(id)) {
 			d.busy = false
-			d.err = "Could not create a playlist on this PC."
+			d.err = i18n.T("Could not create a playlist on this PC.")
 			return
 		}
 		d.addImported(e, p, string(id), params.Title, items, 0)
@@ -148,7 +149,7 @@ func (d *importPlaylistDialog) addImported(e *env.Env, p *Page, playlistID, titl
 	if index >= len(items) {
 		d.busy = false
 		d.dialog.Open = false
-		e.Toast("Imported "+pluralSongs(len(items)), env.ToastSuccess)
+		e.Toast(importedSongs(len(items)), env.ToastSuccess)
 		e.Nav.Push(env.Route{Kind: env.RoutePlaylist, ID: playlistID, Title: title})
 		p.Refresh(e)
 		return
@@ -190,7 +191,7 @@ func (d *folderDialog) Layout(gtx layout.Context, e *env.Env, p *Page) layout.Di
 	if d.add.Clicked(gtx) && !d.busy {
 		path := strings.TrimSpace(d.path.Text())
 		if path == "" {
-			d.err = "Enter the folder path."
+			d.err = i18n.T("Enter the folder path.")
 		} else {
 			d.busy = true
 			d.err = ""
@@ -208,18 +209,25 @@ func (d *folderDialog) Layout(gtx layout.Context, e *env.Env, p *Page) layout.Di
 			})
 		}
 	}
-	d.path.Label = "Music folder"
+	d.path.Label = i18n.T("Music folder")
 	d.path.Placeholder = "/home/you/Music"
-	d.path.Help = "Ryotunes watches this folder for music and scans it on demand."
+	d.path.Help = i18n.T("Ryotunes watches this folder for music and scans it on demand.")
 	d.path.Error = d.err
 	d.path.Mono = true
-	d.cancel.Kind, d.cancel.Label = kit.PlaqueQuiet, "Cancel"
-	d.add.Kind, d.add.Icon, d.add.Label, d.add.Busy = kit.PlaqueGold, look.Icon.Add, "Add folder", d.busy
+	d.cancel.Kind, d.cancel.Label = kit.PlaqueQuiet, i18n.T("Cancel")
+	d.add.Kind, d.add.Icon, d.add.Label, d.add.Busy = kit.PlaqueGold, look.Icon.Add, i18n.T("Add folder"), d.busy
 	d.dialog.Width = 520
-	return d.dialog.Layout(gtx, e.Th.Theme, "Add local music",
+	return d.dialog.Layout(gtx, e.Th.Theme, i18n.T("Add local music"),
 		func(gtx layout.Context) layout.Dimensions {
 			look.EditKeys(gtx, &d.path.Editor)
 			return d.path.Layout(gtx, e.Th.Theme)
 		},
 		look.DialogActions(func(gtx layout.Context) layout.Dimensions { return d.cancel.Layout(gtx, e.Th.Theme) }, func(gtx layout.Context) layout.Dimensions { return d.add.Layout(gtx, e.Th.Theme) }))
+}
+
+func importedSongs(n int) string {
+	if n == 1 {
+		return i18n.T("Imported 1 song")
+	}
+	return i18n.Tf("Imported %d songs", n)
 }

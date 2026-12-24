@@ -1,9 +1,9 @@
 package downloads
 
 import (
-	"fmt"
 	"sort"
 
+	"github.com/ryoku-dev/ryotunes/internal/i18n"
 	"github.com/ryoku-dev/ryotunes/internal/model"
 )
 
@@ -130,22 +130,22 @@ func statsFor(jobs []model.DownloadEntry) downloadStats {
 func (s downloadStats) summary() string {
 	parts := make([]string, 0, 5)
 	if s.done > 0 {
-		parts = append(parts, fmt.Sprintf("%d saved", s.done))
+		parts = append(parts, i18n.Tf("%d saved", s.done))
 	}
 	if s.moving > 0 {
-		parts = append(parts, fmt.Sprintf("%d moving", s.moving))
+		parts = append(parts, i18n.Tf("%d moving", s.moving))
 	}
 	if s.waiting > 0 {
-		parts = append(parts, fmt.Sprintf("%d waiting", s.waiting))
+		parts = append(parts, i18n.Tf("%d waiting", s.waiting))
 	}
 	if s.failed > 0 {
-		parts = append(parts, fmt.Sprintf("%d failed", s.failed))
+		parts = append(parts, i18n.Tf("%d failed", s.failed))
 	}
 	if s.cancelled > 0 {
-		parts = append(parts, fmt.Sprintf("%d cancelled", s.cancelled))
+		parts = append(parts, i18n.Tf("%d cancelled", s.cancelled))
 	}
 	if len(parts) == 0 {
-		return "No downloads"
+		return i18n.T("No downloads")
 	}
 	result := parts[0]
 	for _, part := range parts[1:] {

@@ -5,6 +5,7 @@ import (
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/env"
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/look"
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/sheet"
+	"github.com/ryoku-dev/ryotunes/internal/i18n"
 	"github.com/ryoku-dev/ryotunes/internal/model"
 )
 
@@ -291,7 +292,7 @@ func New(r env.Route) env.Page {
 		rows:            make([][]*settingRow, len(sections)),
 		pendingSettings: make(map[model.SettingKey]string),
 	}
-	p.sectionsFig[0] = sheet.Spec{Label: "Sections", Value: kit.Pad2(len(sections))}
+	p.sectionsFig[0] = sheet.Spec{Label: i18n.T("Sections"), Value: kit.Pad2(len(sections))}
 	p.playback.clients = make(map[model.StreamClient]*kit.Toggle)
 	p.local.remove = make(map[string]*kit.Plaque)
 	p.local.counts = make(map[string]*look.CountRoll)
@@ -301,7 +302,7 @@ func New(r env.Route) env.Page {
 }
 
 // Title returns the page title shown by the shell.
-func (p *page) Title() string { return "Settings" }
+func (p *page) Title() string { return i18n.T("Settings") }
 
 // SetOutline is called by the shell every frame before the page's Layout:
 // shown says the sidebar shows the sections (expanded class, sidebar

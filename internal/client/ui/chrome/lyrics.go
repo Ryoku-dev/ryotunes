@@ -22,6 +22,7 @@ import (
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/env"
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/look"
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/widgets"
+	"github.com/ryoku-dev/ryotunes/internal/i18n"
 	"github.com/ryoku-dev/ryotunes/internal/model"
 	"github.com/ryoku-dev/ryotunes/internal/protocol"
 )
@@ -350,32 +351,32 @@ func (lyrics *Lyrics) layoutState(gtx layout.Context, e *env.Env) (layout.Dimens
 	case lyrics.lyrics == nil && lyrics.err != "":
 		lyrics.retry.Kind = kit.PlaqueLine
 		lyrics.retry.Icon = look.Icon.Refresh
-		lyrics.retry.Label = "Try again"
-		dims := widgets.EmptyState(e, look.Icon.Lyrics, "Lyrics could not be loaded", lyrics.err, &lyrics.retry)(gtx)
+		lyrics.retry.Label = i18n.T("Try again")
+		dims := widgets.EmptyState(e, look.Icon.Lyrics, i18n.T("Lyrics could not be loaded"), lyrics.err, &lyrics.retry)(gtx)
 		if lyrics.retry.Clicked(gtx) {
 			lyrics.Refresh(e)
 		}
 		return dims, true
 	case lyrics.lyrics == nil:
 	case lyrics.lyrics.Instrumental:
-		return widgets.EmptyState(e, look.Icon.Lyrics, "No lyrics for this track", "This recording is instrumental.")(gtx), true
+		return widgets.EmptyState(e, look.Icon.Lyrics, i18n.T("No lyrics for this track"), i18n.T("This recording is instrumental."))(gtx), true
 	case len(lyrics.lyrics.Lines) == 0:
 	default:
 		return layout.Dimensions{}, false
 	}
-	return widgets.EmptyState(e, look.Icon.Lyrics, "No lyrics for this track", "")(gtx), true
+	return widgets.EmptyState(e, look.Icon.Lyrics, i18n.T("No lyrics for this track"), "")(gtx), true
 }
 
 func (lyrics *Lyrics) layoutDocument(gtx layout.Context, e *env.Env, size LyricsSize) layout.Dimensions {
 	if lyrics.lyrics == nil {
-		return lyricsCentered(gtx, e, "Resolving lyrics", lyricsTrackProof(e))
+		return lyricsCentered(gtx, e, i18n.T("Resolving lyrics"), lyricsTrackProof(e))
 	}
 	source := strings.TrimSpace(lyrics.lyrics.Source)
 	if source == "" {
 		return lyrics.layoutLines(gtx, e, size)
 	}
 	if source != lyrics.sourceOf {
-		lyrics.sourceOf, lyrics.sourceLine = source, "Lyrics from "+source
+		lyrics.sourceOf, lyrics.sourceLine = source, i18n.Tf("Lyrics from %s", source)
 	}
 	return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 		layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
@@ -485,7 +486,7 @@ func (lyrics *Lyrics) layoutSynced(gtx layout.Context, e *env.Env, size LyricsSi
 		buttonGTX.Constraints.Min = image.Point{}
 		buttonGTX.Constraints.Max.X = min(gtx.Dp(120), dims.Size.X)
 		lyrics.follow.Kind = kit.PlaqueQuiet
-		lyrics.follow.Label = "Follow"
+		lyrics.follow.Label = i18n.T("Follow")
 		lyrics.follow.Small = true
 		offset := op.Offset(image.Pt(max(0, dims.Size.X-gtx.Dp(120)), max(0, dims.Size.Y-gtx.Dp(40)))).Push(gtx.Ops)
 		lyrics.follow.Layout(buttonGTX, e.Th.Theme)
@@ -725,7 +726,7 @@ func (lyrics *Lyrics) lineProgress(index int) float32 {
 func (lyrics *Lyrics) layoutCompact(gtx layout.Context, e *env.Env) layout.Dimensions {
 	if lyrics.lyrics == nil || lyrics.lyrics.Instrumental || !lyrics.lyrics.Synced || len(lyrics.lyrics.Lines) == 0 {
 		// The mini stage is a small square, not a page: no content inset.
-		empty := kit.Empty{Icon: look.Icon.Lyrics, Title: "No lyrics for this track"}
+		empty := kit.Empty{Icon: look.Icon.Lyrics, Title: i18n.T("No lyrics for this track")}
 		return empty.Layout(gtx, e.Th.Theme)
 	}
 	lyrics.updateLineMotion(gtx, e, e.Th.Motion.Field)

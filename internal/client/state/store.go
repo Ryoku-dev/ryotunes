@@ -9,6 +9,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/ryoku-dev/ryotunes/internal/i18n"
 	"github.com/ryoku-dev/ryotunes/internal/model"
 	"github.com/ryoku-dev/ryotunes/internal/protocol"
 )
@@ -694,7 +695,7 @@ func (s *Store) applyLocked(name string, data json.RawMessage, now time.Time) er
 		// The daemon announces the current account even when the browser watch expires.
 		var flow AuthFlow
 		if !account.SignedIn && s.state.AuthFlows[model.ProviderYouTube].Waiting {
-			flow.Error = "No YouTube Music sign-in detected. Sign in again to retry."
+			flow.Error = i18n.T("No YouTube Music sign-in detected. Sign in again to retry.")
 		}
 		s.setAuthFlowLocked(model.ProviderYouTube, flow)
 		delete(s.lastOpenedAuthURL, model.ProviderYouTube)
@@ -797,16 +798,16 @@ func (s *Store) reduceSpotifyLocked(event model.SpotifyAuthEvent) {
 	case "url":
 		state.Flow, state.URL, state.Error = "browser", stringValue(event.URL), ""
 		s.setAuthFlowLocked(model.ProviderSpotify, AuthFlow{Waiting: true, URL: state.URL})
-		s.setToastLocked("Opening Spotify sign-in in your browser", ToastInfo)
+		s.setToastLocked(i18n.T("Opening Spotify sign-in in your browser"), ToastInfo)
 	case "signed_in":
 		wasSignedIn := state.SignedIn
 		state.SignedIn, state.Stored, state.Name, state.Flow, state.URL, state.Error = true, true, event.Name, "", "", ""
 		state.Premium = event.Premium
 		s.setAuthFlowLocked(model.ProviderSpotify, AuthFlow{})
 		if !wasSignedIn {
-			message := "Signed in to Spotify"
+			message := i18n.T("Signed in to Spotify")
 			if event.Name != nil {
-				message += " as " + *event.Name
+				message = i18n.Tf("Signed in to Spotify as %s", *event.Name)
 			}
 			s.setToastLocked(message, ToastSuccess)
 		}
@@ -824,7 +825,7 @@ func (s *Store) reduceSpotifyLocked(event model.SpotifyAuthEvent) {
 	case "restore_failed":
 		wasSignedIn := state.SignedIn
 		state.SignedIn, state.Stored, state.Flow, state.URL = false, true, "", ""
-		state.Error = eventMessage(event.Message, "Spotify sign-in no longer works")
+		state.Error = eventMessage(event.Message, i18n.T("Spotify sign-in no longer works"))
 		s.setAuthFlowLocked(model.ProviderSpotify, AuthFlow{Error: state.Error})
 		if wasSignedIn && ForgetSpotifyRecents(&s.state.Personal) > 0 {
 			s.markPersonalDirtyLocked()
@@ -838,7 +839,7 @@ func (s *Store) reduceSpotifyLocked(event model.SpotifyAuthEvent) {
 		}
 	case "error":
 		state.Flow, state.URL = "", ""
-		state.Error = eventMessage(event.Message, "Spotify sign-in failed")
+		state.Error = eventMessage(event.Message, i18n.T("Spotify sign-in failed"))
 		s.setAuthFlowLocked(model.ProviderSpotify, AuthFlow{Error: state.Error})
 		s.setToastLocked(state.Error, ToastError)
 	}
@@ -850,9 +851,9 @@ func (s *Store) reduceSoundCloudLocked(event model.SoundCloudAuthEvent) {
 	case "signed_in":
 		state.SignedIn, state.Name, state.Flow, state.Error = true, event.Name, "", ""
 		s.setAuthFlowLocked(model.ProviderSoundCloud, AuthFlow{})
-		message := "Signed in to SoundCloud"
+		message := i18n.T("Signed in to SoundCloud")
 		if event.Name != nil {
-			message += " as " + *event.Name
+			message = i18n.Tf("Signed in to SoundCloud as %s", *event.Name)
 		}
 		s.setToastLocked(message, ToastSuccess)
 	case "restored":
@@ -870,14 +871,14 @@ func (s *Store) reduceSoundCloudLocked(event model.SoundCloudAuthEvent) {
 		flow := s.state.AuthFlows[model.ProviderSoundCloud]
 		flow.Waiting, flow.Error = true, ""
 		s.setAuthFlowLocked(model.ProviderSoundCloud, flow)
-		s.setToastLocked("Opened soundcloud.com in your browser, sign in there and Ryotunes will connect", ToastInfo)
+		s.setToastLocked(i18n.T("Opened soundcloud.com in your browser, sign in there and Ryotunes will connect"), ToastInfo)
 	case "expired":
 		state.SignedIn, state.Name, state.Flow, state.Error = false, nil, "expired", ""
 		s.setAuthFlowLocked(model.ProviderSoundCloud, AuthFlow{})
-		s.setToastLocked("No SoundCloud sign-in was completed in the browser", ToastInfo)
+		s.setToastLocked(i18n.T("No SoundCloud sign-in was completed in the browser"), ToastInfo)
 	case "restore_failed", "session_expired", "error":
 		state.SignedIn, state.Name, state.Flow = false, nil, ""
-		state.Error = eventMessage(event.Message, "SoundCloud sign-in failed")
+		state.Error = eventMessage(event.Message, i18n.T("SoundCloud sign-in failed"))
 		s.setAuthFlowLocked(model.ProviderSoundCloud, AuthFlow{Error: state.Error})
 		s.setToastLocked(state.Error, ToastError)
 	}
@@ -893,9 +894,9 @@ func (s *Store) reduceTidalLocked(event model.TidalAuthEvent) {
 		}
 		state.Code, state.URL, state.Error = "", "", ""
 		s.setAuthFlowLocked(model.ProviderTidal, AuthFlow{})
-		message := "Signed in to TIDAL"
+		message := i18n.T("Signed in to TIDAL")
 		if event.Name != nil {
-			message += " as " + *event.Name
+			message = i18n.Tf("Signed in to TIDAL as %s", *event.Name)
 		}
 		s.setToastLocked(message, ToastSuccess)
 	case "signed_out":
@@ -908,17 +909,17 @@ func (s *Store) reduceTidalLocked(event model.TidalAuthEvent) {
 		s.setAuthFlowLocked(model.ProviderTidal, AuthFlow{Waiting: true, URL: state.URL, Code: state.Code})
 		code, target := state.Code, state.URL
 		if code == "" {
-			code = "the code"
+			code = i18n.T("the code")
 		}
 		if target == "" {
 			target = "link.tidal.com"
 		}
-		s.setToastLocked("Enter "+code+" at "+target+" to finish signing in", ToastInfo)
+		s.setToastLocked(i18n.Tf("Enter %s at %s to finish signing in", code, target), ToastInfo)
 	case "expired":
 		state.SignedIn, state.Name, state.Quality, state.Code, state.URL, state.Error = false, nil, nil, "", "", ""
 		s.setAuthFlowLocked(model.ProviderTidal, AuthFlow{})
 		state.HasCredentials = true
-		s.setToastLocked("The TIDAL code expired before it was approved", ToastInfo)
+		s.setToastLocked(i18n.T("The TIDAL code expired before it was approved"), ToastInfo)
 	default:
 		state.SignedIn, state.Name, state.Quality, state.Code, state.URL = false, nil, nil, "", ""
 		state.Error = stringValue(event.Message)

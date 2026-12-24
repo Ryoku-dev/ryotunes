@@ -28,6 +28,7 @@ import (
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/env"
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/look"
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/share"
+	"github.com/ryoku-dev/ryotunes/internal/i18n"
 	"github.com/ryoku-dev/ryotunes/internal/model"
 	"github.com/ryoku-dev/ryotunes/internal/protocol"
 )
@@ -106,11 +107,11 @@ func (d *ShareDialog) OpenFor(track model.Track) {
 }
 
 func (d *ShareDialog) begin(e *env.Env) {
-	d.style.Labels = names(look.CardStyles, look.CardStyle.Name)
-	d.format.Labels = names(look.CardFormats, look.CardFormat.Name)
-	d.ground.Labels = names(look.CardGrounds, look.CardGround.Name)
-	d.kind.Labels = names(share.Kinds, share.Kind.Name)
-	d.finish.Labels, d.finish.Selected = names(look.CardRarities[:1], look.CardRarity.Name), 0
+	d.style.Labels = i18n.Words(names(look.CardStyles, look.CardStyle.Name))
+	d.format.Labels = i18n.Words(names(look.CardFormats, look.CardFormat.Name))
+	d.ground.Labels = i18n.Words(names(look.CardGrounds, look.CardGround.Name))
+	d.kind.Labels = i18n.Words(names(share.Kinds, share.Kind.Name))
+	d.finish.Labels, d.finish.Selected = i18n.Words(names(look.CardRarities[:1], look.CardRarity.Name)), 0
 	track := d.Track
 	// every card gets its own number, as a printed card would
 	title, artists := splitFeature(track.Title, track.Artists)
@@ -182,7 +183,7 @@ func (d *ShareDialog) begin(e *env.Env) {
 		d.mu.Lock()
 		d.song.Plays, d.earned = plays, look.RarityOf(plays)
 		d.mu.Unlock()
-		d.finish.Labels = names(look.CardRarities[:d.earned+1], look.CardRarity.Name)
+		d.finish.Labels = i18n.Words(names(look.CardRarities[:d.earned+1], look.CardRarity.Name))
 		d.finish.Selected = int(d.earned)
 	})
 }
@@ -390,7 +391,7 @@ func (d *ShareDialog) run(e *env.Env, copyIt bool) {
 	path := share.Path(kind, card)
 	ctx, cancel := context.WithCancel(context.Background())
 	d.busy = cancel
-	verb := map[share.Kind]string{share.Picture: "Drawing the picture", share.Video: "Making the video", share.GIF: "Making the GIF"}[kind]
+	verb := map[share.Kind]string{share.Picture: i18n.T("Drawing the picture"), share.Video: i18n.T("Making the video"), share.GIF: i18n.T("Making the GIF")}[kind]
 	d.mu.Lock()
 	d.working, d.progress = verb, 0
 	d.mu.Unlock()
@@ -427,17 +428,17 @@ func (d *ShareDialog) run(e *env.Env, copyIt bool) {
 		switch {
 		case ctx.Err() != nil:
 		case err != nil:
-			message, toastKind = "Could not make the card: "+err.Error(), env.ToastError
+			message, toastKind = i18n.Tf("Could not make the card: %s", err.Error()), env.ToastError
 		case copyIt:
 			if copyErr := share.Copy(path, kind); copyErr != nil {
-				message = "Saved to " + shortPath(path) + ". " + copyErr.Error() + " to copy it."
+				message = i18n.Tf("Saved to %s. %s to copy it.", shortPath(path), copyErr.Error())
 			} else if kind == share.Picture {
-				message = "Copied the card. Paste it into a chat or a post."
+				message = i18n.T("Copied the card. Paste it into a chat or a post.")
 			} else {
-				message = "Copied the " + strings.ToLower(kind.Name()) + ". Paste it into a chat or a post."
+				message = copied(kind)
 			}
 		default:
-			message = "Saved to " + shortPath(path)
+			message = i18n.Tf("Saved to %s", shortPath(path))
 		}
 		if silent && message != "" {
 			if !strings.HasSuffix(message, ".") {
@@ -513,9 +514,9 @@ func (d *ShareDialog) Layout(gtx layout.Context, e *env.Env) layout.Dimensions {
 	working := d.working
 	d.mu.Unlock()
 	_, ready := d.card()
-	d.cancel.Kind, d.cancel.Label = kit.PlaqueQuiet, "Cancel"
-	d.save.Kind, d.save.Label, d.save.Busy = kit.PlaqueQuiet, "Save", working != "" || !ready
-	d.copy.Kind, d.copy.Label, d.copy.Busy = kit.PlaqueGold, "Copy", working != "" || !ready
+	d.cancel.Kind, d.cancel.Label = kit.PlaqueQuiet, i18n.T("Cancel")
+	d.save.Kind, d.save.Label, d.save.Busy = kit.PlaqueQuiet, i18n.T("Save"), working != "" || !ready
+	d.copy.Kind, d.copy.Label, d.copy.Busy = kit.PlaqueGold, i18n.T("Copy"), working != "" || !ready
 	d.copy.Icon = look.Icon.Share
 	if working != "" {
 		gtx.Execute(op.InvalidateCmd{At: gtx.Now.Add(100 * time.Millisecond)})
@@ -523,7 +524,7 @@ func (d *ShareDialog) Layout(gtx layout.Context, e *env.Env) layout.Dimensions {
 
 	d.dialog.Open = d.Open
 	d.dialog.Width = shareDialogWidth
-	dims := d.dialog.Layout(gtx, th.Theme, "Share card", func(gtx layout.Context) layout.Dimensions {
+	dims := d.dialog.Layout(gtx, th.Theme, i18n.T("Share card"), func(gtx layout.Context) layout.Dimensions {
 		return d.body(gtx, e)
 	}, look.DialogActions(
 		func(gtx layout.Context) layout.Dimensions { return d.cancel.Layout(gtx, th.Theme) },
@@ -580,26 +581,26 @@ func (d *ShareDialog) body(gtx layout.Context, e *env.Env) layout.Dimensions {
 				}
 			}
 			kindHint := map[share.Kind]string{
-				share.Picture: "A still, sharp at full size.",
-				share.Video:   "Twelve seconds with the song's sound. Stories, Reels and X play it.",
-				share.GIF:     "Loops anywhere, smaller, without sound. Discord and Telegram play it.",
+				share.Picture: i18n.T("A still, sharp at full size."),
+				share.Video:   i18n.T("Twelve seconds with the song's sound. Stories, Reels and X play it."),
+				share.GIF:     i18n.T("Loops anywhere, smaller, without sound. Discord and Telegram play it."),
 			}[share.Kinds[d.kind.Selected]]
 			gap := layout.Spacer{Height: unit.Dp(18)}.Layout
 			children := []layout.FlexChild{
-				layout.Rigid(group("Look", &d.style, "")),
+				layout.Rigid(group(i18n.T("Look"), &d.style, "")),
 				layout.Rigid(gap),
-				layout.Rigid(group("Shape", &d.format, look.CardFormats[d.format.Selected].Hint())),
+				layout.Rigid(group(i18n.T("Shape"), &d.format, i18n.Word(look.CardFormats[d.format.Selected].Hint()))),
 				layout.Rigid(gap),
 				layout.Rigid(func(gtx layout.Context) layout.Dimensions { return d.sectionChoice(gtx, e) }),
 			}
 			if look.CardStyles[d.style.Selected] == look.CardHolo {
-				children = append(children, layout.Rigid(gap), layout.Rigid(group("Finish", &d.finish, d.finishHint())))
+				children = append(children, layout.Rigid(gap), layout.Rigid(group(i18n.T("Finish"), &d.finish, d.finishHint())))
 			}
 			children = append(children,
 				layout.Rigid(gap),
-				layout.Rigid(group("Background", &d.ground, "")),
+				layout.Rigid(group(i18n.T("Background"), &d.ground, "")),
 				layout.Rigid(gap),
-				layout.Rigid(group("Save as", &d.kind, kindHint)),
+				layout.Rigid(group(i18n.T("Save as"), &d.kind, kindHint)),
 			)
 			return layout.Flex{Axis: layout.Vertical}.Layout(gtx, children...)
 		}),
@@ -611,13 +612,13 @@ func (d *ShareDialog) finishHint() string {
 	d.mu.Lock()
 	plays, earned := d.song.Plays, d.earned
 	d.mu.Unlock()
-	hint := "Played " + strconv.Itoa(plays) + " times in 30 days."
+	hint := i18n.Tf("Played %d times in 30 days.", plays)
 	if plays == 1 {
-		hint = "Played once in 30 days."
+		hint = i18n.T("Played once in 30 days.")
 	}
 	if earned < look.RarityMythic {
 		next := earned + 1
-		hint += " " + next.Name() + " at " + strconv.Itoa(next.Plays()) + " plays."
+		hint += " " + i18n.Tf("%s at %d plays.", next.Name(), next.Plays())
 	}
 	return hint
 }
@@ -642,17 +643,17 @@ func (d *ShareDialog) sectionChoice(gtx layout.Context, e *env.Env) layout.Dimen
 	if !slide && len(lines) == 0 {
 		return layout.Dimensions{}
 	}
-	span := clockText(start) + " to " + clockText(start+loop)
+	span := i18n.Tf("%s to %s", clockText(start), clockText(start+loop))
 	if duration > 0 {
-		span = clockText(start) + " to " + clockText(min(start+loop, duration)) + " of " + clockText(duration)
+		span = i18n.Tf("%s to %s of %s", clockText(start), clockText(min(start+loop, duration)), clockText(duration))
 	}
-	hint := "Drag to choose the 12 seconds the card plays."
+	hint := i18n.T("Drag to choose the 12 seconds the card plays.")
 	if start == now && now > 0 {
-		hint = "Starts where the song is playing now. Drag to choose another part."
+		hint = i18n.T("Starts where the song is playing now. Drag to choose another part.")
 	}
 	button := gtx.Dp(36)
-	d.earlier.Kind, d.earlier.Small, d.earlier.Icon, d.earlier.Description = kit.PlaqueQuiet, true, look.Icon.Back, "Earlier line"
-	d.later.Kind, d.later.Small, d.later.Icon, d.later.Description = kit.PlaqueQuiet, true, look.Icon.Forward, "Later line"
+	d.earlier.Kind, d.earlier.Small, d.earlier.Icon, d.earlier.Description = kit.PlaqueQuiet, true, look.Icon.Back, i18n.T("Earlier line")
+	d.later.Kind, d.later.Small, d.later.Icon, d.later.Description = kit.PlaqueQuiet, true, look.Icon.Forward, i18n.T("Later line")
 	step := func(plaque *kit.IconPlaque, enabled bool) layout.Widget {
 		return func(gtx layout.Context) layout.Dimensions {
 			gtx.Constraints = layout.Exact(image.Pt(button, button))
@@ -666,7 +667,7 @@ func (d *ShareDialog) sectionChoice(gtx layout.Context, e *env.Env) layout.Dimen
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 			return layout.Flex{Spacing: layout.SpaceBetween}.Layout(gtx,
 				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-					return kit.Label{Style: th.T.Label, Color: th.R.Fg2, MaxLines: 1}.Layout(gtx, th.Theme, "Section")
+					return kit.Label{Style: th.T.Label, Color: th.R.Fg2, MaxLines: 1}.Layout(gtx, th.Theme, i18n.T("Section"))
 				}),
 				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 					return kit.Label{Style: th.T.Mono, Color: th.R.Fg2, MaxLines: 1}.Layout(gtx, th.Theme, span)
@@ -675,7 +676,7 @@ func (d *ShareDialog) sectionChoice(gtx layout.Context, e *env.Env) layout.Dimen
 		}),
 	}
 	if slide {
-		d.section.Min, d.section.Max, d.section.Step, d.section.Label = 0, float32(duration-loop), 1, "Where the card starts"
+		d.section.Min, d.section.Max, d.section.Step, d.section.Label = 0, float32(duration-loop), 1, i18n.T("Where the card starts")
 		children = append(children,
 			layout.Rigid(layout.Spacer{Height: unit.Dp(6)}.Layout),
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions { return d.section.Layout(gtx, th.Theme) }),
@@ -797,4 +798,14 @@ func record(gtx layout.Context, w layout.Widget) recorded {
 	macro := op.Record(gtx.Ops)
 	dims := w(gtx)
 	return recorded{macro.Stop(), dims}
+}
+
+func copied(kind share.Kind) string {
+	if kind == share.GIF {
+		return i18n.T("Copied the gif. Paste it into a chat or a post.")
+	}
+	if kind == share.Video {
+		return i18n.T("Copied the video. Paste it into a chat or a post.")
+	}
+	return i18n.T("Copied the picture. Paste it into a chat or a post.")
 }

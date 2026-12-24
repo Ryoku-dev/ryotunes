@@ -24,6 +24,7 @@ import (
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/act"
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/env"
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/look"
+	"github.com/ryoku-dev/ryotunes/internal/i18n"
 	"github.com/ryoku-dev/ryotunes/internal/model"
 )
 
@@ -115,8 +116,8 @@ func (r *reel) build(p *Page, e *env.Env, revision uint64) {
 		th := e.Th
 		return r.stack(gtx, th, since,
 			reelHead(th, dayRange(week.FirstDate)),
-			reelText(th, th.T.Section, th.R.Fg, "Your week in music"),
-			reelText(th, th.T.Body, th.R.Fg2, listenTime(week.TotalMs)+" across "+plural(week.Plays, "play")),
+			reelText(th, th.T.Section, th.R.Fg, i18n.T("Your week in music")),
+			reelText(th, th.T.Body, th.R.Fg2, acrossPlays(listenTime(week.TotalMs), week.Plays)),
 		)
 	}})
 	for index, song := range week.Songs {
@@ -142,9 +143,9 @@ func (r *reel) build(p *Page, e *env.Env, revision uint64) {
 				draw: func(gtx layout.Context, e *env.Env, since time.Duration) layout.Dimensions {
 					th := e.Th
 					return r.stack(gtx, th, since,
-						reelHead(th, "The voice of the week"),
+						reelHead(th, i18n.T("The voice of the week")),
 						reelText(th, th.T.Section, th.R.Fg, artist.Name),
-						reelText(th, th.T.Body, th.R.Fg2, listenTime(artist.Ms)+" · "+plural(artist.Songs, "song")),
+						reelText(th, th.T.Body, th.R.Fg2, listenTime(artist.Ms)+" · "+songCount(artist.Songs)),
 					)
 				},
 			})
@@ -286,7 +287,7 @@ func (r *reel) Layout(gtx layout.Context, e *env.Env, p *Page) layout.Dimensions
 // chrome is the corner close and the one-line hint, the hint waiting two
 // seconds so the first page lands before the instructions do.
 func (r *reel) chrome(gtx layout.Context, e *env.Env, th *look.Theme, size image.Point) {
-	r.closeBtn.Kind, r.closeBtn.Icon, r.closeBtn.Description = kit.PlaqueQuiet, look.Icon.Close, "End the reel"
+	r.closeBtn.Kind, r.closeBtn.Icon, r.closeBtn.Description = kit.PlaqueQuiet, look.Icon.Close, i18n.T("End the reel")
 	cell := gtx
 	cell.Constraints = layout.Exact(image.Pt(gtx.Dp(48), gtx.Dp(48)))
 	stack := op.Offset(image.Pt(size.X-cell.Constraints.Max.X-gtx.Dp(8), gtx.Dp(8))).Push(gtx.Ops)
@@ -298,7 +299,7 @@ func (r *reel) chrome(gtx layout.Context, e *env.Env, th *look.Theme, size image
 	layout.Center.Layout(hintCell, func(gtx layout.Context) layout.Dimensions {
 		alpha := clampF(float32(gtx.Now.Sub(r.started)-storyHintDelay) / float32(400*time.Millisecond))
 		return kit.Label{Style: th.NumSm(), Color: palette.WithAlpha(th.R.Fg3, alpha), MaxLines: 1}.Layout(gtx, th.Theme,
-			"click to continue · esc to end")
+			i18n.T("click to continue · esc to end"))
 	})
 	stack2.Pop()
 }
@@ -369,7 +370,7 @@ func (r *reel) songPage(gtx layout.Context, e *env.Env, since time.Duration, son
 		cover,
 		reelText(th, th.T.Section, th.R.Fg, song.Track.Title),
 		reelText(th, th.T.Body, th.R.Fg2, song.Track.Artists),
-		reelText(th, th.Num(), th.Accent.Ink, listenTime(song.Ms)+" this week · "+plural(song.Plays, "play")),
+		reelText(th, th.Num(), th.Accent.Ink, thisWeek(listenTime(song.Ms), song.Plays)),
 	)
 }
 
@@ -377,7 +378,7 @@ func (r *reel) songPage(gtx layout.Context, e *env.Env, since time.Duration, son
 func (r *reel) newPage(gtx layout.Context, e *env.Env, since time.Duration, fresh []model.RecapTrack) layout.Dimensions {
 	th := e.Th
 	lines := []layout.Widget{
-		reelHead(th, "First heard this week"),
+		reelHead(th, i18n.T("First heard this week")),
 	}
 	for _, song := range fresh[:min(3, len(fresh))] {
 		line := song
@@ -411,7 +412,7 @@ func (r *reel) hoursPage(gtx layout.Context, e *env.Env, since time.Duration, we
 		return kit.EngravedChart{Values: values, Min: 0, Max: math.NaN(), Height: 44, Ticks: ticks}.Layout(cell, th.Theme)
 	}
 	return r.stack(gtx, th, since,
-		reelHead(th, "When you listened"),
+		reelHead(th, i18n.T("When you listened")),
 		reelText(th, th.T.Section, th.R.Fg, hourTitle(week.PeakHour)),
 		chart,
 	)
@@ -422,8 +423,8 @@ func (r *reel) outroPage(gtx layout.Context, e *env.Env, since time.Duration, p 
 	th := e.Th
 	week := p.recap
 	actions := func(gtx layout.Context) layout.Dimensions {
-		r.play.Kind, r.play.Icon, r.play.Label = kit.PlaqueGold, look.Icon.Play, "Play these"
-		r.done.Kind, r.done.Label = kit.PlaqueQuiet, "Done"
+		r.play.Kind, r.play.Icon, r.play.Label = kit.PlaqueGold, look.Icon.Play, i18n.T("Play these")
+		r.done.Kind, r.done.Label = kit.PlaqueQuiet, i18n.T("Done")
 		dims := layout.Flex{Alignment: layout.Middle}.Layout(gtx,
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 				size := r.play.Layout(gtx, th.Theme)
@@ -446,8 +447,8 @@ func (r *reel) outroPage(gtx layout.Context, e *env.Env, since time.Duration, p 
 	}
 	return r.stack(gtx, th, since,
 		reelHead(th, dayRange(week.FirstDate)),
-		reelText(th, th.T.Section, th.R.Fg, "That was your week"),
-		reelText(th, th.T.Body, th.R.Fg2, plural(len(week.Songs), "song")+" kept, "+listenTime(week.TotalMs)+" heard"),
+		reelText(th, th.T.Section, th.R.Fg, i18n.T("That was your week")),
+		reelText(th, th.T.Body, th.R.Fg2, kept(len(week.Songs), listenTime(week.TotalMs))),
 		actions,
 	)
 }
@@ -490,17 +491,37 @@ func reelText(th *look.Theme, style theme.TextStyle, ink color.NRGBA, value stri
 // hourTitle names the week's hour in one line.
 func hourTitle(hour int) string {
 	if hour < 0 {
-		return "All hours"
+		return i18n.T("All hours")
 	}
-	return "Mostly at " + pad2(hour) + ":00"
+	return i18n.Tf("Mostly at %s:00", pad2(hour))
 }
 
-func plural(n int, word string) string {
-	out := strconv.Itoa(n) + " " + word
-	if n != 1 {
-		out += "s"
+func songCount(n int) string {
+	if n == 1 {
+		return i18n.T("1 song")
 	}
-	return out
+	return i18n.Tf("%d songs", n)
+}
+
+func acrossPlays(time string, plays int) string {
+	if plays == 1 {
+		return i18n.Tf("%s across 1 play", time)
+	}
+	return i18n.Tf("%s across %d plays", time, plays)
+}
+
+func thisWeek(time string, plays int) string {
+	if plays == 1 {
+		return i18n.Tf("%s this week · 1 play", time)
+	}
+	return i18n.Tf("%s this week · %d plays", time, plays)
+}
+
+func kept(songs int, time string) string {
+	if songs == 1 {
+		return i18n.Tf("1 song kept, %s heard", time)
+	}
+	return i18n.Tf("%d songs kept, %s heard", songs, time)
 }
 
 func clampF(v float32) float32 {

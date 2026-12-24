@@ -1,6 +1,7 @@
 package chrome
 
 import (
+	"github.com/ryoku-dev/ryotunes/internal/i18n"
 	"image"
 	"strings"
 
@@ -97,7 +98,7 @@ func (sidebar *Sidebar) plainLine(gtx layout.Context, e *env.Env, row *treeRow, 
 				if entry.holds {
 					style = bold(style)
 				}
-				line(gtx, th, style, ink, entry.name, right-x).at(gtx, x, centre)
+				line(gtx, th, style, ink, i18n.Word(entry.name), right-x).at(gtx, x, centre)
 				opacity.Pop()
 			}
 			if m.tiles > 0 {
@@ -105,7 +106,7 @@ func (sidebar *Sidebar) plainLine(gtx layout.Context, e *env.Env, row *treeRow, 
 				glyph(gtx, th, icon, ink, iconSize, size.X/2, (mark.Min.Y+mark.Max.Y)/2, 0, 1)
 				if spec.Size.RailMarkWidth > 0 {
 					railInk := mixInk(th.R.Paint(spec.Paint.NavInk), th.R.Fg, th.R.Paint(spec.Paint.RailOnLabel), row.hover, row.sel)
-					name := entry.name
+					name := i18n.Word(entry.name)
 					if len(name) > 10 {
 						// a rail is too narrow for "New playlist"; the tip has it in full
 						name, _, _ = strings.Cut(name, " ")
@@ -126,7 +127,7 @@ func (sidebar *Sidebar) plainLine(gtx layout.Context, e *env.Env, row *treeRow, 
 		})
 	}
 	if m.rail >= .999 {
-		row.tip.Layout(gtx, th, e.Overlays, entry.name, body)
+		row.tip.Layout(gtx, th, e.Overlays, i18n.Word(entry.name), body)
 		return
 	}
 	body(gtx)

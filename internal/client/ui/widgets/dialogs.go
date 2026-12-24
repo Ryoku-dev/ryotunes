@@ -14,6 +14,7 @@ import (
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/act"
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/env"
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/look"
+	"github.com/ryoku-dev/ryotunes/internal/i18n"
 	"github.com/ryoku-dev/ryotunes/internal/model"
 	"github.com/ryoku-dev/ryotunes/internal/protocol"
 )
@@ -97,7 +98,7 @@ func pickerPlaylists(items []model.BrowseItem) []model.BrowseItem {
 func addTracksToPlaylist(e *env.Env, playlistID string, tracks []model.Track, index int, done func(bool)) {
 	if index >= len(tracks) {
 		if e.Toast != nil {
-			e.Toast("Added to playlist", env.ToastSuccess)
+			e.Toast(i18n.T("Added to playlist"), env.ToastSuccess)
 		}
 		done(true)
 		return
@@ -135,7 +136,7 @@ func (d *AddToPlaylistDialog) add(e *env.Env, playlistID string) {
 func (d *AddToPlaylistDialog) createPlaylist(e *env.Env) {
 	title := strings.TrimSpace(d.newTitle.Text())
 	if title == "" {
-		title = "New playlist"
+		title = i18n.T("New playlist")
 	}
 	tracks := append([]model.Track(nil), d.Tracks...)
 	act.Call[protocol.PlaylistIDResult](e, protocol.MethodCreatePlaylist, protocol.CreatePlaylistParams{Title: title}, func(id protocol.PlaylistIDResult, err error) {
@@ -150,7 +151,7 @@ func (d *AddToPlaylistDialog) createPlaylist(e *env.Env) {
 			return
 		}
 		if e.Toast != nil {
-			e.Toast("Playlist created", env.ToastSuccess)
+			e.Toast(i18n.T("Playlist created"), env.ToastSuccess)
 		}
 		d.Open = false
 		d.dialog.Open = false
@@ -235,13 +236,13 @@ func (d *AddToPlaylistDialog) body(gtx layout.Context, e *env.Env) layout.Dimens
 	if d.create.Clicked(gtx) {
 		d.createPlaylist(e)
 	}
-	d.newTitle.Label = "Playlist name"
-	d.newTitle.Placeholder = "Playlist title"
-	d.newTitle.Help = "Create a playlist and add these songs."
+	d.newTitle.Label = i18n.T("Playlist name")
+	d.newTitle.Placeholder = i18n.T("Playlist title")
+	d.newTitle.Help = i18n.T("Create a playlist and add these songs.")
 	if d.createOnly {
-		d.newTitle.Help = "Create an empty playlist."
+		d.newTitle.Help = i18n.T("Create an empty playlist.")
 	}
-	d.create.Kind, d.create.Icon, d.create.Label = kit.PlaqueGold, look.Icon.Add, "Create playlist"
+	d.create.Kind, d.create.Icon, d.create.Label = kit.PlaqueGold, look.Icon.Add, i18n.T("Create playlist")
 	children := []layout.FlexChild{
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 			look.EditKeys(gtx, &d.newTitle.Editor)
@@ -259,7 +260,7 @@ func (d *AddToPlaylistDialog) body(gtx layout.Context, e *env.Env) layout.Dimens
 			if d.loaded && len(d.playlists) > 0 {
 				mark = look.Count(e.Th, len(d.playlists))
 			}
-			return RuledHead(gtx, e, "Your playlists", mark, nil)
+			return RuledHead(gtx, e, i18n.T("Your playlists"), mark, nil)
 		}),
 		layout.Rigid(layout.Spacer{Height: unit.Dp(8)}.Layout),
 	)
@@ -271,13 +272,13 @@ func (d *AddToPlaylistDialog) body(gtx layout.Context, e *env.Env) layout.Dimens
 			if elapsed < waitQuiet {
 				return layout.Dimensions{Size: image.Pt(gtx.Constraints.Max.X, height)}
 			}
-			line := workLine(gtx, e, clock, elapsed, "Loading your playlists")
+			line := workLine(gtx, e, clock, elapsed, i18n.T("Loading your playlists"))
 			return layout.Dimensions{Size: image.Pt(gtx.Constraints.Max.X, max(height, line.Size.Y))}
 		}))
 	case d.err != "":
 		children = append(children, layout.Rigid(kit.Text(e.Th.Theme, e.Th.T.Detail, e.Th.R.Jasper, d.err)))
 	case len(d.playlists) == 0:
-		children = append(children, layout.Rigid(kit.Text(e.Th.Theme, e.Th.T.Body, e.Th.R.Fg2, "You have no playlists yet. Create one above.")))
+		children = append(children, layout.Rigid(kit.Text(e.Th.Theme, e.Th.T.Body, e.Th.R.Fg2, i18n.T("You have no playlists yet. Create one above."))))
 	default:
 		children = append(children, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 			gtx.Constraints.Max.Y = min(gtx.Constraints.Max.Y, gtx.Dp(280))
@@ -309,12 +310,12 @@ func (d *AddToPlaylistDialog) Layout(gtx layout.Context, e *env.Env) layout.Dime
 	if d.cancel.Clicked(gtx) {
 		d.Open = false
 	}
-	d.cancel.Kind, d.cancel.Label = kit.PlaqueQuiet, "Cancel"
+	d.cancel.Kind, d.cancel.Label = kit.PlaqueQuiet, i18n.T("Cancel")
 	d.dialog.Open = d.Open
 	d.dialog.Width = dialogWidth
-	title := "Add to playlist"
+	title := i18n.T("Add to playlist")
 	if d.createOnly {
-		title = "New playlist"
+		title = i18n.T("New playlist")
 	}
 	dims := d.dialog.Layout(gtx, e.Th.Theme, title,
 		func(gtx layout.Context) layout.Dimensions { return d.body(gtx, e) },
@@ -365,7 +366,7 @@ func playlistTitle(page *model.PlaylistPage) string {
 	if page != nil && page.Title != nil && strings.TrimSpace(*page.Title) != "" {
 		return strings.TrimSpace(*page.Title)
 	}
-	return "Playlist"
+	return i18n.T("Playlist")
 }
 
 func (d *EditPlaylistDialog) initialize() {
@@ -389,7 +390,7 @@ func (d *EditPlaylistDialog) savePlaylist(e *env.Env) {
 	id := currentPlaylistID(e)
 	name := strings.TrimSpace(d.title.Text())
 	if name == "" {
-		d.title.Error = "Name this playlist"
+		d.title.Error = i18n.T("Name this playlist")
 		return
 	}
 	d.title.Error = ""
@@ -414,7 +415,7 @@ func (d *EditPlaylistDialog) savePlaylist(e *env.Env) {
 			d.Page.Privacy = &privacy
 		}
 		if e.Toast != nil {
-			e.Toast("Playlist saved", env.ToastSuccess)
+			e.Toast(i18n.T("Playlist saved"), env.ToastSuccess)
 		}
 		d.Open = false
 		d.dialog.Open = false
@@ -436,16 +437,16 @@ func (d *EditPlaylistDialog) changeCover(e *env.Env) {
 			d.Page.Thumbnail = result.Thumbnail
 		}
 		if e.Toast != nil {
-			e.Toast("Playlist cover changed", env.ToastSuccess)
+			e.Toast(i18n.T("Playlist cover changed"), env.ToastSuccess)
 		}
 	})
 }
 
 func deleteConfirmCopy(id, name string) (title, body, proof string) {
 	if !strings.HasPrefix(id, model.LocalPlaylistPrefix) {
-		return "Delete this playlist?", "This removes it from your account. It can't be undone.", ""
+		return i18n.T("Delete this playlist?"), i18n.T("This removes it from your account. It can't be undone."), ""
 	}
-	return "Delete playlist", "This deletes " + name + " and removes it from your library.", name
+	return i18n.T("Delete playlist"), i18n.Tf("This deletes %s and removes it from your library.", name), name
 }
 
 func (d *EditPlaylistDialog) deletePlaylist(e *env.Env) {
@@ -455,7 +456,7 @@ func (d *EditPlaylistDialog) deletePlaylist(e *env.Env) {
 	name := playlistTitle(d.Page)
 	id := currentPlaylistID(e)
 	title, body, proof := deleteConfirmCopy(id, name)
-	e.Confirm(title, body, "Delete", proof, func() {
+	e.Confirm(title, body, i18n.T("Delete"), proof, func() {
 		act.Call[protocol.Null](e, protocol.MethodDeletePlaylist, protocol.PlaylistIDParams{PlaylistID: id}, func(_ protocol.Null, err error) {
 			if err != nil {
 				if e.Toast != nil {
@@ -464,7 +465,7 @@ func (d *EditPlaylistDialog) deletePlaylist(e *env.Env) {
 				return
 			}
 			if e.Toast != nil {
-				e.Toast(name+" deleted", env.ToastSuccess)
+				e.Toast(i18n.Tf("%s deleted", name), env.ToastSuccess)
 			}
 			d.Open = false
 			d.dialog.Open = false
@@ -476,9 +477,9 @@ func (d *EditPlaylistDialog) deletePlaylist(e *env.Env) {
 }
 
 func (d *EditPlaylistDialog) body(gtx layout.Context, e *env.Env) layout.Dimensions {
-	d.title.Label, d.title.Placeholder = "Title", "Playlist title"
-	d.description.Label, d.description.Placeholder = "Description", "Describe this playlist"
-	d.public.Label = "Public playlist"
+	d.title.Label, d.title.Placeholder = i18n.T("Title"), i18n.T("Playlist title")
+	d.description.Label, d.description.Placeholder = i18n.T("Description"), i18n.T("Describe this playlist")
+	d.public.Label = i18n.T("Public playlist")
 	return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 			look.EditKeys(gtx, &d.title.Editor)
@@ -511,13 +512,13 @@ func (d *EditPlaylistDialog) Layout(gtx layout.Context, e *env.Env) layout.Dimen
 	if d.cancel.Clicked(gtx) {
 		d.Open = false
 	}
-	d.delete.Kind, d.delete.Icon, d.delete.Label = kit.PlaqueDangerLine, look.Icon.Remove, "Delete"
-	d.cover.Kind, d.cover.Icon, d.cover.Label = kit.PlaqueQuiet, look.Icon.Album, "Change cover"
-	d.cancel.Kind, d.cancel.Label = kit.PlaqueQuiet, "Cancel"
-	d.save.Kind, d.save.Label = kit.PlaqueGold, "Save"
+	d.delete.Kind, d.delete.Icon, d.delete.Label = kit.PlaqueDangerLine, look.Icon.Remove, i18n.T("Delete")
+	d.cover.Kind, d.cover.Icon, d.cover.Label = kit.PlaqueQuiet, look.Icon.Album, i18n.T("Change cover")
+	d.cancel.Kind, d.cancel.Label = kit.PlaqueQuiet, i18n.T("Cancel")
+	d.save.Kind, d.save.Label = kit.PlaqueGold, i18n.T("Save")
 	d.dialog.Open = d.Open
 	d.dialog.Width = dialogEditorWidth
-	dims := d.dialog.Layout(gtx, e.Th.Theme, "Edit playlist",
+	dims := d.dialog.Layout(gtx, e.Th.Theme, i18n.T("Edit playlist"),
 		func(gtx layout.Context) layout.Dimensions { return d.body(gtx, e) },
 		look.DialogActions(func(gtx layout.Context) layout.Dimensions { return d.delete.Layout(gtx, e.Th.Theme) }, func(gtx layout.Context) layout.Dimensions { return d.cover.Layout(gtx, e.Th.Theme) }, func(gtx layout.Context) layout.Dimensions { return d.cancel.Layout(gtx, e.Th.Theme) }, func(gtx layout.Context) layout.Dimensions { return d.save.Layout(gtx, e.Th.Theme) }))
 	if d.dialog.Closed() {

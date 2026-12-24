@@ -18,6 +18,7 @@ import (
 	"github.com/ryoku-dev/ryotunes/internal/client/state"
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/env"
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/look"
+	"github.com/ryoku-dev/ryotunes/internal/i18n"
 	"github.com/ryoku-dev/ryotunes/internal/model"
 	"github.com/ryoku-dev/ryotunes/internal/protocol"
 )
@@ -57,7 +58,7 @@ type seekTimeKey struct {
 func (s *Seek) Layout(gtx layout.Context, e *env.Env, snapshot state.State, track model.Track) layout.Dimensions {
 	s.Reconcile(gtx, e, snapshot, track.VideoID)
 	if model.ProviderOf(track.VideoID) == model.ProviderRadio {
-		return layout.Center.Layout(gtx, kit.Claim(e.Th.Theme, palette.Alive, "Live"))
+		return layout.Center.Layout(gtx, kit.Claim(e.Th.Theme, palette.Alive, i18n.T("Live")))
 	}
 	duration := PlaybackDuration(snapshot.Playback.Duration, track.Duration)
 	known := duration > 0
@@ -106,7 +107,7 @@ func (s *Seek) layoutWait(gtx layout.Context, e *env.Env) layout.Dimensions {
 	record := op.Record(gtx.Ops)
 	size := s.scrub.Layout(gtx.Disabled(), e.Th, 0, look.ScrubberStyle{Fill: e.Th.R.Fg2}).Size
 	record.Stop()
-	semantic.DescriptionOp("Loading").Add(gtx.Ops)
+	semantic.DescriptionOp(i18n.T("Loading")).Add(gtx.Ops)
 	blade := gtx
 	blade.Constraints = layout.Constraints{Max: image.Pt(size.X, size.Y)}
 	record = op.Record(gtx.Ops)

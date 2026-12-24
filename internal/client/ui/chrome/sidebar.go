@@ -14,6 +14,7 @@ import (
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/env"
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/look"
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/widgets"
+	"github.com/ryoku-dev/ryotunes/internal/i18n"
 	"github.com/ryoku-dev/ryotunes/internal/model"
 	"github.com/ryoku-dev/ryotunes/internal/protocol"
 )
@@ -91,7 +92,7 @@ func (sidebar *Sidebar) finishLoad(e *env.Env, request uint64, err error) {
 	}
 	sidebar.loading = false
 	if err != nil && e.Toast != nil {
-		e.Toast(sidebarLoadFailed, env.ToastError)
+		e.Toast(i18n.Word(sidebarLoadFailed), env.ToastError)
 	}
 }
 
@@ -126,7 +127,7 @@ func (sidebar *Sidebar) refresh(e *env.Env, snapshot state.State) {
 		if pending == 0 {
 			sidebar.finishLoad(e, request, err)
 		} else if err != nil && e.Toast != nil {
-			e.Toast(sidebarLoadFailed, env.ToastError)
+			e.Toast(i18n.Word(sidebarLoadFailed), env.ToastError)
 		}
 	}
 	act.Call[[]model.BrowseItem](e, protocol.MethodGetLibrary, protocol.Null{}, func(items []model.BrowseItem, err error) {
@@ -340,11 +341,14 @@ func sidebarAlbumArtist(item model.BrowseItem) string {
 	return name
 }
 
-func sidebarSongsSuffix(count int) string {
+// sidebarSongs is the translated song count as spans, so the number keeps its face.
+func sidebarSongs(e *env.Env, count int) []kit.Span {
+	sentence := i18n.T("%s songs")
 	if count == 1 {
-		return " song"
+		sentence = i18n.T("%s song")
 	}
-	return " songs"
+	before, after, _ := strings.Cut(sentence, "%s")
+	return []kit.Span{{Text: before}, {Text: widgets.Count(count), Mono: e.Th.Engraved()}, {Text: after}}
 }
 
 // sidebarCaption is a leaf's second line in caption, fg3 (fg2 on the open page's line).
@@ -358,13 +362,10 @@ func sidebarCaption(e *env.Env, item sidebarCollection, likedCount int, selected
 			return func(layout.Context) layout.Dimensions { return layout.Dimensions{} }
 		}
 		if likedCount == 0 {
-			return kit.Text(e.Th.Theme, e.Th.T.Caption, ink, "No songs yet")
+			return kit.Text(e.Th.Theme, e.Th.T.Caption, ink, i18n.T("No songs yet"))
 		}
 		return func(gtx layout.Context) layout.Dimensions {
-			return kit.Sentence(gtx, e.Th.Theme, e.Th.T.Caption, ink, []kit.Span{
-				{Text: widgets.Count(likedCount), Mono: e.Th.Engraved()},
-				{Text: sidebarSongsSuffix(likedCount)},
-			})
+			return kit.Sentence(gtx, e.Th.Theme, e.Th.T.Caption, ink, sidebarSongs(e, likedCount))
 		}
 	}
 	kind := sidebarCollectionKind(item.card)
@@ -372,19 +373,15 @@ func sidebarCaption(e *env.Env, item sidebarCollection, likedCount int, selected
 	case "Playlist":
 		if count, ok := sidebarCardCount(item.card); ok {
 			return func(gtx layout.Context) layout.Dimensions {
-				return kit.Sentence(gtx, e.Th.Theme, e.Th.T.Caption, ink, []kit.Span{
-					{Text: "Playlist · "},
-					{Text: widgets.Count(count), Mono: e.Th.Engraved()},
-					{Text: sidebarSongsSuffix(count)},
-				})
+				return kit.Sentence(gtx, e.Th.Theme, e.Th.T.Caption, ink, append([]kit.Span{{Text: i18n.T("Playlist · ")}}, sidebarSongs(e, count)...))
 			}
 		}
 	case "Album":
 		if artist := sidebarAlbumArtist(item.card); artist != "" {
-			return kit.Text(e.Th.Theme, e.Th.T.Caption, ink, "Album · "+artist)
+			return kit.Text(e.Th.Theme, e.Th.T.Caption, ink, i18n.Tf("Album · %s", artist))
 		}
 	}
-	return kit.Text(e.Th.Theme, e.Th.T.Caption, ink, kind)
+	return kit.Text(e.Th.Theme, e.Th.T.Caption, ink, i18n.Word(kind))
 }
 
 // layoutCollectionArt draws a leaf's cover size pixels square; Liked songs is the

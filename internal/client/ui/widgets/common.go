@@ -12,6 +12,7 @@ import (
 	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/kit"
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/env"
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/look"
+	"github.com/ryoku-dev/ryotunes/internal/i18n"
 	"github.com/ryoku-dev/ryotunes/internal/model"
 )
 
@@ -48,8 +49,9 @@ func RuledHead(gtx layout.Context, e *env.Env, title, mark string, trailing layo
 		}
 		end -= markWidth
 	}
-	if !th.Engraved() && mark != "" {
-		// the mark gives way where the title would lose letters
+	if (!th.Engraved() || len(i18n.Table()) > 0) && mark != "" {
+		// the mark gives way where the title would lose letters (engraved heads
+		// have room for the English ones)
 		record := op.Record(gtx.Ops)
 		need := kit.Label{Style: th.T.Section, MaxLines: 1}.Layout(gtx, th.Theme, title).Size.X
 		record.Stop()
@@ -112,15 +114,15 @@ func browseKind(item model.BrowseItem) string {
 	kind := strings.ToLower(strings.TrimSpace(item.Kind))
 	switch kind {
 	case "song", "track", "video":
-		return "Song"
+		return i18n.T("Song")
 	case "album", "single", "ep":
-		return "Album"
+		return i18n.T("Album")
 	case "artist", "channel", "user":
-		return "Artist"
+		return i18n.T("Artist")
 	case "playlist", "mix":
-		return "Playlist"
+		return i18n.T("Playlist")
 	case "station", "radio":
-		return "Station"
+		return i18n.T("Station")
 	default:
 		if kind == "" {
 			return ""

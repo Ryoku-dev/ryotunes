@@ -16,6 +16,7 @@ import (
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/look"
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/sheet"
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/widgets"
+	"github.com/ryoku-dev/ryotunes/internal/i18n"
 	"github.com/ryoku-dev/ryotunes/internal/model"
 )
 
@@ -135,7 +136,7 @@ func (p *page) Masthead() (part, partGloss string, progress float32) {
 	return "", "", p.scroll.Progress()
 }
 
-func (p *page) Title() string { return "Home" }
+func (p *page) Title() string { return i18n.T("Home") }
 
 func (p *page) Refresh(e *env.Env) {
 	p.sessionKey = homeSession(e.Store.Snapshot())
@@ -221,15 +222,15 @@ func (p *page) reset(session homeSessionKey) {
 func (p *page) headerLayout(e *env.Env, snapshot state.State) layout.Widget {
 	provider := look.ProviderName(snapshot.Provider)
 	signedIn := providerSignedIn(snapshot)
-	proof := "Picked from " + provider + " for you"
+	proof := i18n.Tf("Picked from %s for you", provider)
 	if !signedIn {
-		proof = "Sign in to shape your " + provider + " home"
+		proof = i18n.Tf("Sign in to shape your %s home", provider)
 	}
 	var trailing layout.Widget
 	if !signedIn {
 		trailing = func(gtx layout.Context) layout.Dimensions {
 			p.signIn.Kind = kit.PlaqueLine
-			p.signIn.Label = "Sign in"
+			p.signIn.Label = i18n.T("Sign in")
 			p.signIn.Small = true
 			dimensions := p.signIn.Layout(gtx, e.Th.Theme)
 			if p.signIn.Clicked(gtx) {
@@ -249,15 +250,15 @@ func greeting(hour int, name *string) string {
 	var text string
 	switch {
 	case hour >= 0 && hour < 4:
-		text = "Still up"
+		text = i18n.T("Still up")
 	case hour < 12:
-		text = "Good morning"
+		text = i18n.T("Good morning")
 	case hour < 17:
-		text = "Good afternoon"
+		text = i18n.T("Good afternoon")
 	case hour < 21:
-		text = "Good evening"
+		text = i18n.T("Good evening")
 	default:
-		text = "Good night"
+		text = i18n.T("Good night")
 	}
 	if name != nil && strings.TrimSpace(*name) != "" {
 		text += ", " + strings.TrimSpace(*name)

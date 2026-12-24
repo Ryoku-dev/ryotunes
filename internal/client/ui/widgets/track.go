@@ -25,6 +25,7 @@ import (
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/act"
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/env"
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/look"
+	"github.com/ryoku-dev/ryotunes/internal/i18n"
 	"github.com/ryoku-dev/ryotunes/internal/model"
 )
 
@@ -347,7 +348,7 @@ func (t *TrackTable) Header(gtx layout.Context, e *env.Env, opts TrackTableOpts)
 	headerCell(gtx, e, 0, spec.index, height, "#", text.Middle)
 	x := spec.index
 	title := max(0, size.X-fixed)
-	headerCell(gtx, e, x, title, height, "Title", text.Start)
+	headerCell(gtx, e, x, title, height, i18n.T("Title"), text.Start)
 	x += title
 	columns := [...]struct {
 		show  bool
@@ -355,11 +356,11 @@ func (t *TrackTable) Header(gtx layout.Context, e *env.Env, opts TrackTableOpts)
 		name  string
 		align text.Alignment
 	}{
-		{spec.showArtist, spec.artist, "Artist", text.Start},
-		{spec.showAlbum, spec.album, "Album", text.Start},
-		{spec.showPlays, spec.plays, "Plays", text.End},
-		{spec.showAdded, spec.added, "Added", text.Start},
-		{spec.showLength, spec.length, "Length", text.End},
+		{spec.showArtist, spec.artist, i18n.T("Artist"), text.Start},
+		{spec.showAlbum, spec.album, i18n.T("Album"), text.Start},
+		{spec.showPlays, spec.plays, i18n.T("Plays"), text.End},
+		{spec.showAdded, spec.added, i18n.T("Added"), text.Start},
+		{spec.showLength, spec.length, i18n.T("Length"), text.End},
 	}
 	for _, column := range columns {
 		if !column.show {
@@ -702,7 +703,7 @@ func (t *TrackTable) rowContent(gtx layout.Context, e *env.Env, row *trackRow, i
 			row.more.Small = true
 			row.more.Kind = kit.PlaqueQuiet
 			row.more.Icon = look.Icon.More
-			row.more.Description = "More actions"
+			row.more.Description = i18n.T("More actions")
 			return layout.Center.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 				return row.more.Layout(gtx, e.Th.Theme)
 			})

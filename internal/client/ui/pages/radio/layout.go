@@ -13,6 +13,7 @@ import (
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/look"
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/sheet"
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/widgets"
+	"github.com/ryoku-dev/ryotunes/internal/i18n"
 	"github.com/ryoku-dev/ryotunes/internal/model"
 )
 
@@ -45,10 +46,10 @@ func (p *Page) Layout(gtx layout.Context, e *env.Env) layout.Dimensions {
 			if p.selected > 0 {
 				p.header.Part = radioFilters[p.selected]
 			}
-			p.strip.Set(0, "Stations", len(p.stations), false)
-			p.strip.Set(1, "Favourites", len(favouriteStations(snapshot.Personal, nil)), false)
+			p.strip.Set(0, i18n.T("Stations"), len(p.stations), false)
+			p.strip.Set(1, i18n.T("Favourites"), len(favouriteStations(snapshot.Personal, nil)), false)
 			p.header.Specs = p.strip.Specs(e.Th, p.loaded)
-			return p.header.Layout(gtx, e, "Radio", "Live stations from around the world.", nil)
+			return p.header.Layout(gtx, e, i18n.T("Radio"), i18n.T("Live stations from around the world."), nil)
 		},
 		p.controls(e),
 	}
@@ -107,7 +108,7 @@ func (p *Page) Masthead() (part, partGloss string, progress float32) {
 
 func (p *Page) controls(e *env.Env) layout.Widget {
 	return func(gtx layout.Context) layout.Dimensions {
-		p.filters.Labels = radioFilters
+		p.filters.Labels = i18n.Words(radioFilters)
 		p.filters.Selected = p.selected
 		filters := func(gtx layout.Context) layout.Dimensions { return p.filters.Layout(gtx, e.Th) }
 		field := func(gtx layout.Context) layout.Dimensions {
@@ -153,7 +154,7 @@ func (p *Page) groups(personal state.Personal, query string) []stationGroup {
 			key = firstGenre(station.Tags)
 		}
 		if key == "" {
-			key = "Other"
+			key = i18n.T("Other")
 		}
 		by[key] = append(by[key], station)
 	}
@@ -313,28 +314,28 @@ func (p *Page) tile(station model.RadioStation) *stationTile {
 func (p *Page) empty(e *env.Env) layout.Widget {
 	switch p.selected {
 	case 1:
-		return widgets.EmptyState(e, look.Icon.HeartOutline, "No favourite stations", "Hover a station and choose the heart to keep it here.")
+		return widgets.EmptyState(e, look.Icon.HeartOutline, i18n.T("No favourite stations"), i18n.T("Hover a station and choose the heart to keep it here."))
 	case 2:
-		return widgets.EmptyState(e, look.Icon.Radio, "No recent stations", "Stations you play show here.")
+		return widgets.EmptyState(e, look.Icon.Radio, i18n.T("No recent stations"), i18n.T("Stations you play show here."))
 	default:
-		return widgets.EmptyState(e, look.Icon.Radio, "No stations found.", "Try a shorter station name or another catalogue view.")
+		return widgets.EmptyState(e, look.Icon.Radio, i18n.T("No stations found."), i18n.T("Try a shorter station name or another catalogue view."))
 	}
 }
 
 func (p *Page) footer(e *env.Env) layout.Widget {
 	switch {
 	case p.moreErr != "":
-		p.moreTry.Kind, p.moreTry.Label, p.moreTry.Icon, p.moreTry.Small = kit.PlaqueQuiet, "Retry", look.Icon.Refresh, true
+		p.moreTry.Kind, p.moreTry.Label, p.moreTry.Icon, p.moreTry.Small = kit.PlaqueQuiet, i18n.T("Retry"), look.Icon.Refresh, true
 		return func(gtx layout.Context) layout.Dimensions {
 			return layout.Flex{Axis: layout.Horizontal, Alignment: layout.Middle}.Layout(gtx,
-				layout.Flexed(1, kit.Text(e.Th.Theme, e.Th.T.Detail, e.Th.R.Jasper, "More stations did not load. "+p.moreErr)),
+				layout.Flexed(1, kit.Text(e.Th.Theme, e.Th.T.Detail, e.Th.R.Jasper, i18n.Tf("More stations did not load. %s", p.moreErr))),
 				layout.Rigid(layout.Spacer{Width: e.Th.Sp.S3}.Layout),
 				layout.Rigid(func(gtx layout.Context) layout.Dimensions { return p.moreTry.Layout(gtx, e.Th.Theme) }),
 			)
 		}
 	case p.more || p.hasMore:
 		return func(gtx layout.Context) layout.Dimensions {
-			return p.moreLine.Layout(gtx, e.Th, p.more, "Finding more stations")
+			return p.moreLine.Layout(gtx, e.Th, p.more, i18n.T("Finding more stations"))
 		}
 	default:
 		return nil

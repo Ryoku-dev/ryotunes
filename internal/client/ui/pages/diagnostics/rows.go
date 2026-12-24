@@ -10,6 +10,7 @@ import (
 	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/palette"
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/env"
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/look"
+	"github.com/ryoku-dev/ryotunes/internal/i18n"
 	"github.com/ryoku-dev/ryotunes/internal/model"
 )
 
@@ -37,11 +38,11 @@ func (r *logRow) layout(gtx layout.Context, e *env.Env, entry model.LogEntry) la
 func logLevel(level string) (palette.Tone, string, *widget.Icon) {
 	switch strings.ToLower(strings.TrimSpace(level)) {
 	case "error":
-		return palette.Failed, "Error", look.Icon.Close
+		return palette.Failed, i18n.T("Error"), look.Icon.Close
 	case "warn", "warning":
-		return palette.Attention, "Warning", look.Icon.Tune
+		return palette.Attention, i18n.T("Warning"), look.Icon.Tune
 	default:
-		return palette.Alive, "Info", look.Icon.Check
+		return palette.Alive, i18n.T("Info"), look.Icon.Check
 	}
 }
 

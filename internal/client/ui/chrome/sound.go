@@ -14,6 +14,7 @@ import (
 	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/kit"
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/env"
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/look"
+	"github.com/ryoku-dev/ryotunes/internal/i18n"
 	"github.com/ryoku-dev/ryotunes/internal/model"
 	"github.com/ryoku-dev/ryotunes/internal/protocol"
 )
@@ -57,45 +58,45 @@ func (sound *Sound) Layout(gtx layout.Context, e *env.Env) layout.Dimensions {
 			e.Overlays.Close(tag)
 		}
 	}
-	sound.presets.Labels = soundPresetLabels
+	sound.presets.Labels = i18n.Words(soundPresetLabels)
 	if index := soundPresetIndex(sound.target); index >= 0 {
 		sound.presets.Selected = index
 	}
 
 	changed := false
 	dimensions := layout.Flex{Axis: layout.Vertical}.Layout(gtx,
-		layout.Rigid(kit.Text(e.Th.Theme, e.Th.T.Section, e.Th.R.Fg, "Sound")),
+		layout.Rigid(kit.Text(e.Th.Theme, e.Th.T.Section, e.Th.R.Fg, i18n.T("Sound"))),
 		layout.Rigid(layout.Spacer{Height: 13}.Layout),
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 			return sound.presets.Layout(gtx, e.Th)
 		}),
 		layout.Rigid(layout.Spacer{Height: 21}.Layout),
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-			dims := soundSliderRow(gtx, e, "Tempo", fmt.Sprintf("%.2f×", sound.tempo.Value), &sound.tempo)
+			dims := soundSliderRow(gtx, e, i18n.T("Tempo"), fmt.Sprintf("%.2f×", sound.tempo.Value), &sound.tempo)
 			changed = changed || sound.tempo.Changed()
 			return dims
 		}),
 		layout.Rigid(layout.Spacer{Height: 8}.Layout),
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-			dims := soundSliderRow(gtx, e, "Pitch", signedInt(int(math.Round(float64(sound.pitch.Value))))+" st", &sound.pitch)
+			dims := soundSliderRow(gtx, e, i18n.T("Pitch"), signedInt(int(math.Round(float64(sound.pitch.Value))))+" st", &sound.pitch)
 			changed = changed || sound.pitch.Changed()
 			return dims
 		}),
 		layout.Rigid(layout.Spacer{Height: 8}.Layout),
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-			dims := soundSliderRow(gtx, e, "Reverb", percent(sound.reverb.Value), &sound.reverb)
+			dims := soundSliderRow(gtx, e, i18n.T("Reverb"), percent(sound.reverb.Value), &sound.reverb)
 			changed = changed || sound.reverb.Changed()
 			return dims
 		}),
 		layout.Rigid(layout.Spacer{Height: 8}.Layout),
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-			dims := soundSliderRow(gtx, e, "Bass", signedFloat(sound.bass.Value)+" dB", &sound.bass)
+			dims := soundSliderRow(gtx, e, i18n.T("Bass"), signedFloat(sound.bass.Value)+" dB", &sound.bass)
 			changed = changed || sound.bass.Changed()
 			return dims
 		}),
 		layout.Rigid(layout.Spacer{Height: 8}.Layout),
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-			dims := soundSliderRow(gtx, e, "Width", percent(sound.width.Value), &sound.width)
+			dims := soundSliderRow(gtx, e, i18n.T("Width"), percent(sound.width.Value), &sound.width)
 			changed = changed || sound.width.Changed()
 			return dims
 		}),
@@ -103,7 +104,7 @@ func (sound *Sound) Layout(gtx layout.Context, e *env.Env) layout.Dimensions {
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 			sound.reset.Kind = kit.PlaqueQuiet
 			sound.reset.Icon = look.Icon.Refresh
-			sound.reset.Label = "Reset"
+			sound.reset.Label = i18n.T("Reset")
 			sound.reset.Small = true
 			return sound.reset.Layout(gtx, e.Th.Theme)
 		}),
@@ -152,7 +153,7 @@ func (sound *Sound) layoutEqualizer(gtx layout.Context, e *env.Env, equalizer mo
 			return layout.Flex{Axis: layout.Horizontal, Alignment: layout.Middle}.Layout(gtx,
 				layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
 					return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
-						layout.Rigid(kit.Text(e.Th.Theme, e.Th.T.Label, e.Th.R.Fg, "Equalizer")),
+						layout.Rigid(kit.Text(e.Th.Theme, e.Th.T.Label, e.Th.R.Fg, i18n.T("Equalizer"))),
 						layout.Rigid(kit.Text(e.Th.Theme, e.Th.T.Caption, e.Th.R.Fg3, equalizerState(equalizer))),
 					)
 				}),
@@ -167,26 +168,26 @@ func (sound *Sound) layoutEqualizer(gtx layout.Context, e *env.Env, equalizer mo
 
 func equalizerState(equalizer model.Equalizer) string {
 	if !equalizer.Enabled {
-		return "Bypassed"
+		return i18n.T("Bypassed")
 	}
 	preset := equalizer.Preset
 	if preset == "" {
-		preset = "Custom"
+		preset = i18n.T("Custom")
 	}
-	return "On · " + preset
+	return i18n.Tf("On · %s", preset)
 }
 
 func (sound *Sound) configure() {
 	sound.tempo.Min, sound.tempo.Max, sound.tempo.Step = .25, 2, .05
-	sound.tempo.Label = "Tempo"
+	sound.tempo.Label = i18n.T("Tempo")
 	sound.pitch.Min, sound.pitch.Max, sound.pitch.Step = -12, 12, 1
-	sound.pitch.Label = "Pitch"
+	sound.pitch.Label = i18n.T("Pitch")
 	sound.reverb.Min, sound.reverb.Max, sound.reverb.Step = 0, 1, .01
-	sound.reverb.Label = "Reverb"
+	sound.reverb.Label = i18n.T("Reverb")
 	sound.bass.Min, sound.bass.Max, sound.bass.Step = -6, 12, .5
-	sound.bass.Label = "Bass"
+	sound.bass.Label = i18n.T("Bass")
 	sound.width.Min, sound.width.Max, sound.width.Step = 0, 1, .01
-	sound.width.Label = "Width"
+	sound.width.Label = i18n.T("Width")
 }
 
 func (sound *Sound) reconcile(e *env.Env) {

@@ -31,6 +31,7 @@ import (
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/share"
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/sheet"
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/widgets"
+	"github.com/ryoku-dev/ryotunes/internal/i18n"
 )
 
 // Page lists the saved cards. It looks at the folder at most once a second
@@ -53,7 +54,7 @@ type Page struct {
 func New(r env.Route) env.Page { return &Page{route: r, byPath: map[string]*card{}} }
 
 // Title returns the page title.
-func (p *Page) Title() string { return "Collection" }
+func (p *Page) Title() string { return i18n.T("Collection") }
 
 // Refresh reads the folder again (Ctrl R).
 func (p *Page) Refresh(*env.Env) { p.looked, p.seen = time.Time{}, time.Time{} }
@@ -217,8 +218,8 @@ func (p *Page) Layout(gtx layout.Context, e *env.Env) layout.Dimensions {
 				})
 			}
 			if len(p.cards) == 0 {
-				return widgets.EmptyState(e, look.Icon.Share, "No cards yet",
-					"Choose Share card on a song, or on the player, and save it. Your cards show here.")(gtx)
+				return widgets.EmptyState(e, look.Icon.Share, i18n.T("No cards yet"),
+					i18n.T("Choose Share card on a song, or on the player, and save it. Your cards show here."))(gtx)
 			}
 			bottom := unit.Dp(21)
 			if index == count-1 {
@@ -234,8 +235,8 @@ func (p *Page) Layout(gtx layout.Context, e *env.Env) layout.Dimensions {
 
 func (p *Page) layoutHeader(gtx layout.Context, e *env.Env) layout.Dimensions {
 	p.header.Place = sheet.Collection
-	p.folder.Kind, p.folder.Icon, p.folder.Label = kit.PlaqueQuiet, look.Icon.Folder, "Open folder"
-	return p.header.Layout(gtx, e, "Collection", "The cards you made of your songs, ready to post again.",
+	p.folder.Kind, p.folder.Icon, p.folder.Label = kit.PlaqueQuiet, look.Icon.Folder, i18n.T("Open folder")
+	return p.header.Layout(gtx, e, i18n.T("Collection"), i18n.T("The cards you made of your songs, ready to post again."),
 		func(gtx layout.Context) layout.Dimensions { return p.folder.Layout(gtx, e.Th.Theme) })
 }
 
@@ -268,12 +269,12 @@ func (p *Page) layoutCard(gtx layout.Context, e *env.Env, c *card) layout.Dimens
 				e.Toast(err.Error(), env.ToastError)
 				return
 			}
-			e.Toast("Copied. Paste it in a chat or a post.", env.ToastSuccess)
+			e.Toast(i18n.T("Copied. Paste it in a chat or a post."), env.ToastSuccess)
 		})
 	}
 	if c.remove.Clicked(gtx) && e.Confirm != nil {
 		path := c.path
-		e.Confirm("Delete this card?", "Its file goes from Pictures/Ryotunes. The song stays in your library.", "Delete", "", func() {
+		e.Confirm(i18n.T("Delete this card?"), i18n.T("Its file goes from Pictures/Ryotunes. The song stays in your library."), i18n.T("Delete"), "", func() {
 			if err := os.Remove(path); err != nil {
 				e.Toast(err.Error(), env.ToastError)
 			}
@@ -290,8 +291,8 @@ func (p *Page) layoutCard(gtx layout.Context, e *env.Env, c *card) layout.Dimens
 	words := op.Offset(image.Pt(0, plate.Dy()+gtx.Dp(13))).Push(gtx.Ops)
 	text := gtx
 	text.Constraints = layout.Constraints{Max: image.Pt(width, gtx.Constraints.Max.Y)}
-	c.copy.Kind, c.copy.Icon, c.copy.Description, c.copy.Small = kit.PlaqueQuiet, look.Icon.Share, "Copy", true
-	c.remove.Kind, c.remove.Icon, c.remove.Description, c.remove.Small = kit.PlaqueQuiet, look.Icon.Close, "Delete", true
+	c.copy.Kind, c.copy.Icon, c.copy.Description, c.copy.Small = kit.PlaqueQuiet, look.Icon.Share, i18n.T("Copy"), true
+	c.remove.Kind, c.remove.Icon, c.remove.Description, c.remove.Small = kit.PlaqueQuiet, look.Icon.Close, i18n.T("Delete"), true
 	meta := c.kind.Name()
 	if c.shape != "" && c.kind != share.GIF {
 		meta = strings.ToLower(meta)
@@ -354,7 +355,7 @@ func (p *Page) layoutPlate(gtx layout.Context, e *env.Env, c *card, plate image.
 func start(e *env.Env, name string, args ...string) {
 	cmd := exec.Command(name, args...)
 	if err := cmd.Start(); err != nil {
-		e.Toast("Opening needs "+name+".", env.ToastError)
+		e.Toast(i18n.Tf("Opening needs %s.", name), env.ToastError)
 		return
 	}
 	go func() { _ = cmd.Wait() }()

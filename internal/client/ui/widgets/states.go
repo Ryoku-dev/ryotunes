@@ -14,6 +14,7 @@ import (
 	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/kit"
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/env"
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/look"
+	"github.com/ryoku-dev/ryotunes/internal/i18n"
 )
 
 // LoadingShape selects the shape a wait keeps for the content it stands for.
@@ -129,7 +130,7 @@ func workLine(gtx layout.Context, e *env.Env, clock *waitClock, elapsed time.Dur
 		if clock.back.Clicked(gtx) {
 			e.Nav.Back()
 		}
-		clock.back.Kind, clock.back.Small, clock.back.Label = kit.PlaqueQuiet, true, "Go back"
+		clock.back.Kind, clock.back.Small, clock.back.Label = kit.PlaqueQuiet, true, i18n.T("Go back")
 		height += gtx.Dp(13)
 		offset = op.Offset(image.Pt(0, height)).Push(gtx.Ops)
 		back := clock.back.Layout(gtx, th.Theme)
@@ -143,9 +144,9 @@ func workLine(gtx layout.Context, e *env.Env, clock *waitClock, elapsed time.Dur
 // waitWord is the word a wait says.
 func waitWord(shape LoadingShape) string {
 	if shape == LoadingTable {
-		return "Loading the tracks"
+		return i18n.T("Loading the tracks")
 	}
-	return "Loading"
+	return i18n.T("Loading")
 }
 
 // loadingTable keeps eight rows' height; after the quiet second their vein
@@ -328,11 +329,11 @@ func Failed(e *env.Env, message string, retry *kit.Plaque) layout.Widget {
 		if retry != nil {
 			retry.Kind = kit.PlaqueQuiet
 			if retry.Label == "" {
-				retry.Label = "Retry"
+				retry.Label = i18n.T("Retry")
 			}
 			actions = []*kit.Plaque{retry}
 		}
-		return stateCopy(gtx, e, nil, "This page did not load", message, true, actions)
+		return stateCopy(gtx, e, nil, i18n.T("This page did not load"), message, true, actions)
 	})
 }
 

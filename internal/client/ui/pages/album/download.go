@@ -1,10 +1,9 @@
 package album
 
 import (
-	"fmt"
-
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/act"
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/env"
+	"github.com/ryoku-dev/ryotunes/internal/i18n"
 	"github.com/ryoku-dev/ryotunes/internal/model"
 	"github.com/ryoku-dev/ryotunes/internal/protocol"
 )
@@ -14,12 +13,12 @@ func (p *Page) confirmDownload(e *env.Env) {
 		return
 	}
 	e.Confirm(
-		"Download album?",
-		"This queues every available track in "+p.Title()+". Tracks already saved are left alone.",
-		"Download",
+		i18n.T("Download album?"),
+		i18n.Tf("This queues every available track in %s. Tracks already saved are left alone.", i18n.Name(p.Title())),
+		i18n.T("Download"),
 		"",
 		func() {
-			e.Toast("Preparing "+p.Title()+" downloads…", env.ToastInfo)
+			e.Toast(i18n.Tf("Preparing %s downloads…", i18n.Name(p.Title())), env.ToastInfo)
 			p.collectDownloads(e, append([]model.Track(nil), p.page.Items...), p.page.Continuation, make(map[string]struct{}))
 		},
 	)
@@ -31,13 +30,13 @@ func (p *Page) collectDownloads(e *env.Env, items []model.Track, token *string, 
 		return
 	}
 	if _, repeated := seen[*token]; repeated {
-		e.Toast("Pagination repeated; no downloads were added.", env.ToastError)
+		e.Toast(i18n.T("Pagination repeated; no downloads were added."), env.ToastError)
 		return
 	}
 	seen[*token] = struct{}{}
 	act.Call[model.PlaylistTracksPage](e, protocol.MethodGetPlaylistMore, protocol.TokenParams{Token: *token}, func(more model.PlaylistTracksPage, err error) {
 		if err != nil {
-			e.Toast("Could not download "+p.Title(), env.ToastError)
+			e.Toast(i18n.Tf("Could not download %s", i18n.Name(p.Title())), env.ToastError)
 			return
 		}
 		items = append(items, more.Items...)
@@ -61,21 +60,21 @@ func (p *Page) enqueueDownloads(e *env.Env, items []model.Track) {
 	}
 	act.Call[model.DownloadCollectionResult](e, protocol.MethodEnqueueCollection, protocol.EnqueueCollectionParams{Entries: entries}, func(result model.DownloadCollectionResult, err error) {
 		if err != nil {
-			e.Toast("Could not download "+p.Title(), env.ToastError)
+			e.Toast(i18n.Tf("Could not download %s", i18n.Name(p.Title())), env.ToastError)
 			return
 		}
 		if result.Added == 0 {
-			e.Toast("Nothing new to download", env.ToastInfo)
+			e.Toast(i18n.T("Nothing new to download"), env.ToastInfo)
 			return
 		}
-		message := fmt.Sprintf("%s added · %d already saved · %d unavailable", trackCount(result.Added), result.AlreadyDownloaded, result.Skipped)
+		message := i18n.Tf("%s added · %d already saved · %d unavailable", trackCount(result.Added), result.AlreadyDownloaded, result.Skipped)
 		e.Toast(message, env.ToastSuccess)
 	})
 }
 
 func trackCount(n int) string {
 	if n == 1 {
-		return "1 track"
+		return i18n.T("1 track")
 	}
-	return fmt.Sprintf("%d tracks", n)
+	return i18n.Tf("%d tracks", n)
 }

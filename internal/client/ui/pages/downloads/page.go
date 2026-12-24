@@ -8,6 +8,7 @@ import (
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/pages/pagesheet"
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/sheet"
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/widgets"
+	"github.com/ryoku-dev/ryotunes/internal/i18n"
 )
 
 // Page is the retained downloads queue and history surface.
@@ -42,4 +43,4 @@ func New(r env.Route) env.Page {
 }
 
 // Title returns the page title.
-func (p *Page) Title() string { return "Downloads" }
+func (p *Page) Title() string { return i18n.T("Downloads") }

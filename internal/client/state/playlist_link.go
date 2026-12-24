@@ -1,6 +1,7 @@
 package state
 
 import (
+	"github.com/ryoku-dev/ryotunes/internal/i18n"
 	"net/url"
 	"regexp"
 	"strings"
@@ -36,7 +37,7 @@ func ParsePlaylistLink(input string) PlaylistLink {
 		return playlistLinkFailure("empty", "")
 	}
 	if len(text) > 4096 {
-		return playlistLinkFailure("invalid", "That link is too long.")
+		return playlistLinkFailure("invalid", i18n.T("That link is too long."))
 	}
 
 	rest := text
@@ -46,10 +47,10 @@ func ParsePlaylistLink(input string) PlaylistLink {
 		bareHostPort := strings.Contains(scheme, ".") && leadingDecimal(afterColon)
 		if !bareHostPort {
 			if scheme != "http" && scheme != "https" {
-				return playlistLinkFailure("scheme", "Only http and https links are supported.")
+				return playlistLinkFailure("scheme", i18n.T("Only http and https links are supported."))
 			}
 			if !strings.HasPrefix(afterColon, "//") {
-				return playlistLinkFailure("invalid", "That does not look like a link.")
+				return playlistLinkFailure("invalid", i18n.T("That does not look like a link."))
 			}
 			rest = afterColon[2:]
 		}
@@ -61,21 +62,21 @@ func ParsePlaylistLink(input string) PlaylistLink {
 		authority, tail = rest[:cut], rest[cut:]
 	}
 	if strings.Contains(authority, "@") {
-		return playlistLinkFailure("invalid", "Paste a public share link without login details.")
+		return playlistLinkFailure("invalid", i18n.T("Paste a public share link without login details."))
 	}
 	host := strings.ToLower(authority)
 	if colon := strings.LastIndexByte(host, ':'); colon >= 0 {
 		port := host[colon+1:]
 		if port == "" || strings.Trim(port, "0123456789") != "" {
-			return playlistLinkFailure("invalid", "That does not look like a link.")
+			return playlistLinkFailure("invalid", i18n.T("That does not look like a link."))
 		}
 		host = host[:colon]
 	}
 	if host == "" || !hostPattern.MatchString(host) {
-		return playlistLinkFailure("invalid", "That does not look like a link.")
+		return playlistLinkFailure("invalid", i18n.T("That does not look like a link."))
 	}
 	if _, accepted := playlistHosts[host]; !accepted {
-		return playlistLinkFailure("host", "Only YouTube and YouTube Music links are supported.")
+		return playlistLinkFailure("host", i18n.T("Only YouTube and YouTube Music links are supported."))
 	}
 
 	if hash := strings.IndexByte(tail, '#'); hash >= 0 {
@@ -95,7 +96,7 @@ func ParsePlaylistLink(input string) PlaylistLink {
 			distinct[list] = struct{}{}
 		}
 		if len(distinct) > 1 {
-			return playlistLinkFailure("ambiguous", "This link points at more than one playlist.")
+			return playlistLinkFailure("ambiguous", i18n.T("This link points at more than one playlist."))
 		}
 		raw = lists[0]
 	} else if len(segments) > 1 && segments[0] == "browse" {
@@ -104,20 +105,20 @@ func ParsePlaylistLink(input string) PlaylistLink {
 		case strings.HasPrefix(browseID, "VL"):
 			raw = browseID
 		case strings.HasPrefix(browseID, "MPRE"):
-			return playlistLinkFailure("no-playlist", "That link is an album, not a playlist.")
+			return playlistLinkFailure("no-playlist", i18n.T("That link is an album, not a playlist."))
 		case strings.HasPrefix(browseID, "UC"):
-			return playlistLinkFailure("no-playlist", "That link is an artist, not a playlist.")
+			return playlistLinkFailure("no-playlist", i18n.T("That link is an artist, not a playlist."))
 		default:
-			return playlistLinkFailure("no-playlist", "That link is not a playlist.")
+			return playlistLinkFailure("no-playlist", i18n.T("That link is not a playlist."))
 		}
 	} else {
-		return playlistLinkFailure("no-playlist", "That link has no playlist, paste a playlist or a “Share playlist” link.")
+		return playlistLinkFailure("no-playlist", i18n.T("That link has no playlist, paste a playlist or a “Share playlist” link."))
 	}
 
 	raw = strings.TrimSpace(raw)
 	rawID := strings.TrimPrefix(raw, "VL")
 	if rawID == "" || len(rawID) > 256 || !playlistIDPattern.MatchString(rawID) {
-		return playlistLinkFailure("bad-id", "That does not look like a valid playlist id.")
+		return playlistLinkFailure("bad-id", i18n.T("That does not look like a valid playlist id."))
 	}
 	watch := (len(segments) == 1 && segments[0] == "watch" && len(params["v"]) != 0) || (host == "youtu.be" && len(segments) != 0)
 	return PlaylistLink{OK: true, ID: "VL" + rawID, RawID: rawID, Watch: watch}

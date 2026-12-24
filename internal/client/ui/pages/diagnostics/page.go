@@ -14,6 +14,7 @@ import (
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/pages/pagesheet"
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/sheet"
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/widgets"
+	"github.com/ryoku-dev/ryotunes/internal/i18n"
 	"github.com/ryoku-dev/ryotunes/internal/model"
 	"github.com/ryoku-dev/ryotunes/internal/protocol"
 )
@@ -66,7 +67,7 @@ func New(r env.Route) env.Page {
 }
 
 // Title returns the page title.
-func (p *Page) Title() string { return "Diagnostics" }
+func (p *Page) Title() string { return i18n.T("Diagnostics") }
 
 // Refresh reloads the current log query and handshake facts.
 func (p *Page) Refresh(e *env.Env) {

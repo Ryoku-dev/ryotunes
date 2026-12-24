@@ -11,6 +11,7 @@ import (
 	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/kit"
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/env"
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/look"
+	"github.com/ryoku-dev/ryotunes/internal/i18n"
 )
 
 // TopBar is the strip over the page pane on the window's paper: the sidebar toggle, back
@@ -150,20 +151,20 @@ func (top *TopBar) layoutNavigation(gtx layout.Context, e *env.Env, frame Frame,
 		if top.compactSearch {
 			return start
 		}
-		top.searchOpen.Kind, top.searchOpen.Icon, top.searchOpen.Description, top.searchOpen.Small = kit.PlaqueQuiet, look.Icon.Search, "Search", true
+		top.searchOpen.Kind, top.searchOpen.Icon, top.searchOpen.Description, top.searchOpen.Small = kit.PlaqueQuiet, look.Icon.Search, i18n.T("Search"), true
 		topBarAt(gtx, image.Rect(start, gtx.Dp(12), start+gtx.Dp(32), gtx.Dp(44)), func(gtx layout.Context) layout.Dimensions {
 			return top.searchOpen.Layout(gtx, e.Th.Theme)
 		})
 		return start + gtx.Dp(32)
 	}
-	tip := "Show sidebar · Ctrl B"
+	tip := i18n.T("Show sidebar · Ctrl B")
 	open := frame.SidebarSheet
 	if frame.Class == look.Expanded {
 		open = !e.Nav.SidebarCollapsed()
 		if open {
-			tip = "Collapse sidebar · Ctrl B"
+			tip = i18n.T("Collapse sidebar · Ctrl B")
 		} else {
-			tip = "Expand sidebar · Ctrl B"
+			tip = i18n.T("Expand sidebar · Ctrl B")
 		}
 	}
 	top.sidebar.Description, top.sidebar.Open = tip, open
@@ -175,8 +176,8 @@ func (top *TopBar) layoutNavigation(gtx layout.Context, e *env.Env, frame Frame,
 	start += gtx.Dp(36)
 
 	canBack, canForward := e.Nav.CanBack(), e.Nav.CanForward()
-	top.back.Kind, top.back.Icon, top.back.Description, top.back.Small = kit.PlaqueQuiet, look.Icon.Back, "Back", true
-	top.forward.Kind, top.forward.Icon, top.forward.Description, top.forward.Small = kit.PlaqueQuiet, look.Icon.Forward, "Forward", true
+	top.back.Kind, top.back.Icon, top.back.Description, top.back.Small = kit.PlaqueQuiet, look.Icon.Back, i18n.T("Back"), true
+	top.forward.Kind, top.forward.Icon, top.forward.Description, top.forward.Small = kit.PlaqueQuiet, look.Icon.Forward, i18n.T("Forward"), true
 	topBarAt(gtx, image.Rect(start, gtx.Dp(12), start+gtx.Dp(32), gtx.Dp(44)), func(gtx layout.Context) layout.Dimensions {
 		if !canBack {
 			gtx = gtx.Disabled()
@@ -199,12 +200,12 @@ func (top *TopBar) layoutWindowControls(gtx layout.Context, e *env.Env, frame Fr
 	}
 	y := gtx.Dp(12)
 	size, gap := gtx.Dp(32), gtx.Dp(4)
-	maximizeIcon, maximizeDescription := look.Icon.Maximize, "Maximize"
+	maximizeIcon, maximizeDescription := look.Icon.Maximize, i18n.T("Maximize")
 	if frame.Maximized {
-		maximizeIcon, maximizeDescription = look.Icon.Restore, "Restore"
+		maximizeIcon, maximizeDescription = look.Icon.Restore, i18n.T("Restore")
 	}
 	top.maximize.Icon, top.maximize.Description, top.maximize.Size = maximizeIcon, maximizeDescription, 32
-	top.close.Icon, top.close.Description, top.close.Size, top.close.Close = look.Icon.Close, "Close", 32, true
+	top.close.Icon, top.close.Description, top.close.Size, top.close.Close = look.Icon.Close, i18n.T("Close"), 32, true
 	buttons := []*look.WindowControl{&top.maximize, &top.close}
 	for index, button := range buttons {
 		x := start + index*(size+gap)

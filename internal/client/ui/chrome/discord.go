@@ -15,6 +15,7 @@ import (
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/act"
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/env"
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/look"
+	"github.com/ryoku-dev/ryotunes/internal/i18n"
 	"github.com/ryoku-dev/ryotunes/internal/model"
 	"github.com/ryoku-dev/ryotunes/internal/protocol"
 )
@@ -41,15 +42,15 @@ func discordEnabled(settings model.SettingsSnapshot) bool {
 
 func discordStateWord(enabled bool, status model.DiscordStatus) string {
 	if !enabled {
-		return "Off"
+		return i18n.T("Off")
 	}
 	switch strings.ToLower(strings.TrimSpace(status.Status)) {
 	case "connected":
-		return "Connected"
+		return i18n.T("Connected")
 	case "connecting", "starting":
-		return "Connecting"
+		return i18n.T("Connecting")
 	default:
-		return "Discord is not running"
+		return i18n.T("Discord is not running")
 	}
 }
 
@@ -95,7 +96,7 @@ func (discord *discordToggle) toggle(e *env.Env, enabled bool) {
 		}
 		e.Store.SetSetting(string(model.SettingDiscordRPC), boolString(enabled))
 		if e.Toast != nil {
-			e.Toast("Could not change Discord status: "+err.Error(), env.ToastError)
+			e.Toast(i18n.Tf("Could not change Discord status: %s", err.Error()), env.ToastError)
 		}
 	})
 }
@@ -116,7 +117,7 @@ func (discord *discordToggle) layout(gtx layout.Context, e *env.Env) layout.Dime
 	}
 	word := discordStateWord(enabled, discord.status)
 	size := image.Pt(gtx.Dp(32), gtx.Dp(32))
-	dimensions := discord.tip.Layout(gtx, e.Th, e.Overlays, "Discord status: "+word, func(gtx layout.Context) layout.Dimensions {
+	dimensions := discord.tip.Layout(gtx, e.Th, e.Overlays, i18n.Tf("Discord status: %s", word), func(gtx layout.Context) layout.Dimensions {
 		gtx.Constraints = layout.Exact(size)
 		return discord.click.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 			th := e.Th

@@ -1,6 +1,7 @@
 package look
 
 import (
+	"github.com/ryoku-dev/ryotunes/internal/i18n"
 	"image"
 	"image/color"
 	"sync"
@@ -83,11 +84,11 @@ func ProviderName(provider model.Provider) string {
 	case model.ProviderTidal:
 		return "TIDAL"
 	case model.ProviderLocal:
-		return "Local files"
+		return i18n.T("Local files")
 	case model.ProviderRadio:
-		return "Radio"
+		return i18n.T("Radio")
 	default:
-		return "Unknown"
+		return i18n.T("Unknown")
 	}
 }
 

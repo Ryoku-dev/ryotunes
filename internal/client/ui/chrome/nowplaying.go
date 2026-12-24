@@ -19,6 +19,7 @@ import (
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/look"
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/sheet"
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/widgets"
+	"github.com/ryoku-dev/ryotunes/internal/i18n"
 	"github.com/ryoku-dev/ryotunes/internal/model"
 )
 
@@ -112,7 +113,7 @@ func (playing *NowPlaying) layoutField(gtx layout.Context, e *env.Env, cuts [4]i
 			}),
 			layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
 				if snapshot.Playback.Now == nil {
-					return widgets.EmptyState(e, look.Icon.NowPlaying, "Nothing playing", "Choose a track to see it here.")(gtx)
+					return widgets.EmptyState(e, look.Icon.NowPlaying, i18n.T("Nothing playing"), i18n.T("Choose a track to see it here."))(gtx)
 				}
 				return playing.layoutBody(gtx, e, snapshot.Rating)
 			}),
@@ -238,7 +239,7 @@ func stagePanel(tab int) env.Panel {
 // layoutTabs draws the stage's Lyrics and Queue tabs.
 func (playing *NowPlaying) layoutTabs(e *env.Env) layout.Widget {
 	return func(gtx layout.Context) layout.Dimensions {
-		playing.tabs.Labels = []string{"Lyrics", "Queue"}
+		playing.tabs.Labels = []string{i18n.T("Lyrics"), i18n.T("Queue")}
 		playing.tabs.Selected = stageTabOf(e)
 		dims := playing.tabs.Layout(gtx, e.Th.Theme)
 		if selected, changed := playing.tabs.Changed(); changed {
@@ -497,9 +498,9 @@ func (playing *NowPlaying) layoutActs(gtx layout.Context, e *env.Env, track mode
 	if canRate {
 		appendAction(func(gtx layout.Context) layout.Dimensions {
 			liked := rating == model.RatingLike
-			tip := "Like"
+			tip := i18n.T("Like")
 			if liked {
-				tip = "Remove like"
+				tip = i18n.T("Remove like")
 			}
 			dims := playing.likeTip.Layout(gtx, e.Th, e.Overlays, tip, func(gtx layout.Context) layout.Dimensions {
 				return playing.like.Layout(gtx, e.Th, liked, false)
@@ -511,7 +512,7 @@ func (playing *NowPlaying) layoutActs(gtx layout.Context, e *env.Env, track mode
 		})
 	}
 	appendAction(func(gtx layout.Context) layout.Dimensions {
-		dims := playing.playlist.Layout(gtx, e, look.Icon.PlaylistAdd, "Add to playlist")
+		dims := playing.playlist.Layout(gtx, e, look.Icon.PlaylistAdd, i18n.T("Add to playlist"))
 		if playing.playlist.plaque.Clicked(gtx) && e.Menu != nil {
 			copy := track
 			e.Menu(env.MenuTarget{Track: &copy, Context: "add-to-playlist"})
@@ -520,7 +521,7 @@ func (playing *NowPlaying) layoutActs(gtx layout.Context, e *env.Env, track mode
 	})
 	if canDownload {
 		appendAction(func(gtx layout.Context) layout.Dimensions {
-			dims := playing.download.Layout(gtx, e, look.Icon.Download, "Download")
+			dims := playing.download.Layout(gtx, e, look.Icon.Download, i18n.T("Download"))
 			if playing.download.plaque.Clicked(gtx) {
 				act.Download(e, track)
 			}
@@ -529,7 +530,7 @@ func (playing *NowPlaying) layoutActs(gtx layout.Context, e *env.Env, track mode
 	}
 	if canRadio {
 		appendAction(func(gtx layout.Context) layout.Dimensions {
-			dims := playing.radio.Layout(gtx, e, look.Icon.Radio, "Start radio")
+			dims := playing.radio.Layout(gtx, e, look.Icon.Radio, i18n.T("Start radio"))
 			if playing.radio.plaque.Clicked(gtx) {
 				act.StartRadio(e, "track", track.VideoID, track.Title)
 			}
@@ -537,7 +538,7 @@ func (playing *NowPlaying) layoutActs(gtx layout.Context, e *env.Env, track mode
 		})
 	}
 	appendAction(func(gtx layout.Context) layout.Dimensions {
-		dims := playing.share.Layout(gtx, e, look.Icon.Share, "Share card")
+		dims := playing.share.Layout(gtx, e, look.Icon.Share, i18n.T("Share card"))
 		if playing.share.plaque.Clicked(gtx) && e.Menu != nil {
 			copy := track
 			e.Menu(env.MenuTarget{Track: &copy, Context: "share-card"})
@@ -545,7 +546,7 @@ func (playing *NowPlaying) layoutActs(gtx layout.Context, e *env.Env, track mode
 		return dims
 	})
 	appendAction(func(gtx layout.Context) layout.Dimensions {
-		dims := playing.more.Layout(gtx, e, look.Icon.More, "More actions")
+		dims := playing.more.Layout(gtx, e, look.Icon.More, i18n.T("More actions"))
 		if playing.more.plaque.Clicked(gtx) && e.Menu != nil {
 			copy := track
 			e.Menu(env.MenuTarget{Track: &copy})
@@ -560,7 +561,7 @@ func nowPlayingTitle(track model.Track) string {
 	if title := strings.TrimSpace(track.Title); title != "" {
 		return title
 	}
-	return "Untitled track"
+	return i18n.T("Untitled track")
 }
 
 func firstNowPlayingArtist(track model.Track) (string, string) {

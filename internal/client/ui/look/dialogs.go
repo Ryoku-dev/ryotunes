@@ -7,6 +7,7 @@ import (
 	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/kit"
 	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/theme"
 	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/tokens"
+	"github.com/ryoku-dev/ryotunes/internal/i18n"
 )
 
 // Material 3 puts a dialog's actions bottom-right, cancel first, and keeps a
@@ -90,7 +91,7 @@ func (c *Confirm) Layout(gtx layout.Context, th *theme.Theme, title, body, actio
 		c.cancel.Kind = kit.PlaqueQuiet
 		c.cancel.Label = c.CancelText
 		if c.cancel.Label == "" {
-			c.cancel.Label = "Cancel"
+			c.cancel.Label = i18n.T("Cancel")
 		}
 		c.cancel.Preview = c.Preview
 		return c.cancel.Layout(gtx, th)
@@ -126,7 +127,7 @@ func (c *Confirm) Layout(gtx layout.Context, th *theme.Theme, title, body, actio
 			children = append(children,
 				layout.Rigid(layout.Spacer{Height: unit.Dp(tokens.SizeDialogConfirmFieldGap)}.Layout),
 				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-					c.field.Label = "Type " + typeToConfirm + " to confirm"
+					c.field.Label = i18n.Tf("Type %s to confirm", typeToConfirm)
 					c.field.Placeholder = typeToConfirm
 					c.field.Preview = c.Preview
 					return c.field.Layout(gtx, th)

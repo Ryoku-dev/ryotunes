@@ -15,6 +15,7 @@ import (
 	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/kit"
 	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/tokens"
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/look"
+	"github.com/ryoku-dev/ryotunes/internal/i18n"
 )
 
 // Row geometry, from the Hub's SettingRow (Lithic/SettingRow.qml) and the
@@ -243,7 +244,7 @@ func (r *settingRow) Layout(gtx layout.Context, th *look.Theme) layout.Dimension
 			r.resetIcon = true
 			r.reset.Kind, r.reset.Small, r.reset.Icon = kit.PlaqueQuiet, true, look.Icon.Refresh
 		}
-		r.reset.Description = "Reset " + spec.title
+		r.reset.Description = i18n.Tf("Reset %s", spec.title)
 		// retarget on the running leg's duration, then give the new leg its
 		// own, so a reversal mid-way carries on from where it stands
 		shown := r.hovered || focusWithin
@@ -332,7 +333,7 @@ func (r *settingRow) layoutTitle(gtx layout.Context, th *look.Theme, width int) 
 	markGTX := gtx
 	markGTX.Constraints.Min = image.Point{}
 	record := op.Record(gtx.Ops)
-	mark := kit.Label{Style: th.T.Detail, Color: th.R.Fg3, MaxLines: 1}.Layout(markGTX, th.Theme, "Changed")
+	mark := kit.Label{Style: th.T.Detail, Color: th.R.Fg3, MaxLines: 1}.Layout(markGTX, th.Theme, i18n.T("Changed"))
 	markCall := record.Stop()
 	space := gtx.Dp(th.Sp.S3)
 	titleGTX := gtx

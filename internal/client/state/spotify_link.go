@@ -1,6 +1,7 @@
 package state
 
 import (
+	"github.com/ryoku-dev/ryotunes/internal/i18n"
 	"net/url"
 	"regexp"
 	"strings"
@@ -29,7 +30,7 @@ func ParseSpotifyLink(input string) SpotifyLink {
 		return spotifyLinkFailure("empty", "")
 	}
 	if len(text) > 4096 {
-		return spotifyLinkFailure("invalid", "That link is too long.")
+		return spotifyLinkFailure("invalid", i18n.T("That link is too long."))
 	}
 	if strings.HasPrefix(text, "spotify:") {
 		return parseSpotifyURI(text)
@@ -40,13 +41,13 @@ func ParseSpotifyLink(input string) SpotifyLink {
 	}
 	parsed, err := url.Parse(text)
 	if err != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") {
-		return spotifyLinkFailure("scheme", "Only Spotify links are supported.")
+		return spotifyLinkFailure("scheme", i18n.T("Only Spotify links are supported."))
 	}
 	if parsed.User != nil {
-		return spotifyLinkFailure("invalid", "Paste a public share link without login details.")
+		return spotifyLinkFailure("invalid", i18n.T("Paste a public share link without login details."))
 	}
 	if strings.ToLower(parsed.Hostname()) != "open.spotify.com" {
-		return spotifyLinkFailure("host", "Only Spotify links are supported.")
+		return spotifyLinkFailure("host", i18n.T("Only Spotify links are supported."))
 	}
 	segments := splitPath(parsed.Path)
 	// An optional intl-xx locale prefix sits before the item kind.
@@ -58,7 +59,7 @@ func ParseSpotifyLink(input string) SpotifyLink {
 		segments = segments[1:]
 	}
 	if len(segments) < 2 {
-		return spotifyLinkFailure("no-item", "That link has no track, album, playlist or artist.")
+		return spotifyLinkFailure("no-item", i18n.T("That link has no track, album, playlist or artist."))
 	}
 	return spotifyLinkItem(segments[0], segments[1])
 }
@@ -66,17 +67,17 @@ func ParseSpotifyLink(input string) SpotifyLink {
 func parseSpotifyURI(text string) SpotifyLink {
 	parts := strings.Split(text, ":")
 	if len(parts) != 3 {
-		return spotifyLinkFailure("invalid", "That does not look like a Spotify link.")
+		return spotifyLinkFailure("invalid", i18n.T("That does not look like a Spotify link."))
 	}
 	return spotifyLinkItem(parts[1], parts[2])
 }
 
 func spotifyLinkItem(kind, id string) SpotifyLink {
 	if _, ok := spotifyLinkKinds[kind]; !ok {
-		return spotifyLinkFailure("no-item", "That link is not a track, album, playlist or artist.")
+		return spotifyLinkFailure("no-item", i18n.T("That link is not a track, album, playlist or artist."))
 	}
 	if !spotifyIDPattern.MatchString(id) {
-		return spotifyLinkFailure("bad-id", "That does not look like a valid Spotify id.")
+		return spotifyLinkFailure("bad-id", i18n.T("That does not look like a valid Spotify id."))
 	}
 	return SpotifyLink{OK: true, Kind: kind, ID: "spotify:" + kind + ":" + id}
 }

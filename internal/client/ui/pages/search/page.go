@@ -13,6 +13,7 @@ import (
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/pages/pagesheet"
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/sheet"
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/widgets"
+	"github.com/ryoku-dev/ryotunes/internal/i18n"
 	"github.com/ryoku-dev/ryotunes/internal/model"
 	"github.com/ryoku-dev/ryotunes/internal/protocol"
 )
@@ -88,7 +89,7 @@ func New(r env.Route) env.Page {
 	}
 }
 
-func (p *page) Title() string { return "Search" }
+func (p *page) Title() string { return i18n.T("Search") }
 
 // Masthead names the filter shown on the frame's masthead and says how far the results are
 // read.
@@ -110,12 +111,12 @@ func (p *page) layoutHeader(gtx layout.Context, e *env.Env) layout.Dimensions {
 	counts := p.resultCounts()
 	ready := p.query != "" && len(counts) > p.selected
 	if ready {
-		p.strip.Set(0, "Results", counts[p.selected], false)
+		p.strip.Set(0, i18n.T("Results"), counts[p.selected], false)
 	}
 	p.header.Specs = p.strip.Specs(e.Th, ready)
 	lead := ""
 	if p.query != "" {
-		lead = "From " + look.ProviderName(p.provider) + "."
+		lead = i18n.Tf("From %s.", look.ProviderName(p.provider))
 	}
 	return p.header.Layout(gtx, e, searchTitle(p.query), lead, nil)
 }
@@ -164,7 +165,7 @@ func (p *page) Layout(gtx layout.Context, e *env.Env) layout.Dimensions {
 	stateIndex := -1
 	if blocked {
 		stateIndex = len(children)
-		children = append(children, widgets.EmptyState(e, look.Icon.Person, "Sign in to Spotify", "Sign in from Settings to search Spotify."))
+		children = append(children, widgets.EmptyState(e, look.Icon.Person, i18n.T("Sign in to Spotify"), i18n.T("Sign in from Settings to search Spotify.")))
 	} else {
 		content, isState := p.contentWidgets(e, max(1, width))
 		if isState {
@@ -238,7 +239,7 @@ func (p *page) filtersLayout(e *env.Env) layout.Widget {
 		if p.labels == nil {
 			p.labels = make([]string, len(searchTabs))
 			for index := range searchTabs {
-				p.labels[index] = searchTabs[index].label
+				p.labels[index] = i18n.Word(searchTabs[index].label)
 			}
 		}
 		p.filters.Labels = p.labels
@@ -300,7 +301,7 @@ func (p *page) loadSelectedMore(e *env.Env) {
 
 func searchTitle(query string) string {
 	if query == "" {
-		return "Search results"
+		return i18n.T("Search results")
 	}
-	return "Results for “" + query + "”"
+	return i18n.Tf("Results for “%s”", query)
 }
