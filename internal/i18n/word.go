@@ -237,6 +237,24 @@ func Word(s string) string {
 		return T("Data and storage")
 	case "About":
 		return T("About")
+	case "GIF":
+		return T("GIF")
+	case "Big words":
+		return T("Big words")
+	case "Typed":
+		return T("Typed")
+	case "Sticker":
+		return T("Sticker")
+	case "Common card":
+		return T("Common card")
+	case "Rare card":
+		return T("Rare card")
+	case "Epic card":
+		return T("Epic card")
+	case "Legendary card":
+		return T("Legendary card")
+	case "Mythic card":
+		return T("Mythic card")
 	}
 	return s
 }

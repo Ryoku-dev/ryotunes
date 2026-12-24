@@ -84,6 +84,8 @@ type holoLabel struct {
 	paper, ink, plate, lit color.NRGBA
 	// rule is a fine line of the paper's metal inset round the paper
 	rule bool
+	// coarse is how many pixels one of a foil's covers, more in a preview
+	coarse int
 }
 
 // labelInks are the label's paper and inks for the card's rarity:
@@ -127,6 +129,7 @@ func measureLabel(gtx layout.Context, th *Theme, f cardFrame, song CardSong, a *
 	quiet := palette.WithAlpha(l.ink, .55)
 
 	l.sticker = image.Pt(w*31/100, w*10/100)
+	l.coarse = f.look.fine(1)
 	brand := f
 	brand.ty = newCardType(th, float32(l.sticker.Y)*.0118)
 	l.brand = record(gtx, cardSignature(th, brand, toneOf(a.Deep, .2, .006, 0)))
@@ -160,11 +163,12 @@ func measureLabel(gtx layout.Context, th *Theme, f cardFrame, song CardSong, a *
 	// across it as the case leans, a prism at the light's edge the rarer
 	// the card, and its shadow a little under it
 	scoreStyle, fs := holoStyle(sans, font.Bold, px*.145), int(px*.145)
-	yaw, pitch := caseLean(f.t)
+	yaw, pitch := f.look.lean(f.t)
 	prism := [...]float64{0, .25, .35, .45, .8}[min(int(l.rarity), 4)]
-	foil := paint.NewImageOp(gradeFoil(image.Pt(fs*2, fs*13/10), toneOf(l.lit, .45, .12, 0), toneOf(l.lit, .96, .06, 0), yaw, pitch, prism))
+	foil := paint.NewImageOp(gradeFoil(image.Pt(fs*2/l.coarse, fs*13/10/l.coarse), toneOf(l.lit, .45, .12, 0), toneOf(l.lit, .96, .06, 0), yaw, pitch, prism))
 	m := op.Record(gtx.Ops)
 	op.Offset(image.Pt(0, -fs)).Add(gtx.Ops) // the label paints from the baseline
+	op.Affine(f32.AffineId().Scale(f32.Point{}, f32.Pt(float32(l.coarse), float32(l.coarse)))).Add(gtx.Ops)
 	foil.Add(gtx.Ops)
 	material := m.Stop()
 	l.score = record(gtx, func(gtx layout.Context) layout.Dimensions {
@@ -221,10 +225,14 @@ func litStroke(gtx layout.Context, path clip.PathSpec, size image.Point, width f
 func drawHoloCase(gtx layout.Context, th *Theme, f cardFrame, song CardSong, a *CardArt, fin holoFinish, c holoCase, yaw, pitch float64) {
 	size := image.Pt(c.w, c.h)
 	bounds := image.Rectangle{Max: size}
-	shellClip := clip.Outline{Path: slabPath(gtx, th, bounds, c.corner)}.Op().Push(gtx.Ops)
+	// a shape drawn inside another's clip is cut out twice on the GPU, so the
+	// shell's clip is laid only on what would spill over it
+	shell := clip.Outline{Path: slabPath(gtx, th, bounds, c.corner)}.Op()
+	shellClip := shell.Push(gtx.Ops)
 	// the clear rim: the ground shows through, smoked a little
 	paintAll(gtx, palette.WithAlpha(a.Deep, .12))
 	paintAll(gtx, cardInk(.03))
+	shellClip.Pop()
 
 	insert := bounds.Inset(c.shell)
 	insertCorner := c.corner * 55 / 100
@@ -266,10 +274,11 @@ func drawHoloCase(gtx layout.Context, th *Theme, f cardFrame, song CardSong, a *
 	y := c.well.Max.Y + (c.h-c.shell-c.well.Max.Y-c.micro.size.Y)/2
 	repeatRow(gtx, c.micro, image.Rect(c.chamber.Min.X, y, c.chamber.Max.X, y+c.micro.size.Y))
 
+	shellClip = shell.Push(gtx.Ops)
 	drawSlabGloss(gtx, f, c, yaw)
+	shellClip.Pop()
 	// the chamber's top wall catches the same light
 	paint.FillShape(gtx.Ops, cardInk(.3), clip.Rect(image.Rect(c.chamber.Min.X+chamberCorner, c.chamber.Min.Y, c.chamber.Max.X-chamberCorner, c.chamber.Min.Y+1)).Op())
-	shellClip.Pop()
 	drawSlabEdge(gtx, th, c, bounds, yaw, pitch)
 }
 
@@ -329,7 +338,7 @@ func drawGradePlate(gtx layout.Context, l holoLabel, box image.Rectangle, corner
 	mid := (box.Min.X + box.Max.X) / 2
 	gy := box.Min.Y + (box.Dy()-l.grade.size.Y-l.score.size.Y)/2
 	at := image.Pt(mid-l.score.size.X/2, gy+l.grade.size.Y)
-	blit(gtx, cardSpeck, image.Rectangle{Min: at, Max: at.Add(l.score.size)}.Inset(-l.score.size.Y/3), .1)
+	shed(gtx, cardSpeck, image.Rectangle{Min: at, Max: at.Add(l.score.size)}.Inset(-l.score.size.Y/3), .1)
 	drawRosette(gtx, image.Pt(mid, at.Y+l.score.size.Y/2), float64(box.Dx())*.4, palette.WithAlpha(l.lit, .13))
 	gloss := clip.Rect(image.Rect(box.Min.X, box.Min.Y, box.Max.X, box.Min.Y+box.Dy()*45/100)).Push(gtx.Ops)
 	paint.LinearGradientOp{
@@ -354,35 +363,61 @@ func drawGradePlate(gtx layout.Context, l holoLabel, box image.Rectangle, corner
 
 	place(gtx, l.grade, image.Pt(mid-l.grade.size.X/2, gy))
 	strip := image.Rect(mid-box.Dx()*32/100, at.Y+l.score.size.Y/12, mid+box.Dx()*32/100, at.Y+l.score.size.Y/12+max(2, box.Dy()/55))
-	blit(gtx, paint.NewImageOp(stickerFoil(strip.Size(), yaw, pitch)), strip, 1)
+	blit(gtx, paint.NewImageOp(stickerFoil(strip.Size().Div(l.coarse).Add(image.Pt(1, 1)), yaw, pitch)), strip, 1)
 	place(gtx, l.scoreShade, at.Add(image.Pt(0, max(1, l.score.size.Y/45))))
 	place(gtx, l.score, at)
 	// one glint on the score's shoulder, bright as the light passes
 	glint := max(6, l.score.size.Y/3)
 	tip := at.Add(image.Pt(l.score.size.X*82/100, l.score.size.Y*28/100))
 	flash := math.Pow(.5+.5*math.Cos(2*math.Pi*(.3+yaw*1.2)), 10)
-	blit(gtx, cardSpeck, image.Rect(tip.X-glint/2, tip.Y-glint/2, tip.X+glint/2, tip.Y+glint/2), float32(flash)*.9)
+	shed(gtx, cardSpeck, image.Rect(tip.X-glint/2, tip.Y-glint/2, tip.X+glint/2, tip.Y+glint/2), float32(flash)*.9)
 }
 
 // drawRosette engraves a guilloche rosette of ten fine strands round mid,
 // each a ring rippled 36 times, shifted a little from the last.
 func drawRosette(gtx layout.Context, mid image.Point, radius float64, ink color.NRGBA) {
-	for i := range 10 {
-		var p clip.Path
-		p.Begin(gtx.Ops)
-		r0 := radius * (.5 + .05*float64(i))
-		for k := 0; k <= 720; k++ {
-			a := 2 * math.Pi * float64(k) / 720
-			r := r0 * (1 + .06*math.Cos(36*a+float64(i)*.6))
-			pt := f32.Pt(float32(mid.X)+float32(r*math.Cos(a)), float32(mid.Y)+float32(r*math.Sin(a)))
-			if k == 0 {
-				p.MoveTo(pt)
-			} else {
-				p.LineTo(pt)
-			}
-		}
-		paint.FillShape(gtx.Ops, ink, clip.Stroke{Path: p.End(), Width: .8}.Op())
+	side := int(radius*1.1) + 2
+	rosetteCache.Lock()
+	if rosetteCache.side != side || rosetteCache.ink != ink {
+		rosetteCache.side, rosetteCache.ink = side, ink
+		rosetteCache.img = paint.NewImageOp(rosette(side, radius, ink))
 	}
+	img := rosetteCache.img
+	rosetteCache.Unlock()
+	blit(gtx, img, image.Rect(mid.X-side, mid.Y-side, mid.X+side, mid.Y+side), 1)
+}
+
+// rosetteCache keeps the last rosette: ten strands of 720 strokes each
+// cost more to outline every frame than the rest of the case.
+var rosetteCache struct {
+	sync.Mutex
+	side int
+	ink  color.NRGBA
+	img  paint.ImageOp
+}
+
+func rosette(side int, radius float64, ink color.NRGBA) *image.RGBA {
+	img := image.NewRGBA(image.Rect(0, 0, 2*side, 2*side))
+	cardRows(2*side, func(y int) {
+		for x := range 2 * side {
+			dx, dy := float64(x-side)+.5, float64(y-side)+.5
+			reach, angle := math.Hypot(dx, dy), math.Atan2(dy, dx)
+			clear := 1.0
+			for i := range 10 {
+				ring := radius * (.5 + .05*float64(i))
+				phase := 36*angle + float64(i)*.6
+				r := ring * (1 + .06*math.Cos(phase))
+				// the strand's slope brings its edge nearer than along the ray
+				slope := ring * .06 * 36 * math.Sin(phase) / max(reach, 1)
+				far := math.Abs(reach-r) / math.Sqrt(1+slope*slope)
+				clear *= 1 - min(max(.9-far, 0), .8)*float64(ink.A)/255
+			}
+			a := 1 - clear
+			at := y*img.Stride + x*4
+			img.Pix[at], img.Pix[at+1], img.Pix[at+2], img.Pix[at+3] = uint8(float64(ink.R)*a+.5), uint8(float64(ink.G)*a+.5), uint8(float64(ink.B)*a+.5), uint8(255*a+.5)
+		}
+	})
+	return img
 }
 
 // gradeFoil is brushed metal from hi at the top to lo at the foot, with a
@@ -393,31 +428,28 @@ func gradeFoil(size image.Point, lo, hi color.NRGBA, yaw, pitch, prism float64) 
 	w, h := float64(max(size.X, 1)), float64(max(size.Y, 1))
 	top, foot := linearOf(hi), linearOf(lo)
 	band := .5 + 1.1*yaw - .4*pitch
-	state := uint32(size.X*31+size.Y) | 1
-	for y := range size.Y {
-		state ^= state << 13
-		state ^= state >> 17
-		state ^= state << 5
+	cardRows(size.Y, func(y int) {
+		state := rowNoise(uint32(size.X*31+size.Y), y)
 		grain := 1 + (float64(state%1000)/1000-.5)*.12
 		v := smoothstep(.15, .95, float64(y)/h)
 		for x := range size.X {
 			d := float64(x)/w*.7 + float64(y)/h*.3 - band
-			shine := 1.4*math.Exp(-d*d/.004) + .3*math.Exp(-d*d/.08)
+			shine := 1.4*falloff(d*d/.004) + .3*falloff(d*d/.08)
 			fringe := spectral(560 + d/.12*200)
-			spread := prism * math.Exp(-d*d/.025)
+			spread := prism * falloff(d*d/.025)
 			var lin [3]float64
 			for ch := range 3 {
 				lin[ch] = (top[ch]+(foot[ch]-top[ch])*v)*grain + shine + spread*fringe[ch]
 			}
 			most := max(lin[0], lin[1], lin[2], 1e-6)
-			k := min(1, (1-math.Exp(-1.6*most))/most*1.25)
+			k := min(1, (1-falloff(1.6*most))/most*1.25)
 			at := y*img.Stride + x*4
 			for ch := range 3 {
 				img.Pix[at+ch] = srgbOf[min(4095, int(lin[ch]*k*4095))]
 			}
 			img.Pix[at+3] = 255
 		}
-	}
+	})
 	return img
 }
 
@@ -427,9 +459,9 @@ func gradeFoil(size image.Point, lo, hi color.NRGBA, yaw, pitch, prism float64) 
 func drawSticker(gtx layout.Context, l holoLabel, r image.Rectangle, yaw, pitch float64) {
 	corner := max(2, r.Dy()/7)
 	drop := max(1, r.Dy()/30)
-	blit(gtx, cardShadow, r.Add(image.Pt(0, drop*2)).Inset(-r.Dy()/5), .45)
+	shed(gtx, cardShadow, r.Add(image.Pt(0, drop*2)).Inset(-r.Dy()/5), .45)
 	area := clip.UniformRRect(r, corner).Push(gtx.Ops)
-	blit(gtx, paint.NewImageOp(stickerFoil(r.Size(), yaw, pitch)), r, 1)
+	blit(gtx, paint.NewImageOp(stickerFoil(r.Size().Div(l.coarse), yaw, pitch)), r, 1)
 	bevel := max(2, r.Dy()/18)
 	paint.FillShape(gtx.Ops, cardInk(.4), clip.Rect(image.Rect(r.Min.X, r.Min.Y, r.Max.X, r.Min.Y+bevel)).Op())
 	paint.FillShape(gtx.Ops, cardInk(.25), clip.Rect(image.Rect(r.Min.X, r.Min.Y, r.Min.X+bevel, r.Max.Y)).Op())
@@ -449,7 +481,7 @@ func drawSticker(gtx layout.Context, l holoLabel, r image.Rectangle, yaw, pitch 
 		}
 		x, y := in.Min.X+int(state%uint32(in.Dx())), in.Min.Y+int(state>>12%uint32(in.Dy()))
 		flash := math.Pow(.5+.5*math.Cos(2*math.Pi*(float64(state>>20%1000)/1000+yaw*1.5)), 16)
-		blit(gtx, cardSpeck, image.Rect(x-spark/2, y-spark/2, x+spark/2, y+spark/2), float32(flash))
+		shed(gtx, cardSpeck, image.Rect(x-spark/2, y-spark/2, x+spark/2, y+spark/2), float32(flash))
 	}
 	at := image.Pt(r.Min.X+(r.Dx()-l.brand.size.X)/2, r.Min.Y+(r.Dy()-l.brand.size.Y)/2)
 	place(gtx, l.brandLit, at.Add(image.Pt(0, 1)))
@@ -570,11 +602,8 @@ func stickerFoil(size image.Point, yaw, pitch float64) *image.RGBA {
 	}
 	eye := 2.5 * w
 	cx, cy := w*.5, h*.5
-	state := uint32(size.X*131+size.Y) | 1
-	for y := range size.Y {
-		state ^= state << 13
-		state ^= state >> 17
-		state ^= state << 5
+	cardRows(size.Y, func(y int) {
+		state := rowNoise(uint32(size.X*131+size.Y), y)
 		grain := (float64(state%1000)/1000 - .5) * .04
 		for x := range size.X {
 			px, py := float64(x)+.5, float64(y)+.5
@@ -587,14 +616,14 @@ func stickerFoil(size image.Point, yaw, pitch float64) *image.RGBA {
 				gx, gy, gl = 1, 0, 1
 			}
 			// the grooves themselves, a faint ring every few pixels
-			mirror += .025 * math.Cos(gl*2.1)
+			mirror += .025 * wave(gl*2.1/(2*math.Pi)+.25)
 			gx, gy = gx/gl, gy/gl
 			var lin [3]float64
 			for _, l := range lights {
 				// along the grooves the light and the eye must mirror,
 				// or nothing reaches the eye in colour
 				along := (l.x+vx)*-gy + (l.y+vy)*gx
-				reach := l.power * math.Exp(-along*along/lightSpread)
+				reach := l.power * falloff(along*along/lightSpread)
 				across := math.Abs((l.x+vx)*gx + (l.y+vy)*gy)
 				first, second := spectral(gratingPitch*across), spectral(gratingPitch*across/2)
 				for ch := range 3 {
@@ -607,14 +636,14 @@ func stickerFoil(size image.Point, yaw, pitch float64) *image.RGBA {
 			// toned on the brightest channel, so a bright blade keeps
 			// its hue instead of washing to white
 			most := max(lin[0], lin[1], lin[2], 1e-6)
-			k := (1 - math.Exp(-1.25*most)) / most
+			k := (1 - falloff(1.25*most)) / most
 			at := y*img.Stride + x*4
 			for ch := range 3 {
 				img.Pix[at+ch] = srgbOf[min(4095, int(lin[ch]*k*4095))]
 			}
 			img.Pix[at+3] = 255
 		}
-	}
+	})
 	return img
 }
 
@@ -712,12 +741,12 @@ func drawSlabGloss(gtx layout.Context, f cardFrame, c holoCase, yaw float64) {
 	paint.FillShape(gtx.Ops, cardInk(.06), clip.Stroke{Path: p.End(), Width: 2}.Op())
 
 	gx := float32(c.w) * float32(.35-yaw*.25)
-	blit(gtx, cardSpeck, image.Rect(int(gx)-c.w*7/10, c.h/4-c.w*7/10, int(gx)+c.w*7/10, c.h/4+c.w*7/10), .05)
+	shed(gtx, cardSpeck, image.Rect(int(gx)-c.w*7/10, c.h/4-c.w*7/10, int(gx)+c.w*7/10, c.h/4+c.w*7/10), .05)
 	sweep := smoothstep(.12, .5, f.t)
 	if sweep > 0 && sweep < 1 {
 		x := float32(c.w) * float32(-.6+1.9*sweep)
 		streak := op.Affine(f32.AffineId().Rotate(f32.Pt(0, 0), -.45).Offset(f32.Pt(x, -float32(c.h)*.15))).Push(gtx.Ops)
-		blit(gtx, cardStreak, image.Rect(0, 0, c.w/4, c.h*2), float32(.3*math.Sin(math.Pi*sweep)))
+		shed(gtx, cardStreak, image.Rect(0, 0, c.w/4, c.h*2), float32(.3*math.Sin(math.Pi*sweep)))
 		streak.Pop()
 	}
 }

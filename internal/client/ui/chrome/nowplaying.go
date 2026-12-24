@@ -538,7 +538,7 @@ func (playing *NowPlaying) layoutActs(gtx layout.Context, e *env.Env, track mode
 		})
 	}
 	appendAction(func(gtx layout.Context) layout.Dimensions {
-		dims := playing.share.Layout(gtx, e, look.Icon.Share, i18n.T("Share card"))
+		dims := playing.share.Layout(gtx, e, look.Icon.Share, i18n.T("Share"))
 		if playing.share.plaque.Clicked(gtx) && e.Menu != nil {
 			copy := track
 			e.Menu(env.MenuTarget{Track: &copy, Context: "share-card"})

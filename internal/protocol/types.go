@@ -69,10 +69,14 @@ type PlayAtParams struct {
 	Position float64     `json:"position"`
 }
 
-// PrefetchStreamParams resolves a stream without starting playback.
+// PrefetchStreamParams resolves a stream without starting playback. Title and
+// Artists let get_stream find the recording elsewhere when the track's own
+// source gives no stream.
 type PrefetchStreamParams struct {
 	VideoID  string `json:"videoId"`
 	IsUpload *bool  `json:"isUpload,omitempty"`
+	Title    string `json:"title,omitempty"`
+	Artists  string `json:"artists,omitempty"`
 }
 
 // IndexParams carries one queue index.

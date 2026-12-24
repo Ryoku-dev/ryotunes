@@ -14,10 +14,18 @@ import (
 
 	"github.com/ryoku-dev/ryotunes/internal/client/conn"
 	"github.com/ryoku-dev/ryotunes/internal/client/state"
+	"github.com/ryoku-dev/ryotunes/internal/client/ui/share"
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/shell"
 )
 
 func main() {
+	if len(os.Args) == 2 && os.Args[1] == share.JobFlag {
+		if err := share.RunJob(os.Stdin, os.Stdout); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		return
+	}
 	code, err := execute()
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "ryotunes:", err)

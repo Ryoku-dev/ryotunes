@@ -66,11 +66,11 @@ func TestLineAt(t *testing.T) {
 // next moves in. Lines sung back to back still show the first.
 func TestStillShowsTheLineSungThrough(t *testing.T) {
 	tight := CardSong{Position: 61.5, Lines: []CardLine{{Text: "Be humble", Start: 61, End: 64}, {Text: "Sit down", Start: 64, End: 67}}}
-	if s := tight.Position + CardStillAt(tight).Seconds(); shownAt(cardTimes(tight.Lines), s) != 0 {
+	if s := tight.Position + CardStillAt(CardLyrics, tight).Seconds(); shownAt(cardTimes(tight.Lines), s) != 0 {
 		t.Fatalf("still at %.2f s shows the next line", s)
 	}
 	song := CardSong{Position: 61.5, Lines: []CardLine{{Text: "Be humble", Start: 61, End: 63.3}, {Text: "Sit down", Start: 64, End: 67}}}
-	at := CardStillAt(song)
+	at := CardStillAt(CardLyrics, song)
 	s := song.Position + at.Seconds()
 	lines := cardTimes(song.Lines)
 	if shownAt(lines, s) != 0 || sungRunes(lines[0], s) < float64(len("Be humble"))-.5 {
@@ -79,7 +79,7 @@ func TestStillShowsTheLineSungThrough(t *testing.T) {
 	if at <= 0 || at >= CardLoop {
 		t.Fatalf("still at %v, outside the loop", at)
 	}
-	if got := CardStillAt(CardSong{}); got != 4500*time.Millisecond {
+	if got := CardStillAt(CardLyrics, CardSong{}); got != 4500*time.Millisecond {
 		t.Fatalf("a card with no lyric is still at %v", got)
 	}
 }
@@ -104,7 +104,7 @@ func TestRarityAndScoreClimbWithPlays(t *testing.T) {
 // through, not the line before it.
 func TestStillOfAChosenLineShowsThatLine(t *testing.T) {
 	song := CardSong{Position: 82 - .6, Lines: []CardLine{{Text: "first line", Start: 77.5, End: 79}, {Text: "chosen", Start: 82, End: 84}}}
-	s := song.Position + CardStillAt(song).Seconds()
+	s := song.Position + CardStillAt(CardLyrics, song).Seconds()
 	lines := cardTimes(song.Lines)
 	if shownAt(lines, s) != 1 || sungRunes(lines[1], s) < 5.5 {
 		t.Fatalf("still at %.2f s does not show the chosen line sung through", s)

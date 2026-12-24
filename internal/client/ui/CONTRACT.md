@@ -1351,20 +1351,45 @@ at its natural height, flush. Inside a list, the page lays `widgets.Skeleton`
 out in place of the rows it stands for, with their insets and gaps, so
 nothing moves when they arrive.
 
-## Share cards (widgets/share.go, look/card*.go, share/)
+## Share cards (widgets/share*.go, look/card*.go, share/)
 
-The share plaque in Now Playing and Share card in a track's menu open the
-share dialog: a playing preview on the left; on the right Look (Holo card,
-Lyrics), Shape (Story 1080x1920, Post 1080x1350, Square 1080x1080, Wide
-1600x900), Section (a `kit.Slider` over the song for where the card's 12 s
-start, `1:45 to 1:57 of 3:18` in `T.Mono`, and earlier and later plaques
-round the lyric line sung there), Finish (Holo only), Background (Cover
-colours, Cover, Dark) and Save as (Picture, Video, GIF); then Cancel, Save
-and Copy. A drag is applied once the slider rests 300 ms, so the preview
-redraws once; the section never runs past the song's end.
+The share plaque in Now Playing and Share in a track's menu open
+`widgets.ShareStudio`, a screen over the whole window that slides up. It
+opens on a finished card already playing, so one press of Share is enough;
+everything else is a change to it. Top to bottom:
 
-- `look.DrawCard` draws one moment of a 12 s loop. Motion is periodic in the
-  loop and slow (one lean of the case, the ground's lights drifting once);
+- The bar: Cancel (Close while a card is made, Done once it is out), the
+  song, `kit.Segmented` Video, GIF, Picture, and the one gold plaque, Share
+  (Stop while a card is made). Share makes the file, saves it and copies it.
+- The stage: the card itself, live, with the four shapes on its left and the
+  three grounds on its right. A tap on the card takes the next ground, and a
+  Holo card leans to the pointer.
+- The dial: Sticker, Big words, Cover, Lyrics, Typed, then the Holo card in
+  each finish the song has earned, best first, then the finishes still to
+  earn, which shake their head and say what it takes. What stands in the
+  ring is chosen. It opens on the song's best finish once that is Rare, else
+  on Cover.
+- The row: length (15, 30, 10 seconds; 12 at most outside a video), the
+  whole song as a line with its best parts as dots, play or pause. A picture
+  has the line alone.
+- The wave: the song's own sound, dragged or wheeled under a window that
+  stands still. Let go near a lyric line it snaps to it.
+
+The card starts where the music is, at the line being sung; a song that is
+not playing starts at its first chorus (lines that come back), or at its
+loudest part. The clip is heard while the screen is up: the music pauses
+when the clip sounds and goes on when the screen closes, never in a room.
+Keys: arrows turn the dial and the shapes, Shift with left and right moves
+the start a second, Space plays, Enter shares, Escape closes. `shell` hands
+the screen every key but Ctrl+Q and F11, and leaves the pages under it out
+of the frame while it covers them.
+
+The live card is drawn at 30 frames a second with its foils a third as fine
+(`CardLook.Preview`), and not at all while it is paused or a picture. With
+reduced motion it stands still.
+
+- `look.DrawCard` draws one moment of a card. Motion is periodic in the
+  card's length (`CardSong.Loop`) and slow (one lean of the case, the ground's lights drifting once);
   the sung lyric and the clock follow the song instead and do not loop. A
   picture is the moment the first quoted line is sung through
   (`look.CardStillAt`).
@@ -1372,8 +1397,13 @@ redraws once; the section never runs past the song's end.
   times in seconds; each word lights over its own time when the lyric times
   words, else the line is spread by length. A line with no end ends when the
   next starts or when a line that long is sung, whichever is first. Untimed
-  lyrics get 4 s a line. Choosing a line starts the card, and the video's
-  sound, 0.6 s before it; the line playing keeps the moment the dialog opened.
+  lyrics get 4 s a line, from wherever the card starts. A card snapped to a
+  line starts, sound and all, `shareLeadIn` before it.
+- Sticker: a small frosted label with the cover, the song and its sound,
+  the line sung under it. Big words: the lyric a few words at a time, each
+  on a row as wide as the card, landing as it is sung. Cover: the cover edge
+  to edge, melting into the ground under the song's name. Typed: the lyric
+  typed letter by letter with a caret.
 - Lyrics: the brand row, then the lyric column (one size for every line the
   loop sings, the line before lit dim above, the next lines in ghost ink
   below, gliding up a line over 0.6 s as each starts; lit letters show the
@@ -1408,23 +1438,29 @@ redraws once; the section never runs past the song's end.
 - Cards keep the house type on every desktop; their corners follow the
   desktop style (`share.Card.Design`): cut in Lithic, rounded in the others,
   nested evenly from case to rim to face to art.
-- A video runs 12 s with 12 s of the song from where the card starts: the
-  dialog asks the daemon for the stream (`get_stream`), ffmpeg cuts the
-  clip, and its spectrum (24 log bands, 50 Hz to 14 kHz, each against its
-  own loudest moment) drives the bars frame by frame. With no stream
-  (Spotify, TIDAL, offline) the video saves silent and the notice says so.
-  Pictures, GIFs and the preview have no sound: their bars follow a steady
-  120 a minute beat.
-- `share.Frames` draws frames in batches on one headless window (an atlas up
-  to 4096 px a side), because each separate draw costs a full GPU context
-  switch. Video is H.264 at 30 fps, one loop, its bitrate capped at 5 Mbit/s
-  so it stays under 9 MiB; a GIF steps down in size and colours until it is
-  under 9 MiB. Both then fit Discord's free 10 MB upload.
+- `share.Sound` reads the song once, from the stream `get_stream` gives,
+  into raw sound under the cache folder (`docs/PERSISTENCE.md`); the wave,
+  the clip (`mpv`), the bars' spectrum (24 log bands, 50 Hz to 14 kHz, each
+  against its own loudest moment) and the video all come from that. For a
+  Spotify or TIDAL song `get_stream` matches the same recording on YouTube.
+  With no stream the video saves silent and says so. Pictures and GIFs have
+  no sound: their bars follow a steady 120 a minute beat.
+- `share.Make` makes the file in a process of its own (`--make-card`, the job
+  on its stdin, progress on its stdout), at `nice` 10 and on the graphics
+  chip no screen hangs from when there is one, so the desktop keeps its
+  frames. A second chip that will not draw falls back to the first.
+- `share.Frames` draws with several renderers side by side, one frame each;
+  on an NVIDIA card one renderer draws six at a time in one window, because
+  there each separate draw costs a full context switch. Video is H.264 at
+  30 fps, its bitrate capped so that it stays under 9 MiB at any length; a
+  GIF steps down in size and colours until it is under 9 MiB. Both then fit
+  Discord's free 10 MB upload.
 - Files go to `~/Pictures/Ryotunes/<artists> - <title> (<shape>).<ext>`. Copy
   puts a picture on the clipboard as `image/png` and a video or GIF as a file
   URL (`text/uri-list`), through `wl-copy`.
-- While a card is made the preview dims, shows the percent and what is being
-  made, with a bar along its foot; Save and Copy spin. Cancel stops it.
+- While a card is made a light runs round it with the percent; the screen
+  stays usable, and may be closed: the finished card is then a notice.
+  Once out, a check and a burst, "Copied" and Open folder.
 - Lyric lines move into place `lineLead` (0.5 s) before they are sung and a
   word lights `wordLead` (80 ms) ahead of its sound: a line still arriving as
   the voice reaches it reads as late. The still is taken before the next

@@ -86,3 +86,27 @@ func TestPlayBareSpotifyTrackErrorsWhenSignedOut(t *testing.T) {
 		t.Fatalf("queue holds %+v, want no blank row", items)
 	}
 }
+
+// A card of a Spotify or TIDAL song takes its sound from the same recording
+// on YouTube; every other song's own stream is used as it is.
+func TestShareTakesASongsSoundFromWhereThereIsOne(t *testing.T) {
+	asked := ""
+	match := func(_ context.Context, id, title, artists string) (string, error) {
+		asked = id + "|" + title + "|" + artists
+		return "yt123456789", nil
+	}
+	for _, id := range []string{"spotify:track:t1", "tidal:track:9"} {
+		got, err := streamTrack(context.Background(), model.Track{VideoID: id, Title: "Song", Artists: "Artist"}, match)
+		if err != nil || got.VideoID != "yt123456789" || asked != id+"|Song|Artist" {
+			t.Errorf("%s: %+v, %v, asked %q", id, got, err, asked)
+		}
+		if _, err := streamTrack(context.Background(), model.Track{VideoID: id}, match); !errors.Is(err, provider.ErrUnsupported) {
+			t.Errorf("%s with no title: %v", id, err)
+		}
+	}
+	asked = ""
+	own := model.Track{VideoID: "abc123", IsUpload: true}
+	if got, err := streamTrack(context.Background(), own, match); err != nil || !reflect.DeepEqual(got, own) || asked != "" {
+		t.Errorf("a YouTube upload became %+v, %v", got, err)
+	}
+}

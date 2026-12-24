@@ -60,15 +60,20 @@ func (k Kind) ext() string {
 // down until it fits under uploadLimit.
 const (
 	videoFPS = 30
-	// videoSeconds is how long a video runs: one slow turn of the card,
-	// the song playing under it
-	videoSeconds = look.CardLoop
+	// gifMost is the longest a GIF runs, which its size allows
+	gifMost = look.CardLoop
 	// uploadLimit keeps a video or GIF under Discord's free upload, 10 MB
 	uploadLimit = 9 << 20
-	// videoRate caps a video's bitrate so its loops fit uploadLimit: crf 18
-	// alone made a busy cover's story 10 MB, and noise 20
-	videoRate = "5M"
+	// videoRate and soundRate cap a video's bits a second; a long video
+	// takes less, so it still fits uploadLimit. crf 18 alone made a busy
+	// cover's story 10 MB, and noise 20.
+	videoRate, soundRate = 5_000_000, 160_000
 )
+
+// rateFor is the most bits a second a video of seconds may take.
+func rateFor(seconds float64) int {
+	return min(videoRate, int(uploadLimit*8*.96/seconds)-soundRate)
+}
 
 var gifSteps = []struct {
 	scale        float32
@@ -78,10 +83,20 @@ var gifSteps = []struct {
 // mu keeps one card on the GPU at a time.
 var mu sync.Mutex
 
-// atlasSide bounds the window frames are drawn in together. Gio makes its
-// context current twice for every frame it draws and reads back, which on
-// some drivers costs more than the drawing, so a batch of frames shares
-// one atlas and one round trip.
+// lanes says how many renderers draw a card's frames side by side and how
+// many frames each draws in one window. Gio makes its context current
+// twice for every window it draws and reads back, which on NVIDIA costs
+// more than the drawing, so there a few frames share one round trip;
+// elsewhere one frame at a time keeps each job on the GPU short, and the
+// desktop gets its turn between them.
+var lanes = sync.OnceValues(func() (crews, batch int) {
+	if _, err := os.Stat("/sys/module/nvidia"); err == nil && os.Getenv("EGL_PLATFORM") != "surfaceless" {
+		return 1, 6
+	}
+	return 3, 1
+})
+
+// atlasSide bounds the window a batch is drawn in.
 const atlasSide = 4096
 
 // Card is one card to draw: its look, its shape, what it says and its art.
@@ -110,6 +125,8 @@ type renderer struct {
 	scale      float32
 	out        image.Point
 	cols, rows int
+	// spare are frames done with, to draw the next ones into
+	spare *sync.Pool
 }
 
 func newRenderer(card Card, scale float32, frames int) (*renderer, error) {
@@ -127,7 +144,7 @@ func newRenderer(card Card, scale float32, frames int) (*renderer, error) {
 	return &renderer{
 		window: window,
 		th:     th,
-		card:   card, scale: scale, out: out, cols: cols, rows: rows,
+		card:   card, scale: scale, out: out, cols: cols, rows: rows, spare: new(sync.Pool),
 	}, nil
 }
 
@@ -147,9 +164,15 @@ func (r *renderer) draw(moments []time.Duration) ([]*image.RGBA, error) {
 	if err := r.window.Frame(&r.ops); err != nil {
 		return nil, fmt.Errorf("draw the card: %w", err)
 	}
-	atlas := image.NewRGBA(image.Rect(0, 0, r.out.X*r.cols, r.out.Y*r.rows))
+	atlas, ok := r.spare.Get().(*image.RGBA)
+	if !ok {
+		atlas = image.NewRGBA(image.Rect(0, 0, r.out.X*r.cols, r.out.Y*r.rows))
+	}
 	if err := r.window.Screenshot(atlas); err != nil {
 		return nil, fmt.Errorf("read the card back: %w", err)
+	}
+	if r.cols*r.rows == 1 {
+		return []*image.RGBA{atlas}, nil
 	}
 	frames := make([]*image.RGBA, len(moments))
 	for i := range moments {
@@ -157,18 +180,19 @@ func (r *renderer) draw(moments []time.Duration) ([]*image.RGBA, error) {
 		frames[i] = image.NewRGBA(image.Rectangle{Max: r.out})
 		draw.Draw(frames[i], frames[i].Rect, atlas, cell, draw.Src)
 	}
+	r.spare.Put(atlas)
 	return frames, nil
 }
 
 // Frames draws the card's frames at scale and hands each to sink in
 // order. A still is one frame at look.CardStillAt; a moving card is
-// look.CardLoop at fps, which every look but the sung lyric draws to end
-// where it began.
+// its whole length at fps, which every look but the sung lyric draws to
+// end where it began.
 func Frames(ctx context.Context, card Card, scale float32, fps int, still bool, sink func(*image.RGBA) error) error {
 	if still {
-		return drawAt(ctx, card, scale, []time.Duration{look.CardStillAt(card.Song)}, sink)
+		return drawAt(ctx, card, scale, []time.Duration{look.CardStillAt(card.Look.Style, card.Song)}, false, sink)
 	}
-	return drawAt(ctx, card, scale, moments(look.CardLoop, fps), sink)
+	return drawAt(ctx, card, scale, moments(card.Song.Loop(), fps), false, sink)
 }
 
 // moments are the frames' moments over span at fps.
@@ -181,26 +205,74 @@ func moments(span time.Duration, fps int) []time.Duration {
 	return out
 }
 
-// drawAt draws the card at each moment, in order, handing the frames to sink.
-func drawAt(ctx context.Context, card Card, scale float32, moments []time.Duration, sink func(*image.RGBA) error) error {
+// drawAt draws the card at each moment, in order, handing the frames to
+// sink. Several renderers draw at once, each its own batch in turn, and
+// none runs more than a batch ahead of the sink. With reuse a frame is the
+// sink's only while it runs.
+func drawAt(ctx context.Context, card Card, scale float32, moments []time.Duration, reuse bool, sink func(*image.RGBA) error) error {
 	mu.Lock()
 	defer mu.Unlock()
-	r, err := newRenderer(card, scale, len(moments))
+	crews, batch := lanes()
+	first, err := newRenderer(card, scale, min(batch, len(moments)))
 	if err != nil {
 		return err
 	}
-	defer r.window.Release()
-	for start := 0; start < len(moments); start += r.cols * r.rows {
-		if ctx.Err() != nil {
-			return ctx.Err()
-		}
-		frames, err := r.draw(moments[start:min(start+r.cols*r.rows, len(moments))])
+	size := first.cols * first.rows
+	batches := (len(moments) + size - 1) / size
+	renderers := []*renderer{first}
+	for len(renderers) < min(crews, batches) {
+		next, err := newRenderer(card, scale, min(batch, len(moments)))
 		if err != nil {
-			return err
+			break
 		}
-		for _, img := range frames {
-			if err := sink(img); err != nil {
-				return err
+		renderers = append(renderers, next)
+	}
+	ctx, cancel := context.WithCancel(ctx)
+	var working sync.WaitGroup
+	defer func() {
+		cancel()
+		working.Wait()
+		// a release ends EGL for every context on the display, so none may
+		// still be drawing
+		for _, r := range renderers {
+			r.window.Release()
+		}
+	}()
+	type drawn struct {
+		frames []*image.RGBA
+		err    error
+	}
+	ready := make([]chan drawn, len(renderers))
+	for i, r := range renderers {
+		ready[i] = make(chan drawn, 1)
+		working.Go(func() {
+			for n := i; n < batches && ctx.Err() == nil; n += len(renderers) {
+				frames, err := r.draw(moments[n*size : min((n+1)*size, len(moments))])
+				select {
+				case ready[i] <- drawn{frames, err}:
+				case <-ctx.Done():
+				}
+				if err != nil {
+					return
+				}
+			}
+		})
+	}
+	for n := range batches {
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case got := <-ready[n%len(ready)]:
+			if got.err != nil {
+				return got.err
+			}
+			for _, img := range got.frames {
+				if err := sink(img); err != nil {
+					return err
+				}
+				if reuse && size == 1 {
+					renderers[n%len(renderers)].spare.Put(img)
+				}
 			}
 		}
 	}
@@ -219,35 +291,35 @@ func Save(ctx context.Context, path string, kind Kind, card Card, progress func(
 			return writeFile(path, func(w io.Writer) error { return png.Encode(w, img) })
 		})
 	case Video:
-		args := []string{"-c:v", "libx264", "-preset", "veryfast", "-crf", "18", "-maxrate", videoRate, "-bufsize", videoRate, "-pix_fmt", "yuv420p", "-movflags", "+faststart", "-tag:v", "avc1"}
+		at := moments(card.Song.Loop(), videoFPS)
+		seconds := card.Song.Loop().Seconds()
+		rate := strconv.Itoa(rateFor(seconds))
+		args := []string{"-c:v", "libx264", "-preset", "veryfast", "-crf", "18", "-maxrate", rate, "-bufsize", rate, "-pix_fmt", "yuv420p", "-movflags", "+faststart", "-tag:v", "avc1"}
 		var inputs []string
 		var silent error
 		if card.Audio != nil {
-			pcm := path + ".pcm"
-			defer os.Remove(pcm)
-			frames := len(moments(videoSeconds, videoFPS))
-			if err := cutAudio(ctx, *card.Audio, videoSeconds.Seconds(), pcm); err != nil {
+			levels, err := card.Audio.spectrum(videoFPS, len(at))
+			if err != nil {
 				silent = fmt.Errorf("%w: %v", ErrSilent, err)
 			} else {
-				if levels, err := spectrum(pcm, videoFPS, frames); err == nil {
-					card.Song.Spectrum = spectrumAt(levels, videoFPS)
-				}
-				inputs = []string{"-f", "s16le", "-ar", strconv.Itoa(audioRate), "-ac", "2", "-i", pcm}
-				args = append(args, "-c:a", "aac", "-b:a", "160k", "-shortest")
+				card.Song.Spectrum = spectrumAt(levels, videoFPS)
+				inputs = card.Audio.input(seconds)
+				args = append(args, "-af", fades(seconds), "-c:a", "aac", "-b:a", strconv.Itoa(soundRate), "-shortest")
 			}
 		}
-		if err := encode(ctx, path, card.Format.Size(), 1, inputs, args, moments(videoSeconds, videoFPS), videoFPS, card, progress); err != nil {
+		if err := encode(ctx, path, card.Format.Size(), 1, inputs, args, at, videoFPS, card, progress); err != nil {
 			return err
 		}
 		return silent
 	default:
+		card.Song.Length = min(card.Song.Loop(), gifMost)
 		// palettegen once over the whole loop, Bayer dither: a gradient
 		// field dithered by error diffusion turns to noise that will not
 		// compress
 		for _, step := range gifSteps {
 			filter := "split[a][b];[a]palettegen=max_colors=" + strconv.Itoa(step.colours) + ":stats_mode=full[p];[b][p]paletteuse=dither=bayer:bayer_scale=4"
 			args := []string{"-filter_complex", filter, "-loop", "0"}
-			if err := encode(ctx, path, card.Format.Size(), step.scale, nil, args, moments(look.CardLoop, step.fps), step.fps, card, progress); err != nil {
+			if err := encode(ctx, path, card.Format.Size(), step.scale, nil, args, moments(card.Song.Loop(), step.fps), step.fps, card, progress); err != nil {
 				return err
 			}
 			if info, err := os.Stat(path); err == nil && info.Size() <= uploadLimit {
@@ -259,7 +331,7 @@ func Save(ctx context.Context, path string, kind Kind, card Card, progress func(
 }
 
 // encode streams the card's frames at moments into ffmpeg as they are
-// drawn, so no more than one frame is held; inputs are any further ffmpeg
+// drawn, so only a few are held at a time; inputs are any further ffmpeg
 // inputs, such as the sound.
 func encode(ctx context.Context, path string, size image.Point, scale float32, inputs, args []string, at []time.Duration, fps int, card Card, progress func(float32)) error {
 	out := image.Pt(int(float32(size.X)*scale+.5)&^1, int(float32(size.Y)*scale+.5)&^1)
@@ -270,7 +342,7 @@ func encode(ctx context.Context, path string, size image.Point, scale float32, i
 	command = append(append(append(command, inputs...), args...), temp)
 	if err := ffmpeg(ctx, command, func(stdin io.Writer) error {
 		drawn := 0
-		return drawAt(ctx, card, scale, at, func(img *image.RGBA) error {
+		return drawAt(ctx, card, scale, at, true, func(img *image.RGBA) error {
 			drawn++
 			if progress != nil {
 				progress(float32(drawn) / float32(len(at)))

@@ -29,9 +29,20 @@ var globalKeyFilters = []event.Filter{
 	key.Filter{Name: key.NameEscape},
 }
 
+// shareKeyFilters are the keys the window keeps while the share screen has
+// the keyboard.
+var shareKeyFilters = []event.Filter{
+	key.Filter{Name: "Q", Required: key.ModShortcut},
+	key.Filter{Name: "F11"},
+}
+
 func (s *uiShell) handleKeys(gtx layout.Context, e *env.Env) {
+	filters := globalKeyFilters
+	if sharing, _ := s.itemMenu.Sharing(); sharing {
+		filters = shareKeyFilters
+	}
 	for {
-		raw, ok := gtx.Event(globalKeyFilters...)
+		raw, ok := gtx.Event(filters...)
 		if !ok {
 			return
 		}

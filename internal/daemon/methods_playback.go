@@ -143,18 +143,36 @@ func prefetchStream(_ context.Context, a *App, p protocol.PrefetchStreamParams) 
 	return protocol.Null{}, nil
 }
 
-// getStream hands a share card the track's stream. Spotify and TIDAL play
-// through their own players and give no stream to cut.
+// getStream hands a share card the track's stream.
 func getStream(ctx context.Context, a *App, p protocol.PrefetchStreamParams) (model.Stream, error) {
-	switch model.ProviderOf(p.VideoID) {
-	case model.ProviderSpotify, model.ProviderTidal:
-		return model.Stream{}, fmt.Errorf("%w: this source gives no stream to share", provider.ErrUnsupported)
-	}
-	track := model.Track{VideoID: p.VideoID}
+	track := model.Track{VideoID: p.VideoID, Title: p.Title, Artists: p.Artists}
 	if p.IsUpload != nil {
 		track.IsUpload = *p.IsUpload
 	}
+	track, err := streamTrack(ctx, track, youtubeDownloadSearcher{youtube: a.YouTube, spotify: a.Spotify}.Match)
+	if err != nil {
+		return model.Stream{}, err
+	}
 	return a.Queue.Stream(ctx, track)
+}
+
+// streamTrack is the track whose stream holds the song's sound. Spotify and
+// TIDAL play through their own players and give no stream to cut, so theirs
+// is the same recording on YouTube, matched as a download is.
+func streamTrack(ctx context.Context, track model.Track, match func(ctx context.Context, id, title, artists string) (string, error)) (model.Track, error) {
+	switch model.ProviderOf(track.VideoID) {
+	case model.ProviderSpotify, model.ProviderTidal:
+	default:
+		return track, nil
+	}
+	if track.Title == "" {
+		return track, fmt.Errorf("%w: this source gives no stream to share", provider.ErrUnsupported)
+	}
+	id, err := match(ctx, track.VideoID, track.Title, track.Artists)
+	if err != nil {
+		return track, err
+	}
+	return model.Track{VideoID: id}, nil
 }
 func getPlayback(_ context.Context, a *App, _ protocol.Null) (model.PlaybackSnapshot, error) {
 	return a.Queue.Playback(), nil

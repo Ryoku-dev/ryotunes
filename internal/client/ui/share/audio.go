@@ -1,75 +1,63 @@
 package share
 
 import (
-	"context"
 	"encoding/binary"
-	"fmt"
+	"errors"
+	"io"
 	"math"
-	"net/url"
 	"os"
-	"sort"
 	"strconv"
-	"strings"
 	"time"
 )
 
-// Audio is where a video card's sound comes from: the song's stream as the
-// daemon resolved it, and the second the clip starts at.
+// Audio is a video card's sound: the song decoded to a file of raw 16-bit
+// stereo PCM (Sound), and the second the card starts at.
 type Audio struct {
-	URL       string
-	Headers   map[string]string
-	UserAgent string
-	Start     float64
+	Path  string
+	Start float64
 }
 
 const (
-	audioRate  = 48000
-	audioBands = 24
-	fftSize    = 2048
+	audioRate   = 48000
+	audioFrame  = 4 // bytes: two channels of 16 bits
+	audioBands  = 24
+	audioFormat = "s16le"
+	fftSize     = 2048
 )
 
-// cutAudio writes seconds of the song from a.Start to path as raw 16-bit
-// stereo PCM, faded in and out so the clip does not click.
-func cutAudio(ctx context.Context, a Audio, seconds float64, path string) error {
-	args := []string{"-hide_banner", "-loglevel", "error", "-y"}
-	if a.UserAgent != "" {
-		args = append(args, "-user_agent", a.UserAgent)
-	}
-	if len(a.Headers) > 0 {
-		keys := make([]string, 0, len(a.Headers))
-		for key := range a.Headers {
-			keys = append(keys, key)
-		}
-		sort.Strings(keys)
-		var headers strings.Builder
-		for _, key := range keys {
-			fmt.Fprintf(&headers, "%s: %s\r\n", key, a.Headers[key])
-		}
-		args = append(args, "-headers", headers.String())
-	}
-	// A download comes as an escaped file:// URL; ffmpeg wants the path.
-	source := a.URL
-	if u, err := url.Parse(source); err == nil && u.Scheme == "file" {
-		source = u.Path
-	}
-	fade := strconv.FormatFloat(seconds-.8, 'f', 2, 64)
-	args = append(args,
-		"-ss", strconv.FormatFloat(max(a.Start, 0), 'f', 2, 64),
-		"-t", strconv.FormatFloat(seconds, 'f', 2, 64),
-		"-i", source, "-vn", "-ac", "2", "-ar", strconv.Itoa(audioRate),
-		"-af", "afade=t=in:d=0.3,afade=t=out:st="+fade+":d=0.8",
-		"-f", "s16le", path)
-	return ffmpeg(ctx, args, nil)
+// input is the sound as an ffmpeg input, seconds of it from the start.
+func (a Audio) input(seconds float64) []string {
+	return []string{"-f", audioFormat, "-ar", strconv.Itoa(audioRate), "-ac", "2",
+		"-ss", strconv.FormatFloat(max(a.Start, 0), 'f', 3, 64), "-t", strconv.FormatFloat(seconds, 'f', 3, 64), "-i", a.Path}
 }
 
-// spectrum reads the PCM at path and works out the music's band levels for
-// every frame at fps: lows to highs on a log scale, each band against its
-// own loudest moment, falling back slower than it rises as meters do.
-func spectrum(path string, fps, frames int) ([][]float32, error) {
-	raw, err := os.ReadFile(path)
+// fades eases a clip's sound in and out, so it does not click.
+func fades(seconds float64) string {
+	return "afade=t=in:d=0.3,afade=t=out:st=" + strconv.FormatFloat(seconds-.8, 'f', 2, 64) + ":d=0.8"
+}
+
+// spectrum reads the levels of frames at fps from the sound's start.
+func (a Audio) spectrum(fps, frames int) ([][]float32, error) {
+	file, err := os.Open(a.Path)
 	if err != nil {
 		return nil, err
 	}
+	defer file.Close()
+	from := int64(max(a.Start, 0)*audioRate) * audioFrame
+	raw, err := io.ReadAll(io.NewSectionReader(file, from, int64(frames)*audioRate/int64(fps)*audioFrame))
+	if err != nil {
+		return nil, err
+	}
+	if len(raw) < audioRate*audioFrame/2 {
+		return nil, errors.New("the song has no sound there")
+	}
+	return spectrum(raw, fps, frames), nil
+}
+
+// spectrum works out from raw PCM the music's band levels for
+// every frame at fps: lows to highs on a log scale, each band against its
+// own loudest moment, falling back slower than it rises as meters do.
+func spectrum(raw []byte, fps, frames int) [][]float32 {
 	mono := make([]float64, len(raw)/4)
 	for i := range mono {
 		left := int16(binary.LittleEndian.Uint16(raw[i*4:]))
@@ -132,7 +120,7 @@ func spectrum(path string, fps, frames int) ([][]float32, error) {
 			out[frame][band] = float32(level)
 		}
 	}
-	return out, nil
+	return out
 }
 
 // fft transforms re and im in place; their length is a power of two.

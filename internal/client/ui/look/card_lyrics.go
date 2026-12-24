@@ -85,7 +85,7 @@ func drawLyricColumn(gtx layout.Context, th *Theme, f cardFrame, song CardSong, 
 		lines = []CardLine{{Text: song.Title, Start: -2, End: -1}}
 	}
 	first := max(lineAt(lines, song.Position), 0)
-	last := max(lineAt(lines, song.Position+CardLoop.Seconds()), first)
+	last := max(lineAt(lines, song.Position+song.Loop().Seconds()), first)
 	px := lyricSize(th, face, f, lines[first:min(last+2, len(lines))], box)
 	gap := px * 42 / 100
 
@@ -166,7 +166,7 @@ func drawLyricHalo(gtx layout.Context, s sungText, origin f32.Point, sung float6
 		x := int(at.X + row.edge(sung))
 		y := int(at.Y) - px*35/100
 		r := px * 8 / 10
-		blit(gtx, a.halo, image.Rect(x-r, y-r, x+r, y+r), .28*alpha)
+		shed(gtx, a.halo, image.Rect(x-r, y-r, x+r, y+r), .28*alpha)
 	}
 }
 

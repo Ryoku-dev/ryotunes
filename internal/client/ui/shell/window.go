@@ -297,7 +297,11 @@ func (s *uiShell) frameMain(frame gioapp.FrameEvent, operations *op.Ops) {
 	if s.nav.takeSearchFocus() {
 		s.topBar.FocusSearch(gtx)
 	}
-	s.layout(gtx, e, windowWidthDP)
+	// the share screen hides the whole window and moves all the time, so
+	// nothing under it is drawn
+	if _, covered := s.itemMenu.Sharing(); !covered {
+		s.layout(gtx, e, windowWidthDP)
+	}
 	s.handleKeys(gtx, e)
 	s.layoutOverlays(gtx, e)
 	s.runtime.themeFrameEnd(gtx)

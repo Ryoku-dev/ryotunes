@@ -29,14 +29,26 @@ func tone(t *testing.T, hz int, seconds float64) string {
 	return path
 }
 
+// decoded is the song at source, all of it in.
+func decoded(t *testing.T, source string) *Sound {
+	t.Helper()
+	t.Setenv("XDG_CACHE_HOME", t.TempDir())
+	sound, err := OpenSound(Stream{URL: source}, func() {})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(sound.Close)
+	<-sound.ended
+	if _, err := sound.Ended(); err != nil {
+		t.Fatalf("read %s: %v", source, err)
+	}
+	return sound
+}
+
 // A pure tone lights the band it falls in brightest, so the bars follow
 // the music and not noise.
 func TestSpectrumFindsATone(t *testing.T) {
-	pcm := filepath.Join(t.TempDir(), "clip.pcm")
-	if err := cutAudio(context.Background(), Audio{URL: tone(t, 440, 4)}, 2, pcm); err != nil {
-		t.Fatal(err)
-	}
-	levels, err := spectrum(pcm, 30, 60)
+	levels, err := decoded(t, tone(t, 440, 4)).Audio(0).spectrum(30, 60)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -56,7 +68,7 @@ func TestSpectrumFindsATone(t *testing.T) {
 
 // A downloaded song comes as a file:// URL with its spaces and brackets
 // escaped, which ffmpeg cannot open as given.
-func TestCutAudioReadsADownloadURL(t *testing.T) {
+func TestSoundReadsADownloadURL(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "Kendrick Lamar")
 	if err := os.Mkdir(dir, 0o700); err != nil {
 		t.Fatal(err)
@@ -66,9 +78,8 @@ func TestCutAudioReadsADownloadURL(t *testing.T) {
 		t.Fatal(err)
 	}
 	link := (&url.URL{Scheme: "file", Path: song}).String()
-	pcm := filepath.Join(t.TempDir(), "clip.pcm")
-	if err := cutAudio(context.Background(), Audio{URL: link}, 1, pcm); err != nil {
-		t.Fatalf("cut %s: %v", link, err)
+	if in := decoded(t, link).Seconds(); math.Abs(in-3) > .05 {
+		t.Fatalf("%s: %.2f s came in, want 3", link, in)
 	}
 }
 
@@ -79,7 +90,7 @@ func TestVideoCarriesSound(t *testing.T) {
 	}
 	source := tone(t, 220, 20)
 	path := filepath.Join(t.TempDir(), "card.mp4")
-	card := Card{look.CardLook{Style: look.CardLyrics}, look.CardSquare, testSong, look.NewCardArt(testCover(t)), testDesign, &Audio{URL: source, Start: 3}}
+	card := Card{look.CardLook{Style: look.CardLyrics}, look.CardSquare, testSong, look.NewCardArt(testCover(t)), testDesign, decoded(t, source).Audio(3)}
 	if err := Save(context.Background(), path, Video, card, nil); err != nil {
 		if strings.Contains(err.Error(), "renderer") {
 			t.Skipf("no GPU for headless rendering: %v", err)
@@ -96,8 +107,8 @@ func TestVideoCarriesSound(t *testing.T) {
 	}
 	lines := strings.Fields(report)
 	duration, _ := strconv.ParseFloat(lines[len(lines)-1], 64)
-	if math.Abs(duration-videoSeconds.Seconds()) > .2 {
-		t.Fatalf("video runs %.2f s, want %.0f", duration, videoSeconds.Seconds())
+	if math.Abs(duration-look.CardLoop.Seconds()) > .2 {
+		t.Fatalf("video runs %.2f s, want %.0f", duration, look.CardLoop.Seconds())
 	}
 }
 
@@ -119,7 +130,7 @@ func TestVideoSoundLinesUpWithFrames(t *testing.T) {
 			t.Fatal(err)
 		}
 		path := filepath.Join(t.TempDir(), "card.mp4")
-		card := Card{look.CardLook{Style: look.CardLyrics}, look.CardSquare, loopSong, look.NewCardArt(nil), testDesign, &Audio{URL: source, Start: 3}}
+		card := Card{look.CardLook{Style: look.CardLyrics}, look.CardSquare, loopSong, look.NewCardArt(nil), testDesign, decoded(t, source).Audio(3)}
 		if err := Save(context.Background(), path, Video, card, nil); err != nil {
 			if strings.Contains(err.Error(), "renderer") {
 				t.Skipf("no GPU for headless rendering: %v", err)

@@ -7,6 +7,7 @@ import (
 	"image/draw"
 	"math"
 	"sort"
+	"sync"
 	"time"
 
 	"gioui.org/f32"
@@ -34,9 +35,25 @@ import (
 // slow turn reads as a card held still, two read as it being waved.
 const CardLoop = 12 * time.Second
 
+// Loop is how long the song's card runs.
+func (s CardSong) Loop() time.Duration {
+	if s.Length > 0 {
+		return s.Length
+	}
+	return CardLoop
+}
+
+// turn is one lean of the card and drift of its lights: whole turns fill
+// the card's length, each near CardLoop, so any length still joins.
+func (s CardSong) turn() time.Duration {
+	loop := s.Loop()
+	return loop / time.Duration(max(1, int(float64(loop)/float64(CardLoop)+.5)))
+}
+
 // CardStillAt is the moment a picture of the card shows: just after the
-// first line it quotes is sung through, so the words stand fully lit.
-func CardStillAt(song CardSong) time.Duration {
+// first line it quotes is sung through, so the words stand fully lit. Big
+// words show a few at a time, so theirs is when the last of them has landed.
+func CardStillAt(style CardStyle, song CardSong) time.Duration {
 	lines := cardTimes(song.Lines)
 	at := 4.5
 	i := max(lineAt(lines, song.Position), 0)
@@ -45,14 +62,27 @@ func CardStillAt(song CardSong) time.Duration {
 	for i+1 < len(lines) && lines[i].End <= song.Position {
 		i++
 	}
-	if i < len(lines) {
+	switch {
+	case i >= len(lines):
+	case style == CardWords:
+		for _, shout := range shouts(lines[i:]) {
+			if shout.words[0].Start > song.Position-wordLead {
+				at = shout.words[len(shout.words)-1].Start - wordLead + shoutLand + .02 - song.Position
+				break
+			}
+		}
+	default:
 		end := lines[i].End
 		if i+1 < len(lines) {
-			end = min(end, lines[i+1].Start-lineLead)
+			lead := lineLead
+			if style == CardTyped {
+				lead = wordLead
+			}
+			end = min(end, lines[i+1].Start-lead)
 		}
 		at = end - song.Position - .02
 	}
-	return time.Duration(min(max(at, .5), CardLoop.Seconds()-.5) * float64(time.Second))
+	return time.Duration(min(max(at, .5), song.Loop().Seconds()-.5) * float64(time.Second))
 }
 
 // CardStyle is the card's look.
@@ -64,13 +94,24 @@ const (
 	CardHolo CardStyle = iota
 	// CardLyrics sets the lyric huge, its letters cut from the cover.
 	CardLyrics
+	// CardWords throws the words up one at a time as they are sung, each as
+	// wide as the card.
+	CardWords
+	// CardTyped types the lyric out letter by letter.
+	CardTyped
+	// CardCover runs the cover edge to edge, melting into the ground.
+	CardCover
+	// CardSticker floats a small frosted label with the song on the ground.
+	CardSticker
 )
 
-// CardStyles lists every look in picker order.
-var CardStyles = []CardStyle{CardHolo, CardLyrics}
+// CardStyles lists every look.
+var CardStyles = []CardStyle{CardHolo, CardLyrics, CardWords, CardTyped, CardCover, CardSticker}
 
 // Name is the look's name.
-func (s CardStyle) Name() string { return [...]string{"Holo card", "Lyrics"}[s] }
+func (s CardStyle) Name() string {
+	return [...]string{"Holo card", "Lyrics", "Big words", "Typed", "Cover", "Sticker"}[s]
+}
 
 // CardFormat is the shape a card is drawn in.
 type CardFormat uint8
@@ -119,6 +160,8 @@ type CardSong struct {
 	// Position and Duration are where the card starts in the song and how
 	// long the song is, in seconds; a zero Duration leaves the times out.
 	Position, Duration float64
+	// Length is how long the card runs; 0 is CardLoop.
+	Length time.Duration
 	// Spectrum gives the song's band levels, low to high, 0 to 1, at a
 	// moment of the card; nil draws a steady beat instead, for a card
 	// with no sound.
@@ -211,6 +254,52 @@ type CardLook struct {
 	Style  CardStyle
 	Rarity CardRarity
 	Ground CardGround
+	// Preview works the foils out at a third of their fineness, for a card drawn
+	// small and live; Hold leans the case to Yaw and Pitch in place of its
+	// own slow lean, by how much (0 to 1).
+	Preview          bool
+	Hold, Yaw, Pitch float64
+}
+
+// lean is the case's yaw and pitch at t in the loop, as it is held.
+func (k CardLook) lean(t float64) (yaw, pitch float64) {
+	yaw, pitch = caseLean(t)
+	return yaw + (k.Yaw-yaw)*k.Hold, pitch + (k.Pitch-pitch)*k.Hold
+}
+
+// fine is a texture's cell for this card: three times as coarse in a preview.
+func (k CardLook) fine(cell int) int {
+	if k.Preview {
+		return cell * 3
+	}
+	return cell
+}
+
+// cardRows runs row for every y in h, spread over a few cores: the foils
+// are worked out pixel by pixel for every frame.
+func cardRows(h int, row func(y int)) {
+	const crews = 4
+	var wait sync.WaitGroup
+	for crew := range crews {
+		wait.Go(func() {
+			for y := crew; y < h; y += crews {
+				row(y)
+			}
+		})
+	}
+	wait.Wait()
+}
+
+// rowNoise starts a row's own run of noise, so rows can be worked out in
+// any order and still come out the same in every frame.
+func rowNoise(seed uint32, y int) uint32 {
+	state := (seed ^ uint32(y+1)*2654435761) | 1
+	for range 3 {
+		state ^= state << 13
+		state ^= state >> 17
+		state ^= state << 5
+	}
+	return state
 }
 
 // seed picks the song's own spectrum and drift, so two songs never move
@@ -230,10 +319,12 @@ type CardArt struct {
 	blur paint.ImageOp
 	// lit is the cover lifted bright, for letters cut from it to read on
 	// the dark ground whatever the cover's own light.
-	lit  paint.ImageOp
-	glow paint.ImageOp
+	lit paint.ImageOp
+	// melt is the cover fading out toward its foot, and toward its right
+	melt [2]paint.ImageOp
+	glow *sprite
 	// halo is a soft light of the cover's colour, behind a sung word
-	halo paint.ImageOp
+	halo *sprite
 	// swatches are the cover's main colours, most of the cover first, deep
 	// enough for the ground.
 	swatches []color.NRGBA
@@ -254,10 +345,11 @@ func NewCardArt(cover image.Image) *CardArt {
 			a.Accent = AccentFromSample(pal.Vibrant, roles).Fill
 		}
 		if blur != nil {
-			a.glow = paint.NewImageOp(cardGlow(blur))
+			a.glow = newSprite(cardGlow(blur))
 			a.blur = paint.NewImageOp(blur)
 		}
 		a.lit = paint.NewImageOp(cardLit(nrgba(square)))
+		a.melt = [2]paint.ImageOp{paint.NewImageOp(cardMelt(nrgba(square), false)), paint.NewImageOp(cardMelt(nrgba(square), true))}
 		a.swatches = cardSwatches(nrgba(art.Square(square, 48)))
 	}
 	if len(a.swatches) == 0 {
@@ -272,9 +364,13 @@ func NewCardArt(cover image.Image) *CardArt {
 	deep := colorToOKLCH(a.swatches[0])
 	deep.L, deep.C = .11, min(deep.C, .04)
 	a.Deep = oklchToColor(deep)
-	a.halo = paint.NewImageOp(softDot(cardTint(a, .72), 64))
+	a.halo = newSprite(softDot(cardTint(a, .72), 64))
 	return a
 }
+
+// CardCoverSource is a cover as NewCardArt takes it, square and at the size
+// it draws.
+func CardCoverSource(cover image.Image) *image.NRGBA { return nrgba(art.Square(cover, 1024)) }
 
 func nrgba(source image.Image) *image.NRGBA {
 	if img, ok := source.(*image.NRGBA); ok {
@@ -289,13 +385,15 @@ func nrgba(source image.Image) *image.NRGBA {
 // card, keeping enough of its contrast that the picture still shows.
 func cardLit(src *image.NRGBA) *image.NRGBA {
 	out := image.NewNRGBA(src.Rect)
-	for i := 0; i < len(src.Pix); i += 4 {
-		c := colorToOKLCH(color.NRGBA{R: src.Pix[i], G: src.Pix[i+1], B: src.Pix[i+2], A: 255})
-		c.L = .74 + .26*c.L
-		c.C = min(c.C*.55, .08)
-		lit := oklchToColor(c)
-		out.Pix[i], out.Pix[i+1], out.Pix[i+2], out.Pix[i+3] = lit.R, lit.G, lit.B, 255
-	}
+	cardRows(src.Rect.Dy(), func(y int) {
+		for i := y * src.Stride; i < y*src.Stride+src.Rect.Dx()*4; i += 4 {
+			c := colorToOKLCH(color.NRGBA{R: src.Pix[i], G: src.Pix[i+1], B: src.Pix[i+2], A: 255})
+			c.L = .74 + .26*c.L
+			c.C = min(c.C*.55, .08)
+			lit := oklchToColor(c)
+			out.Pix[i], out.Pix[i+1], out.Pix[i+2], out.Pix[i+3] = lit.R, lit.G, lit.B, 255
+		}
+	})
 	return out
 }
 
@@ -389,7 +487,7 @@ func cardGlow(blur *image.RGBA) *image.RGBA {
 
 // cardShadow is a square's soft shadow: a 64 px square in a 96 px field,
 // blurred by three box passes, stretched under the cover.
-var cardShadow = func() paint.ImageOp {
+var cardShadow = func() *sprite {
 	const size, inset, radius = 96, 16, 7
 	alpha := make([]float64, size*size)
 	for y := inset; y < size-inset; y++ {
@@ -424,7 +522,7 @@ var cardShadow = func() paint.ImageOp {
 	for i, a := range alpha {
 		out.Pix[i*4+3] = uint8(255 * a)
 	}
-	return paint.NewImageOp(out)
+	return newSprite(out)
 }()
 
 // cardGrain is film grain: light and dark specks, tiled over the whole
@@ -448,7 +546,7 @@ var cardGrain = func() paint.ImageOp {
 	return paint.NewImageOp(out)
 }()
 
-var cardSpeck = paint.NewImageOp(softDot(color.NRGBA{R: 0xff, G: 0xff, B: 0xff, A: 0xff}, 32))
+var cardSpeck = newSprite(softDot(color.NRGBA{R: 0xff, G: 0xff, B: 0xff, A: 0xff}, 32))
 
 // cardFrame is one card's canvas: its size, where the apps leave it
 // clear, its type, and when in the loop it is.
@@ -502,7 +600,7 @@ func DrawCard(gtx layout.Context, th *Theme, lk CardLook, format CardFormat, son
 		size: size,
 		safe: image.Rect(spec.safe[0], spec.safe[1], size.X-spec.safe[2], size.Y-spec.safe[3]),
 		ty:   newCardType(th, spec.scale),
-		t:    float64(at%CardLoop) / float64(CardLoop),
+		t:    float64(at%song.turn()) / float64(song.turn()),
 		at:   at, seed: song.seed(), look: lk,
 		song: song.Position + at.Seconds(),
 	}
@@ -514,9 +612,18 @@ func DrawCard(gtx layout.Context, th *Theme, lk CardLook, format CardFormat, son
 		f.bands = cardBeat(f)
 	}
 	drawCardGround(gtx, f, a)
-	if lk.Style == CardLyrics {
+	switch lk.Style {
+	case CardLyrics:
 		drawCardLyrics(gtx, th, f, song, a)
-	} else {
+	case CardWords:
+		drawCardWords(gtx, th, f, song, a)
+	case CardTyped:
+		drawCardTyped(gtx, th, f, song, a)
+	case CardCover:
+		drawCardCover(gtx, th, f, song, a)
+	case CardSticker:
+		drawCardSticker(gtx, th, f, song, a)
+	default:
 		drawCardHolo(gtx, th, f, song, a)
 	}
 	drawCardGrain(gtx, f)
@@ -534,21 +641,21 @@ func drawCardGround(gtx layout.Context, f cardFrame, a *CardArt) {
 			c := image.Pt(f.size.X/2, f.size.Y/2)
 			blit(gtx, a.blur, image.Rect(c.X-int(side/2), c.Y-int(side/2), c.X+int(side/2), c.Y+int(side/2)), 1)
 			paint.FillShape(gtx.Ops, palette.WithAlpha(a.Deep, .72), clip.Rect(full).Op())
-			blit(gtx, cardVignette, full, .85)
+			shed(gtx, cardVignette, full, .85)
 			return
 		}
 		fallthrough
 	case GroundDark:
 		paint.FillShape(gtx.Ops, a.Deep, clip.Rect(full).Op())
-		blit(gtx, a.glow, image.Rect(-f.size.X/2, -f.size.Y/3, f.size.X*3/2, f.size.Y*2/3), .14)
-		blit(gtx, cardVignette, full, 1)
+		shed(gtx, a.glow, image.Rect(-f.size.X/2, -f.size.Y/3, f.size.X*3/2, f.size.Y*2/3), .14)
+		shed(gtx, cardVignette, full, 1)
 		return
 	}
 	drawCardFlow(gtx, f, a)
 }
 
 // cardVignette darkens toward the rim, stretched over the whole card.
-var cardVignette = func() paint.ImageOp {
+var cardVignette = func() *sprite {
 	const size = 64
 	out := image.NewRGBA(image.Rect(0, 0, size, size))
 	for y := range size {
@@ -558,7 +665,7 @@ var cardVignette = func() paint.ImageOp {
 			out.Pix[(y*size+x)*4+3] = uint8(255 * a)
 		}
 	}
-	return paint.NewImageOp(out)
+	return newSprite(out)
 }()
 
 // drawCardFlow floods the card with a slow liquid of the cover's colours:
@@ -566,7 +673,7 @@ var cardVignette = func() paint.ImageOp {
 // tone and darkened toward the rim. It is worked out small and stretched,
 // which a field this soft never shows.
 func drawCardFlow(gtx layout.Context, f cardFrame, a *CardArt) {
-	const cell = 12
+	cell := f.look.fine(15)
 	w, h := f.size.X/cell, f.size.Y/cell
 	img := image.NewRGBA(image.Rect(0, 0, w, h))
 	type light struct{ x, y, r float64 }
@@ -587,7 +694,7 @@ func drawCardFlow(gtx layout.Context, f cardFrame, a *CardArt) {
 	for i, c := range a.swatches {
 		swatches[i] = linearOf(c)
 	}
-	for y := range h {
+	cardRows(h, func(y int) {
 		for x := range w {
 			u, v := (float64(x)+.5)/float64(w), (float64(y)+.5)/float64(w)
 			// a gentle warp, so the lights melt rather than sit as discs
@@ -596,7 +703,7 @@ func drawCardFlow(gtx layout.Context, f cardFrame, a *CardArt) {
 			sum, weight := [3]float64{deep[0] * .5, deep[1] * .5, deep[2] * .5}, .5
 			for i, l := range lights {
 				d := ((u-l.x)*(u-l.x) + (v-l.y)*(v-l.y)) / (l.r * l.r)
-				k := math.Exp(-d * 1.6)
+				k := falloff(d * 1.6)
 				sum[0], sum[1], sum[2] = sum[0]+swatches[i][0]*k, sum[1]+swatches[i][1]*k, sum[2]+swatches[i][2]*k
 				weight += k
 			}
@@ -604,24 +711,16 @@ func drawCardFlow(gtx layout.Context, f cardFrame, a *CardArt) {
 			dim := 1 - .7*smoothstep(.35, 1, rim)
 			at := y*img.Stride + x*4
 			for c := range 3 {
-				img.Pix[at+c] = srgbByte(sum[c] / weight * dim)
+				img.Pix[at+c] = srgbOf[int(min(max(sum[c]/weight*dim, 0), 1)*4095)]
 			}
 			img.Pix[at+3] = 255
 		}
-	}
+	})
 	blit(gtx, paint.NewImageOp(img), image.Rectangle{Max: f.size}, 1)
 }
 
 func linearOf(c color.NRGBA) [3]float64 {
 	return [3]float64{srgbToLinear(float64(c.R) / 255), srgbToLinear(float64(c.G) / 255), srgbToLinear(float64(c.B) / 255)}
-}
-
-func srgbByte(linear float64) uint8 {
-	linear = min(max(linear, 0), 1)
-	if linear <= .0031308 {
-		return uint8(linear*12.92*255 + .5)
-	}
-	return uint8((1.055*math.Pow(linear, 1/2.4)-.055)*255 + .5)
 }
 
 func drawCardGrain(gtx layout.Context, f cardFrame) {
@@ -645,12 +744,12 @@ func drawCardMotes(gtx layout.Context, f cardFrame, count int, alpha float32) {
 		r := (3 + 5*math.Mod(h*13.7, 1)) * float64(f.ty.scale)
 		fade := float32(math.Sin(math.Pi * y))
 		at := image.Pt(int(x*float64(f.size.X)), int(y*float64(f.size.Y)))
-		blit(gtx, cardSpeck, image.Rectangle{Min: at, Max: at}.Inset(-int(r*2.2)), alpha*fade)
+		shed(gtx, cardSpeck, image.Rectangle{Min: at, Max: at}.Inset(-int(r*2.2)), alpha*fade)
 	}
 }
 
 // cardStreak is a band of light, brightest down its middle.
-var cardStreak = func() paint.ImageOp {
+var cardStreak = func() *sprite {
 	const w = 64
 	out := image.NewRGBA(image.Rect(0, 0, w, 1))
 	for x := range w {
@@ -658,7 +757,7 @@ var cardStreak = func() paint.ImageOp {
 		a := uint8(255 * .4 * math.Exp(-d*d*5))
 		out.Pix[x*4], out.Pix[x*4+1], out.Pix[x*4+2], out.Pix[x*4+3] = a, a, a, a
 	}
-	return paint.NewImageOp(out)
+	return newSprite(out)
 }()
 
 // cardBrand is the signature: the Ryoku mark and Ryotunes on the left,
@@ -734,7 +833,7 @@ func drawCardSignature(gtx layout.Context, f cardFrame, song CardSong, lit color
 	}
 	head := r.Min.X + int(played*float64(r.Dx()))
 	dot := r.Dy() / 5
-	blit(gtx, cardSpeck, image.Rect(head-dot*3, mid-dot*3, head+dot*3, mid+dot*3), .7)
+	shed(gtx, cardSpeck, image.Rect(head-dot*3, mid-dot*3, head+dot*3, mid+dot*3), .7)
 }
 
 // cardBars is a small live meter: four bars bouncing a whole number of
@@ -798,18 +897,87 @@ func cardScrim(gtx layout.Context, f cardFrame, a *CardArt, from, to int, alpha 
 	area.Pop()
 }
 
+// sprite is a small soft picture drawn at many strengths. Every opacity
+// pushed is a layer the GPU draws apart and lays back, and a card has
+// dozens; a sprite keeps a fainter copy of itself for each strength instead.
+type sprite struct {
+	source *image.RGBA
+	mu     sync.Mutex
+	faded  [spriteSteps + 1]paint.ImageOp
+}
+
+const spriteSteps = 64
+
+func newSprite(source *image.RGBA) *sprite { return &sprite{source: source} }
+
+func (s *sprite) at(opacity float32) paint.ImageOp {
+	step := int(min(max(opacity, 0), 1)*spriteSteps + .5)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.faded[step].Size().X == 0 {
+		out := image.NewRGBA(s.source.Rect)
+		for i, v := range s.source.Pix {
+			out.Pix[i] = uint8((int(v)*step + spriteSteps/2) / spriteSteps)
+		}
+		s.faded[step] = paint.NewImageOp(out)
+	}
+	return s.faded[step]
+}
+
+// shed draws a sprite stretched over rect at opacity.
+func shed(gtx layout.Context, s *sprite, rect image.Rectangle, opacity float32) {
+	if s != nil && opacity > .5/spriteSteps {
+		blit(gtx, s.at(opacity), rect, 1)
+	}
+}
+
+// falloff is e to the -x, from a table: the foils and the ground take it
+// several times for every pixel of every frame.
+func falloff(x float64) float64 {
+	i := int(x * (falloffSteps / falloffEnd))
+	if i >= falloffSteps {
+		return 0
+	}
+	return falloffs[i]
+}
+
+const falloffSteps, falloffEnd = 8192, 12
+
+var falloffs = func() (out [falloffSteps]float64) {
+	for i := range out {
+		out[i] = math.Exp(-(float64(i) + .5) * falloffEnd / falloffSteps)
+	}
+	return out
+}()
+
+// wave is the sine of a number of whole turns, from a table.
+func wave(turns float64) float64 {
+	return waves[int((turns-math.Floor(turns))*waveSteps)&(waveSteps-1)]
+}
+
+const waveSteps = 4096
+
+var waves = func() (out [waveSteps]float64) {
+	for i := range out {
+		out[i] = math.Sin(2 * math.Pi * (float64(i) + .5) / waveSteps)
+	}
+	return out
+}()
+
 // blit draws an image stretched over rect at opacity.
 func blit(gtx layout.Context, img paint.ImageOp, rect image.Rectangle, opacity float32) {
 	if img.Size().X == 0 || rect.Empty() || opacity <= 0 {
 		return
 	}
-	alpha := paint.PushOpacity(gtx.Ops, min(opacity, 1))
+	if opacity < 1 {
+		// each opacity is a layer of its own on the GPU
+		defer paint.PushOpacity(gtx.Ops, opacity).Pop()
+	}
 	stack := op.Offset(rect.Min).Push(gtx.Ops)
 	cell := gtx
 	cell.Constraints = layout.Exact(rect.Size())
 	widget.Image{Src: img, Fit: widget.Fill, Scale: 1}.Layout(cell)
 	stack.Pop()
-	alpha.Pop()
 }
 
 // softDot is a round light of colour fading to nothing at its rim.

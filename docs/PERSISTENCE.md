@@ -9,6 +9,7 @@ Ryotunes keeps the 1.x data location and schema so rebuilding the application do
 | Data | `$XDG_DATA_HOME/dev.ryoku.ryotunes` | `$HOME/.local/share/dev.ryoku.ryotunes` |
 | Playback cache | `$XDG_CACHE_HOME/dev.ryoku.ryotunes/audio` | `$HOME/.cache/dev.ryoku.ryotunes/audio` |
 | Cover art cache (client) | `$XDG_CACHE_HOME/ryotunes/art` | `$HOME/.cache/ryotunes/art`; covers stay in memory only when neither resolves |
+| Share screen's sound (client) | `$XDG_CACHE_HOME/ryotunes/share` | `$HOME/.cache/ryotunes/share`; the song on the share screen as raw sound, deleted when the screen closes, or after six hours if the client was killed |
 | User configuration | `$XDG_CONFIG_HOME/ryotunes` | `$HOME/.config/ryotunes` |
 | State and diagnostics | `$XDG_STATE_HOME/ryotunes` | `$HOME/.local/state/ryotunes` |
 | Runtime socket, FIFOs and short-lived browser cookie store copies | `$XDG_RUNTIME_DIR/ryotunes` | `/tmp/ryotunes-<uid>` |

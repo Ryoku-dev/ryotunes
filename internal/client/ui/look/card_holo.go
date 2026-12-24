@@ -193,14 +193,14 @@ func drawCardHolo(gtx layout.Context, th *Theme, f cardFrame, song CardSong, a *
 
 	// the tilt: one slow lean left and back and a small nod once a loop,
 	// as a case held still in the hand
-	yaw, pitch := caseLean(f.t)
+	yaw, pitch := f.look.lean(f.t)
 
 	aura := image.Rect(int(centre.X)-c.w, int(centre.Y)-c.h*7/10, int(centre.X)+c.w, int(centre.Y)+c.h*7/10)
-	blit(gtx, a.glow, aura, .7)
+	shed(gtx, a.glow, aura, .7)
 	drawCardMotes(gtx, f, 8, .2)
 	drawHoloGlints(gtx, f, a, centre, c.w, c.h, fin.glints)
 	shadow := image.Rect(-c.w/2, -c.h/2, c.w/2, c.h/2).Add(image.Pt(int(centre.X-float32(yaw)*float32(c.w)*.03), int(centre.Y+float32(c.h)*.03)))
-	blit(gtx, cardShadow, shadow.Inset(-c.w/6), .8)
+	shed(gtx, cardShadow, shadow.Inset(-c.w/6), .8)
 
 	stack := op.Affine(f32.AffineId().
 		Offset(centre.Sub(f32.Pt(float32(c.w)/2, float32(c.h)/2))).
@@ -254,10 +254,10 @@ func (c holoCard) inFace(p image.Point) bool {
 // drawHoloFace draws the card in its own space, 0,0 at its top left.
 func drawHoloFace(gtx layout.Context, th *Theme, f cardFrame, song CardSong, a *CardArt, fin holoFinish, c holoCard, yaw, pitch float64) {
 	bounds := image.Rect(0, 0, c.w, c.h)
-	outline := clip.Outline{Path: holoPath(gtx, th, bounds, holoCorner(th, c.w, 0))}.Op().Push(gtx.Ops)
+	outline := clip.Outline{Path: holoPath(gtx, th, bounds, holoCorner(th, c.w, 0))}.Op()
 
 	// the rim's base metal, then the inner face over it
-	paintAll(gtx, fin.metal[0])
+	paint.FillShape(gtx.Ops, fin.metal[0], outline)
 	face := bounds.Inset(c.rim)
 	inner := clip.Outline{Path: holoPath(gtx, th, face, c.face)}.Op().Push(gtx.Ops)
 	if c.fullArt {
@@ -319,11 +319,12 @@ func drawHoloFace(gtx layout.Context, th *Theme, f cardFrame, song CardSong, a *
 
 	// the foil over everything: the metal in the rim, its sheen and
 	// glitter in the art, its fine lines on the face; then the glare
-	blit(gtx, paint.NewImageOp(holoFoil(c, fin, yaw, pitch, f.seed)), bounds, 1)
+	foiled := outline.Push(gtx.Ops)
+	blit(gtx, paint.NewImageOp(holoFoil(c, fin, yaw, pitch, f.seed, f.look.fine(3))), bounds, 1)
 	gx := float32(c.w) * float32(.5-yaw*.3)
 	gy := float32(c.h) * float32(.32-pitch*.12)
-	blit(gtx, cardSpeck, image.Rect(int(gx)-c.w*6/10, int(gy)-c.w*6/10, int(gx)+c.w*6/10, int(gy)+c.w*6/10), float32(.03+.1*fin.shine))
-	outline.Pop()
+	shed(gtx, cardSpeck, image.Rect(int(gx)-c.w*6/10, int(gy)-c.w*6/10, int(gx)+c.w*6/10, int(gy)+c.w*6/10), float32(.03+.1*fin.shine))
+	foiled.Pop()
 	if fin.line {
 		paint.FillShape(gtx.Ops, palette.WithAlpha(fin.fleck, .8), clip.Stroke{Path: holoPath(gtx, th, face, c.face), Width: max(1.5, float32(c.w)/400)}.Op())
 	}
@@ -379,11 +380,9 @@ func drawHoloVerse(gtx layout.Context, th *Theme, f cardFrame, song CardSong, a 
 // its size: the rim's metal shading across the card and banded like
 // pressed foil, sliding a little as the card tilts; over the art a sheen
 // and glitter that flashes at its own angle; on the face, fine lines.
-func holoFoil(c holoCard, fin holoFinish, yaw, pitch, seed float64) *image.RGBA {
-	const k = 3
+func holoFoil(c holoCard, fin holoFinish, yaw, pitch, seed float64, k int) *image.RGBA {
 	w, h := c.w/k, c.h/k
 	img := image.NewRGBA(image.Rect(0, 0, w, h))
-	state := uint32(seed*1e6) | 1
 	// the shade-to-shade ramp, mixed in linear light once rather than per
 	// pixel: the foil runs for every pixel of every frame
 	from, to := linearOf(fin.metal[0]), linearOf(fin.metal[1])
@@ -398,15 +397,16 @@ func holoFoil(c holoCard, fin holoFinish, yaw, pitch, seed float64) *image.RGBA 
 	for ch := range 3 {
 		fleck[ch] = linearToSRGB(fleck[ch])
 	}
-	for y := range h {
+	cardRows(h, func(y int) {
+		state := rowNoise(uint32(seed*1e6), y)
 		for x := range w {
 			state ^= state << 13
 			state ^= state >> 17
 			state ^= state << 5
 			u, v := float64(x)/float64(w), float64(y)/float64(h)
 			p := image.Pt(x*k, y*k)
-			mix := .5 + .5*math.Sin(2*math.Pi*(u*.5+v*.7+yaw*.12-pitch*.08))
-			band := .5 + .5*math.Sin(2*math.Pi*(u*.8-v*.6+yaw*.15)*2)
+			mix := .5 + .5*wave(u*.5+v*.7+yaw*.12-pitch*.08)
+			band := .5 + .5*wave((u*.8-v*.6+yaw*.15)*2)
 			tone := ramp[int(mix*255)]
 			r, g, b := tone[0], tone[1], tone[2]
 			var alpha float64
@@ -418,7 +418,7 @@ func holoFoil(c holoCard, fin holoFinish, yaw, pitch, seed float64) *image.RGBA 
 				shade := .78 + .22*band
 				r, g, b = r*shade+(1-r*shade)*lift, g*shade+(1-g*shade)*lift, b*shade+(1-b*shade)*lift
 			case p.In(c.art):
-				streak := pow6(.5 + .5*math.Sin(2*math.Pi*(u*.7+v*.5-yaw*.25)))
+				streak := pow6(.5 + .5*wave(u*.7+v*.5-yaw*.25))
 				alpha = fin.sheen * streak
 				if fin.glitter > 0 && state%fin.glitter == 0 {
 					// a fleck, bright only near its own angle
@@ -435,7 +435,8 @@ func holoFoil(c holoCard, fin holoFinish, yaw, pitch, seed float64) *image.RGBA 
 				// where the light catches it
 				dx, dy := float64(p.X-c.w*8/10), float64(p.Y-c.h*7/10)
 				ring := math.Hypot(dx, dy)/float64(c.w)*140 + 2.2*math.Sin(math.Atan2(dy, dx)*7)
-				line := pow6(.5+.5*math.Cos(ring)) * pow6(.5+.5*math.Cos(ring))
+				line := pow6(.5 + .5*wave(ring/(2*math.Pi)+.25))
+				line *= line
 				alpha = line * fin.rosette * (.4 + band)
 			}
 			at := y*img.Stride + x*4
@@ -444,7 +445,7 @@ func holoFoil(c holoCard, fin holoFinish, yaw, pitch, seed float64) *image.RGBA 
 			img.Pix[at+2] = uint8(255 * b * alpha)
 			img.Pix[at+3] = uint8(255 * alpha)
 		}
-	}
+	})
 	return img
 }
 
@@ -483,7 +484,7 @@ func drawHoloGlints(gtx layout.Context, f cardFrame, a *CardArt, centre f32.Poin
 			p.Close()
 			paint.FillShape(gtx.Ops, ink, clip.Outline{Path: p.End()}.Op())
 		}
-		blit(gtx, cardSpeck, image.Rect(int(x-float64(size)), int(y-float64(size)), int(x+float64(size)), int(y+float64(size))), float32(flare)*.5)
+		shed(gtx, cardSpeck, image.Rect(int(x-float64(size)), int(y-float64(size)), int(x+float64(size)), int(y+float64(size))), float32(flare)*.5)
 	}
 }
 

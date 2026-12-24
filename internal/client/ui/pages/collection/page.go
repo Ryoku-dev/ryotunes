@@ -219,7 +219,7 @@ func (p *Page) Layout(gtx layout.Context, e *env.Env) layout.Dimensions {
 			}
 			if len(p.cards) == 0 {
 				return widgets.EmptyState(e, look.Icon.Share, i18n.T("No cards yet"),
-					i18n.T("Choose Share card on a song, or on the player, and save it. Your cards show here."))(gtx)
+					i18n.T("Press Share on a song or on the player. The cards you make show here."))(gtx)
 			}
 			bottom := unit.Dp(21)
 			if index == count-1 {

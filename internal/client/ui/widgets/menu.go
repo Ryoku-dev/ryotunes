@@ -41,7 +41,7 @@ type ItemMenu struct {
 	measure    op.Ops
 	add        AddToPlaylistDialog
 	edit       EditPlaylistDialog
-	share      ShareDialog
+	share      ShareStudio
 	target     env.MenuTarget
 	done       bool
 	subdialog  bool
@@ -81,13 +81,17 @@ func (m *ItemMenu) OpenAdd(tracks ...model.Track) {
 	m.done = false
 }
 
-// OpenShare starts the share card dialog for track without opening a menu.
+// OpenShare starts the share screen for track without opening a menu.
 func (m *ItemMenu) OpenShare(track model.Track) {
 	m.share.OpenFor(track)
 	m.add.Open, m.edit.Open = false, false
 	m.subdialog = true
 	m.done = false
 }
+
+// Sharing reports whether the share screen is up, which takes the keyboard;
+// covered, whether it hides all of the window.
+func (m *ItemMenu) Sharing() (up, covered bool) { return m.share.Open, m.share.Covers() }
 
 // OpenAt opens this menu at a window press point through the overlay host.
 func (m *ItemMenu) OpenAt(e *env.Env, target env.MenuTarget, at image.Point) {
@@ -291,7 +295,7 @@ func trackEntries(m *ItemMenu, e *env.Env, target env.MenuTarget) []menuEntry {
 	if provider != model.ProviderLocal && provider != model.ProviderRadio {
 		entries = append(entries, menuItem(look.Icon.Download, i18n.T("Download"), func() { act.Download(e, track) }))
 	}
-	shareCard := menuItem(look.Icon.Share, i18n.T("Share card"), func() {
+	shareCard := menuItem(look.Icon.Share, i18n.T("Share"), func() {
 		m.share.OpenFor(track)
 		m.subdialog = true
 	})
@@ -846,10 +850,10 @@ func (m *ItemMenu) LayoutDialogs(gtx layout.Context, e *env.Env) layout.Dimensio
 		dimensions = m.add.Layout(gtx, e)
 	case m.edit.Open:
 		dimensions = m.edit.Layout(gtx, e)
-	case m.share.Open:
+	case m.share.Shown():
 		dimensions = m.share.Layout(gtx, e)
 	}
-	if !m.add.Open && !m.edit.Open && !m.share.Open {
+	if !m.add.Open && !m.edit.Open && !m.share.Shown() {
 		m.subdialog = false
 		m.done = true
 	}
