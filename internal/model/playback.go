@@ -59,6 +59,8 @@ type QueueSnapshot struct {
 	Shuffle      bool        `json:"shuffle"`
 	Repeat       RepeatMode  `json:"repeat"`
 	SourceName   *string     `json:"sourceName"`
+	StopAtEnd    bool        `json:"stopAtEnd,omitempty"`
+	RefillPaused bool        `json:"refillPaused,omitempty"`
 }
 
 // QueueIndex is the compact queue pointer update emitted when rows are unchanged.

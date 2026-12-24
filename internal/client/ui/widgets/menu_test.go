@@ -18,6 +18,30 @@ import (
 	"github.com/ryoku-dev/ryotunes/internal/protocol"
 )
 
+func TestStopQueueHereFollowsRemoveForCurrentAndUpcomingRows(t *testing.T) {
+	track := model.Track{VideoID: "test-song"}
+	e := &env.Env{Store: state.New(protocol.Snapshot{Queue: model.QueueSnapshot{CurrentIndex: 1}})}
+	for _, tc := range []struct {
+		context string
+		index   int
+		want    bool
+	}{{"queue", 0, false}, {"queue", 1, true}, {"queue", 2, true}, {"search", 2, false}} {
+		entries := trackEntries(&ItemMenu{}, e, env.MenuTarget{Track: &track, Context: tc.context, QueueIndex: tc.index})
+		found := false
+		for i, entry := range entries {
+			if entry.item.Label == "Stop queue here" {
+				found = true
+				if i < 2 || entries[i-2].item.Label != "Remove from queue" || entries[i-1].item.Label != "Clear queue from here" {
+					t.Fatal("queue trim actions are not in the expected order")
+				}
+			}
+		}
+		if found != tc.want {
+			t.Fatalf("context %q row %d: Stop queue here present = %v, want %v", tc.context, tc.index, found, tc.want)
+		}
+	}
+}
+
 // spotifyLibraryDaemon serves a Spotify account's library albums and playlists
 // so the card menu can read what is saved on the account.
 func spotifyLibraryDaemon(t *testing.T, albums, playlists []model.BrowseItem) string {

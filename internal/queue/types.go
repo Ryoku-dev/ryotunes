@@ -93,27 +93,31 @@ type Options struct {
 }
 
 type state struct {
-	items       []model.Track
-	current     int
-	playedFrom  int
-	shuffleOrig []model.Track
-	repeat      model.RepeatMode
-	sourceID    *string
-	sourceName  *string
-	radioSeed   string
-	radio       bool
+	items        []model.Track
+	current      int
+	playedFrom   int
+	shuffleOrig  []model.Track
+	repeat       model.RepeatMode
+	sourceID     *string
+	sourceName   *string
+	radioSeed    string
+	radio        bool
+	stopAtEnd    bool
+	refillPaused bool
 }
 
 type savedQueue struct {
-	Items       []model.Track    `json:"items"`
-	Current     int              `json:"current"`
-	PlayedFrom  int              `json:"playedFrom"`
-	Repeat      model.RepeatMode `json:"repeat"`
-	ShuffleOrig []model.Track    `json:"shuffleOrig,omitempty"`
-	RadioSeed   string           `json:"radioSeed,omitempty"`
-	SourceID    *string          `json:"sourceId,omitempty"`
-	SourceName  *string          `json:"sourceName,omitempty"`
-	Radio       bool             `json:"radio"`
+	Items        []model.Track    `json:"items"`
+	Current      int              `json:"current"`
+	PlayedFrom   int              `json:"playedFrom"`
+	Repeat       model.RepeatMode `json:"repeat"`
+	ShuffleOrig  []model.Track    `json:"shuffleOrig,omitempty"`
+	RadioSeed    string           `json:"radioSeed,omitempty"`
+	SourceID     *string          `json:"sourceId,omitempty"`
+	SourceName   *string          `json:"sourceName,omitempty"`
+	Radio        bool             `json:"radio"`
+	StopAtEnd    bool             `json:"stopAtEnd,omitempty"`
+	RefillPaused bool             `json:"refillPaused,omitempty"`
 }
 
 type savedIndex struct {

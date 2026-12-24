@@ -306,6 +306,14 @@ func trackEntries(m *ItemMenu, e *env.Env, target env.MenuTarget) []menuEntry {
 	}
 	if target.Context == "queue" {
 		entries = append(entries, dangerItem(look.Icon.Remove, i18n.T("Remove from queue"), func() { removeQueue(e, target.QueueIndex) }))
+		if e.Store != nil && target.QueueIndex >= e.Store.Snapshot().Queue.CurrentIndex {
+			row := protocol.StopQueueParams{Index: target.QueueIndex, VideoID: track.VideoID}
+			entries = append(entries, dangerItem(look.Icon.Remove, i18n.T("Clear queue from here"), func() {
+				toastCall(e, protocol.MethodClearQueueFromHere, row, i18n.T("Cleared queue from here"))
+			}), dangerItem(look.Icon.Pause, i18n.T("Stop queue here"), func() {
+				toastCall(e, protocol.MethodStopQueueHere, row, i18n.T("Queue ends here"))
+			}))
+		}
 	} else if target.Context != "" && target.Context != "search" && target.Context != "album" && target.Context != "library" {
 		entries = append(entries, dangerItem(look.Icon.Remove, i18n.T("Remove from playlist"), func() {
 			act.RemoveFromPlaylist(e, target.Context, track)

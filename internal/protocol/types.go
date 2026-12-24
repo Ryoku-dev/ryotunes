@@ -84,6 +84,12 @@ type IndexParams struct {
 	Index int `json:"index"`
 }
 
+// StopQueueParams identifies the row to retain as the last queue entry.
+type StopQueueParams struct {
+	Index   int    `json:"index"`
+	VideoID string `json:"videoId"`
+}
+
 // AddToQueueParams appends tracks to the manual tail.
 type AddToQueueParams struct {
 	Items        []model.Track       `json:"items"`

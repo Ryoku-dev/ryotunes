@@ -26,6 +26,7 @@ import (
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/act"
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/env"
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/look"
+	"github.com/ryoku-dev/ryotunes/internal/client/ui/pages/pagesheet"
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/widgets"
 	"github.com/ryoku-dev/ryotunes/internal/i18n"
 	"github.com/ryoku-dev/ryotunes/internal/model"
@@ -118,6 +119,24 @@ type Queue struct {
 	// lastQueueKey remembers the last collection the panel anchored for, so a
 	// track change can re-anchor without yanking a user who scrolled history.
 	lastQueueKey string
+
+	loadingMore                 pagesheet.More
+	fetchingMore, askedAtBottom bool
+	retryMore                   bool
+	requestedTail               queueTailKey
+	clearedTail                 queueTailKey
+	lastScroll                  time.Time
+	stretch                     anim.Spring
+	resume                      kit.Plaque
+	resumeScroll                struct{}
+	overflow                    float32
+	overflowAt                  time.Time
+	leftPausedBottom            bool
+}
+
+type queueTailKey struct {
+	size    int
+	videoID string
 }
 
 // Layout draws the queue body used by the right panel.
@@ -128,7 +147,8 @@ func (queue *Queue) Layout(gtx layout.Context, e *env.Env) layout.Dimensions {
 // LayoutList draws the queue rows inside rows, or the empty state, which owns
 // its spacing, in the whole area.
 func (queue *Queue) LayoutList(gtx layout.Context, e *env.Env, rows layout.Inset) layout.Dimensions {
-	snapshot := e.Store.Snapshot().Queue
+	current := e.Store.Snapshot()
+	snapshot := current.Queue
 	groups := e.Store.QueueGroups()
 	source := ""
 	if snapshot.SourceName != nil {
@@ -140,14 +160,16 @@ func (queue *Queue) LayoutList(gtx layout.Context, e *env.Env, rows layout.Inset
 		queue.dragRow = nil
 		return widgets.EmptyState(e, look.Icon.Queue, i18n.T("Nothing queued"), i18n.T("Play something and the next tracks show here."))(gtx)
 	}
+	allowMore := e.Conn != nil && e.Go != nil && current.Settings[string(model.SettingAutoplay)] != "false" &&
+		snapshot.Repeat != model.RepeatAll && snapshot.Repeat != model.RepeatOne
 	return rows.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-		return queue.layoutEntries(gtx, e, snapshot)
+		return queue.layoutEntries(gtx, e, snapshot, allowMore)
 	})
 }
 
 // While a row is held, input stays at its original viewport position; the
 // virtual list only rearranges its presentation. The daemon sees one drop.
-func (queue *Queue) layoutEntries(gtx layout.Context, e *env.Env, snapshot model.QueueSnapshot) layout.Dimensions {
+func (queue *Queue) layoutEntries(gtx layout.Context, e *env.Env, snapshot model.QueueSnapshot, allowMore bool) layout.Dimensions {
 	rowHeight, headHeight := gtx.Dp(queueRowTall)+e.Th.RowGap(gtx), gtx.Dp(groupHeadTall)
 	width := gtx.Constraints.Max.X
 	entries := queue.entries
@@ -203,7 +225,33 @@ func (queue *Queue) layoutEntries(gtx layout.Context, e *env.Env, snapshot model
 		}
 		queue.scroll.AnchorTo(at, -y)
 	}
-	dims := queue.scroll.Layout(gtx, e.Th, len(entries), func(gtx layout.Context, index int) layout.Dimensions {
+	paused := snapshot.StopAtEnd || snapshot.RefillPaused
+	tail := queueTailKey{size: len(snapshot.Items)}
+	if tail.size != 0 {
+		tail.videoID = snapshot.Items[tail.size-1].VideoID
+	}
+	if !snapshot.RefillPaused || tail != queue.clearedTail {
+		queue.leftPausedBottom = false
+		queue.clearedTail = tail
+	}
+	if queue.retryMore && tail != queue.requestedTail {
+		queue.retryMore = false
+	}
+	offerPull := snapshot.StopAtEnd || snapshot.RefillPaused && !queue.leftPausedBottom || queue.retryMore
+	count := len(entries)
+	if paused || allowMore || queue.retryMore || queue.fetchingMore {
+		count++
+	}
+	dims := queue.scroll.Layout(gtx, e.Th, count, func(gtx layout.Context, index int) layout.Dimensions {
+		if index == len(entries) {
+			if offerPull && !queue.fetchingMore {
+				if len(queue.preview) > 0 {
+					gtx = gtx.Disabled()
+				}
+				return queue.layoutResume(gtx, e, queue.retryMore)
+			}
+			return queue.loadingMore.Layout(gtx, e.Th, queue.fetchingMore, i18n.T("Loading more songs…"))
+		}
 		entry := entries[index]
 		if entry.gap {
 			size := image.Pt(gtx.Constraints.Max.X, rowHeight)
@@ -218,7 +266,47 @@ func (queue *Queue) layoutEntries(gtx layout.Context, e *env.Env, snapshot model
 		}
 		return queue.layoutRow(gtx, e, entry)
 	})
+	previousY := queue.viewY
 	queue.viewY = queueEntryTop(entries, queue.scroll.Position.First, rowHeight, headHeight) + queue.scroll.Position.Offset
+	scrolled := queue.scroll.UserScrolled()
+	atBottom := !queue.scroll.Position.BeforeEnd
+	enabled := queue.dragRow == nil && !queue.fetchingMore
+	elastic := enabled && offerPull && atBottom
+	limit := 0
+	if atBottom {
+		limit = 1
+	}
+	if elastic {
+		limit = 10000
+	}
+	wheel, delta := queue.bottomWheel(gtx, dims.Size, limit)
+	fresh := gtx.Now.Sub(queue.lastScroll) >= queueScrollIdle
+	if scrolled || wheel {
+		queue.lastScroll = gtx.Now
+	}
+	if scrolled && queue.viewY < previousY && !atBottom && enabled {
+		queue.askedAtBottom = false
+		if snapshot.RefillPaused && !queue.leftPausedBottom {
+			queue.leftPausedBottom = true
+			gtx.Execute(op.InvalidateCmd{})
+		}
+	}
+	// An appended page must not turn momentum from the same gesture into another fetch.
+	inputAtEnd := scrolled || delta > 0
+	if fresh && inputAtEnd && tail.size > queue.requestedTail.size && enabled {
+		queue.askedAtBottom = false
+	}
+	pulled := queue.updatePull(gtx, elastic, delta)
+	method := protocol.MethodExtendQueue
+	if paused {
+		method = protocol.MethodResumeQueue
+	}
+	switch {
+	case enabled && offerPull && (queue.resume.Clicked(gtx) || pulled):
+		queue.fetchMore(gtx, e, method, tail)
+	case enabled && !offerPull && atBottom && inputAtEnd && !queue.askedAtBottom && (allowMore || paused):
+		queue.fetchMore(gtx, e, method, tail)
+	}
 	if item := queue.dragRow; item != nil && item.drag.pressed {
 		move := op.Offset(image.Pt(0, queue.dragOriginY)).Push(gtx.Ops)
 		item.drag.input(gtx, image.Pt(max(0, width-gtx.Dp(48)), rowHeight))
@@ -233,6 +321,104 @@ func (queue *Queue) layoutEntries(gtx layout.Context, e *env.Env, snapshot model
 		}
 	}
 	return dims
+}
+
+func (queue *Queue) fetchMore(gtx layout.Context, e *env.Env, method string, tail queueTailKey) {
+	if e.Conn == nil || e.Go == nil {
+		return
+	}
+	queue.askedAtBottom, queue.fetchingMore, queue.requestedTail = true, true, tail
+	queue.overflow = 0
+	queue.stretch.Snap(0)
+	gtx.Execute(op.InvalidateCmd{})
+	act.Call[int](e, method, protocol.Null{}, func(added int, err error) {
+		queue.fetchingMore = false
+		queue.retryMore = err != nil
+		if e.Toast == nil {
+			return
+		}
+		if err != nil {
+			e.Toast(err.Error(), env.ToastError)
+		} else if method == protocol.MethodResumeQueue && added == 0 {
+			e.Toast(i18n.T("No more songs found"), env.ToastInfo)
+		}
+	})
+}
+
+const queueScrollIdle = 240 * time.Millisecond
+
+// Observe the wheel without stealing normal scrolling. At the end, consume just
+// enough to tell direction, or the full downward travel when the footer can pull.
+func (queue *Queue) bottomWheel(gtx layout.Context, size image.Point, limit int) (wheel bool, delta float32) {
+	filter := pointer.Filter{Target: &queue.resumeScroll, Kinds: pointer.Scroll, ScrollY: pointer.ScrollRange{Max: limit}}
+	for {
+		raw, ok := gtx.Event(filter)
+		if !ok {
+			break
+		}
+		wheel = true
+		// One coarse wheel tick must not cross the release threshold.
+		delta += min(raw.(pointer.Event).Scroll.Y, float32(gtx.Dp(48)))
+	}
+	pass := pointer.PassOp{}.Push(gtx.Ops)
+	region := clip.Rect(image.Rectangle{Max: size}).Push(gtx.Ops)
+	event.Op(gtx.Ops, &queue.resumeScroll)
+	region.Pop()
+	pass.Pop()
+	return wheel, delta
+}
+
+func (queue *Queue) updatePull(gtx layout.Context, active bool, delta float32) bool {
+	if !active {
+		queue.overflow = 0
+		queue.stretch.Snap(0)
+		return false
+	}
+	if queue.overflow > 0 && gtx.Now.Sub(queue.overflowAt) >= queueScrollIdle {
+		queue.overflow = 0
+		queue.stretch.Set(0)
+		gtx.Execute(op.InvalidateCmd{})
+	}
+	if delta <= 0 {
+		return false
+	}
+	threshold := float32(gtx.Dp(96))
+	queue.overflow = min(threshold, queue.overflow+delta)
+	queue.overflowAt = gtx.Now
+	if !anim.Reduced() {
+		queue.stretch = anim.Spring{Omega: 4 / .240, Rest: .25}
+		queue.stretch.Snap(float32(gtx.Dp(24)) * queue.overflow / (threshold + queue.overflow))
+		gtx.Execute(op.InvalidateCmd{})
+	}
+	gtx.Execute(op.InvalidateCmd{At: gtx.Now.Add(queueScrollIdle)})
+	return queue.overflow >= threshold
+}
+
+func (queue *Queue) layoutResume(gtx layout.Context, e *env.Env, retry bool) layout.Dimensions {
+	queue.resume.Kind, queue.resume.Label = kit.PlaqueQuiet, i18n.T("Resume queue")
+	hint := i18n.T("Scroll down to resume queue")
+	if retry {
+		queue.resume.Label, hint = i18n.T("Retry"), i18n.T("Scroll down to retry")
+	}
+	offset := op.Offset(image.Pt(0, -int(queue.stretch.Value(gtx)))).Push(gtx.Ops)
+	defer offset.Pop()
+	return layout.Inset{Top: e.Th.Sp.S2, Bottom: e.Th.Sp.S2}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+		return layout.Flex{Axis: layout.Vertical, Alignment: layout.Middle}.Layout(gtx,
+			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+				return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+						gtx.Constraints = layout.Exact(image.Pt(gtx.Dp(16), gtx.Dp(16)))
+						return look.Icon.ChevronDown.Layout(gtx, e.Th.R.Fg2)
+					}),
+					layout.Rigid(layout.Spacer{Width: e.Th.Sp.S1}.Layout),
+					layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
+						return kit.Label{Style: e.Th.T.Caption, Color: e.Th.R.Fg2}.Layout(gtx, e.Th.Theme, hint)
+					}),
+				)
+			}),
+			layout.Rigid(func(gtx layout.Context) layout.Dimensions { return queue.resume.Layout(gtx, e.Th.Theme) }),
+		)
+	})
 }
 
 // Keep the Now playing heading with its track, even when it crosses the gap.
