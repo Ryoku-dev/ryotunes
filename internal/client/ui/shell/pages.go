@@ -16,6 +16,7 @@ import (
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/pages/recap"
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/pages/search"
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/pages/settings"
+	spatialpage "github.com/ryoku-dev/ryotunes/internal/client/ui/pages/spatial"
 )
 
 func (s *uiShell) page(route env.Route) env.Page {
@@ -45,6 +46,8 @@ func (s *uiShell) page(route env.Route) env.Page {
 		page = diagnostics.New(route)
 	case env.RouteEqualizer:
 		page = equalizer.New(route)
+	case env.RouteSpatial:
+		page = spatialpage.New(route)
 	case env.RouteArtist:
 		page = artist.New(route)
 	case env.RouteAlbum:

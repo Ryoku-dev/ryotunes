@@ -14,8 +14,9 @@ Hub's sheet parts, washes, motion tokens, fonts and Material Symbols.
 `internal/client/ui/look` holds what is ours: the music's colours (accent,
 cover tint, blurred cover), the Ryoku mark, provider glyphs, the frame
 geometry, washes and motion helpers on top of the library's, scrolling,
-scrubbers, artwork, the visualizer styles, and the equalizer's graph and
-faders. `internal/client/ui/sheet` holds Ryotunes' places on the Hub's sheet.
+scrubbers, artwork, the visualizer styles, the equalizer's graph and faders,
+and the spatial stage map. `internal/client/ui/sheet` holds Ryotunes' places
+on the Hub's sheet.
 `internal/client/ui/CONTRACT.md` has every measurement.
 
 ## Window layout
@@ -44,8 +45,8 @@ The now playing view takes the page pane with large artwork (click it to play
 or pause) and lyrics, with its own masthead. The mini player is a second
 window, "Ryotunes Mini", in the same process and the same state: a landscape
 strip with the cover flush along its left edge, falling back to a portrait
-card when the window is made tall. The equalizer is a page of its own,
-reached from the sound popover and Settings.
+card when the window is made tall. The equalizer and the spatial stage are pages of their own, reached from the
+sound popover and Settings.
 
 Structure changes at the size-class boundaries (760 and 1100 dp, measured
 after the app's zoom) instead of squeezing the wide layout. Entering the
@@ -137,7 +138,8 @@ the foot.
 | Search | 06 | 検索 |
 | Now playing | 07 | 再生 |
 | Equalizer | 08 | 調音 |
-| Diagnostics | 09 | none |
+| Spatial | 09 | 音場 |
+| Diagnostics | 10 | none |
 
 Ryotunes itself is 音楽. Settings' sections: Account 利用者, Playback 再生,
 Sound 音, Lyrics 歌詞, Downloads 保存, Local music 手元, Playlists 曲集,
@@ -183,6 +185,7 @@ from the desktop makes every one land at once.
 | Track change | new cover revealed behind a 45 degree sweep, title and artists rise 8 | 200 or 320 chisel; 200 OutCubic |
 | Volume | an outside change is chased, a drag follows exactly | Chase |
 | Equalizer | node hover with guides, a register ring lands on the selected node, a dragged node chases, presets and Undo glide the curve, readouts roll, band columns unfold | 120 and 240, Chase, 240 and 260 OutCubic |
+| Spatial | source and band hover with guides, a dragged source stands under the pointer, a key step glides through Chase, presets and Undo glide every source, readouts roll | 120 and 240, Chase, 240 OutCubic |
 | Lyrics | the sung word fills behind a 45 degree cut and lifts, the line grows into place | clock-driven, 320 chisel |
 | Accent and cover tint | the whole window retints with a new cover | 320 chisel |
 
@@ -198,8 +201,9 @@ Notices are the Hub's placards above the player. A reversible removal offers
 Undo: unliking a song (from any heart, the item menu or Ctrl L), removing a
 collection from your library, unsaving an album or playlist, unsubscribing
 from an artist, dropping a radio favourite, stopping watching a folder,
-resetting a setting, and the equalizer's band removal, lower preamp, reset and
-preset switch. The same notice repeated replaces the one showing.
+resetting a setting, the equalizer's band removal, lower preamp, reset and
+preset switch, and the spatial stage's reset and preset switch. The same
+notice repeated replaces the one showing.
 
 Undo is left out where it could not put things back exactly or where
 something better already guards the action:
@@ -351,6 +355,24 @@ claim warns when the curve's peak could clip, with a one-click fix. Presets,
 Equalizer APO and AutoEQ import, and export to the clipboard sit in its title
 row.
 
+## Spatial
+
+The spatial stage is a 2D instrument: the listener sits at the centre of a
+circular engraved floor (front above, behind below, left to right across), and
+one source is placed around them, left to right (equal-power pan) and front
+to back (signed depth: level, air roll-off and early reflections, darker and
+sooner behind the listener). A pointer pressing anywhere on the floor holds
+the source exactly under it, with guides and a bubble naming pan and depth;
+the arrow keys glide it without overshoot, Home returns to the listener, and
+Shift takes small steps. Pan and depth faders repeat the same placement below
+the map, with a live readout of level and air. Split bands runs low (under
+220 Hz), mid (220 Hz to 4 kHz) and high (above 4 kHz) frequencies each with
+its own source placed independently on the same floor; the Low, Mid and High
+selector chooses the band the map and faders edit, and the compact preview in
+Sound shows every source. Presets (factory placements, including behind and
+split ones, and saved ones) glide the placement and offer Undo in the title
+row; the stage can be bypassed without losing its placement.
+
 ## Owner rulings
 
 These hold through every redesign.
@@ -358,7 +380,7 @@ These hold through every redesign.
 | # | Ruling | How the code keeps it |
 |---|---|---|
 | R1 | Music-focused interaction, distinct from Ryoport, with deliberate placement and spacing | the three-zone player bar stays the hand rest, covers stay in the tree, the Hub's ornaments are chrome only, gold stays play |
-| R2 | Volume is easy to drag precisely | the 24 dp hit band, the pointer grab and the bubble are untouched; equalizer values stay exact under the pointer while the drawing chases |
+| R2 | Volume is easy to drag precisely | the 24 dp hit band, the pointer grab and the bubble are untouched; equalizer and spatial values stay exact under the pointer while the drawing chases |
 | R3 | Provider switching keeps the provider icons on top in the provider's colours | the switcher keeps its brand glyphs and plate; its frame is a hairline |
 | R4 | No search tab next to a search bar | one field in the top bar, no Search place in the tree or bottom nav; `/` and Ctrl K focus it |
 | R5 | A Discord Rich Presence toggle | the top bar toggle stays (on is the selection wash) and leads Settings, Integrations |

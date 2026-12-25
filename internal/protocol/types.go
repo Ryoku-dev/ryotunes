@@ -33,6 +33,7 @@ type Snapshot struct {
 	Auth       model.Account          `json:"auth"`
 	AudioFx    model.AudioFx          `json:"audioFx"`
 	Equalizer  model.Equalizer        `json:"equalizer"`
+	Spatial    model.Spatial          `json:"spatial"`
 	Provider   model.Provider         `json:"provider"`
 	Spotify    model.SpotifyStatus    `json:"spotify"`
 	SoundCloud model.SoundCloudStatus `json:"soundcloud"`
@@ -110,6 +111,11 @@ type SetRepeatParams struct {
 
 // EqualizerPresetParams names a saved equalizer preset.
 type EqualizerPresetParams struct {
+	Name string `json:"name"`
+}
+
+// SpatialPresetParams names a saved spatial preset.
+type SpatialPresetParams struct {
 	Name string `json:"name"`
 }
 

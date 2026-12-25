@@ -16,6 +16,7 @@ import (
 	mpv "github.com/gen2brain/go-mpv"
 	"github.com/ryoku-dev/ryotunes/internal/eq"
 	"github.com/ryoku-dev/ryotunes/internal/model"
+	"github.com/ryoku-dev/ryotunes/internal/spatial"
 )
 
 // Options configures a Player.
@@ -37,19 +38,21 @@ type Player struct {
 	events    chan Event
 	closeOnce sync.Once
 
-	position atomic.Uint64
-	duration atomic.Uint64
-	paused   atomic.Bool
-	idle     atomic.Bool
-	live     atomic.Bool
-	cadence  atomic.Int64
-	asyncID  atomic.Uint64
-	fxState  atomic.Pointer[model.AudioFx]
-	eqState  atomic.Pointer[model.Equalizer]
-	engine   atomic.Pointer[string]
+	position     atomic.Uint64
+	duration     atomic.Uint64
+	paused       atomic.Bool
+	idle         atomic.Bool
+	live         atomic.Bool
+	cadence      atomic.Int64
+	asyncID      atomic.Uint64
+	fxState      atomic.Pointer[model.AudioFx]
+	eqState      atomic.Pointer[model.Equalizer]
+	spatialState atomic.Pointer[model.Spatial]
+	engine       atomic.Pointer[string]
 
 	fx        model.AudioFx
 	equalizer model.Equalizer
+	spatial   model.Spatial
 	loudness  *float64
 }
 
@@ -79,11 +82,14 @@ func New(o Options) (*Player, error) {
 		events:    make(chan Event, 256),
 		fx:        model.DefaultAudioFx(),
 		equalizer: eq.Default(),
+		spatial:   spatial.Default(),
 	}
 	initialFx := p.fx
 	p.fxState.Store(&initialFx)
 	initialEqualizer := p.equalizer
 	p.eqState.Store(&initialEqualizer)
+	initialSpatial := p.spatial
+	p.spatialState.Store(&initialSpatial)
 	p.cadence.Store(int64(positionCadence(o.LowResource)))
 	p.idle.Store(true)
 
@@ -119,7 +125,7 @@ func (p *Player) Load(ctx context.Context, s model.Stream, startAt float64, paus
 			p.loudness = previousLoudness
 			return err
 		}
-		if err := p.setPropertyAsync(m, "af", mpv.FormatString, afChain(loudnessGain(p.loudness), p.fx, p.equalizer)); err != nil {
+		if err := p.setPropertyAsync(m, "af", mpv.FormatString, afChain(loudnessGain(p.loudness), p.fx, p.equalizer, p.spatial)); err != nil {
 			p.loudness = previousLoudness
 			return err
 		}
@@ -246,9 +252,9 @@ func (p *Player) SetFx(fx model.AudioFx) error {
 		if err := p.setPropertyAsync(m, "speed", mpv.FormatDouble, fx.Speed); err != nil {
 			return err
 		}
-		if err := p.setPropertyAsync(m, "af", mpv.FormatString, afChain(loudnessGain(p.loudness), fx, p.equalizer)); err != nil {
+		if err := p.setPropertyAsync(m, "af", mpv.FormatString, afChain(loudnessGain(p.loudness), fx, p.equalizer, p.spatial)); err != nil {
 			_ = p.setPropertyAsync(m, "speed", mpv.FormatDouble, previous.Speed)
-			_ = p.setPropertyAsync(m, "af", mpv.FormatString, afChain(loudnessGain(p.loudness), previous, p.equalizer))
+			_ = p.setPropertyAsync(m, "af", mpv.FormatString, afChain(loudnessGain(p.loudness), previous, p.equalizer, p.spatial))
 			return err
 		}
 		p.fx = fx
@@ -278,7 +284,7 @@ func (p *Player) SetEqualizer(equalizer model.Equalizer) error {
 			p.eqState.Store(&copy)
 			return nil
 		}
-		chain := afChain(loudnessGain(p.loudness), p.fx, accepted)
+		chain := afChain(loudnessGain(p.loudness), p.fx, accepted, p.spatial)
 		p.log.Debug("applying equalizer filter chain", "enabled", accepted.Enabled, "bands", len(accepted.Bands), "af", chain)
 		if err := p.setPropertyAsync(m, "af", mpv.FormatString, chain); err != nil {
 			return err
@@ -288,6 +294,37 @@ func (p *Player) SetEqualizer(equalizer model.Equalizer) error {
 		p.eqState.Store(&copy)
 		return nil
 	})
+}
+
+// SetSpatial replaces the 2D stage placement, rebuilding the audio filter
+// chain asynchronously like the equalizer does.
+func (p *Player) SetSpatial(spatialValue model.Spatial) error {
+	accepted := spatial.Normalize(spatialValue)
+	return p.call(context.Background(), func(m *mpv.Mpv) error {
+		if spatial.Equal(p.spatial, accepted) {
+			p.spatial = accepted
+			copy := accepted
+			p.spatialState.Store(&copy)
+			return nil
+		}
+		chain := afChain(loudnessGain(p.loudness), p.fx, p.equalizer, accepted)
+		p.log.Debug("applying spatial filter chain", "enabled", accepted.Enabled, "x", accepted.X, "depth", accepted.Depth, "split", accepted.Split, "af", chain)
+		if err := p.setPropertyAsync(m, "af", mpv.FormatString, chain); err != nil {
+			return err
+		}
+		p.spatial = accepted
+		copy := accepted
+		p.spatialState.Store(&copy)
+		return nil
+	})
+}
+
+// Spatial returns a copy of the placement most recently accepted by mpv.
+func (p *Player) Spatial() model.Spatial {
+	if spatialValue := p.spatialState.Load(); spatialValue != nil {
+		return *spatialValue
+	}
+	return spatial.Default()
 }
 
 // Equalizer returns a copy of the equalizer most recently accepted by mpv.
@@ -306,7 +343,7 @@ func (p *Player) SetLoudness(db *float64) {
 	err := p.call(context.Background(), func(m *mpv.Mpv) error {
 		previous := p.loudness
 		p.loudness = value
-		if err := p.setPropertyAsync(m, "af", mpv.FormatString, afChain(loudnessGain(value), p.fx, p.equalizer)); err != nil {
+		if err := p.setPropertyAsync(m, "af", mpv.FormatString, afChain(loudnessGain(value), p.fx, p.equalizer, p.spatial)); err != nil {
 			p.loudness = previous
 			return err
 		}

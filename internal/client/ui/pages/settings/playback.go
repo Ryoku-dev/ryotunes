@@ -139,7 +139,31 @@ func (p *page) layoutSound(gtx layout.Context, e *env.Env, snapshot state.State)
 				}
 				return p.sound.equalizer.Layout(gtx, e.Th.Theme)
 			},
+		}),
+		p.row(e.Th, rowSpec{
+			title: i18n.T("Spatial"), detail: spatialProof(snapshot.Spatial),
+			activate: func() { e.Nav.Push(env.Route{Kind: env.RouteSpatial}) },
+			control: func(gtx layout.Context) layout.Dimensions {
+				p.sound.spatial.Kind, p.sound.spatial.Small, p.sound.spatial.Icon, p.sound.spatial.Label = kit.PlaqueQuiet, true, look.Icon.Drag, i18n.T("Open spatial stage")
+				if p.sound.spatial.Clicked(gtx) {
+					e.Nav.Push(env.Route{Kind: env.RouteSpatial})
+				}
+				return p.sound.spatial.Layout(gtx, e.Th.Theme)
+			},
 		}))
+}
+
+func spatialProof(stage model.Spatial) string {
+	if !stage.Enabled {
+		return i18n.T("Bypassed")
+	}
+	preset := strings.TrimSpace(stage.Preset)
+	if preset == "" {
+		preset = i18n.T("Custom")
+	} else {
+		preset = i18n.Word(preset)
+	}
+	return i18n.Tf("On · %s", preset)
 }
 
 func equalizerProof(equalizer model.Equalizer) string {
