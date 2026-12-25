@@ -1,7 +1,6 @@
 package look
 
 import (
-	"fmt"
 	"image"
 	"image/color"
 	"math"
@@ -22,6 +21,7 @@ import (
 	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/kit"
 	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/palette"
 	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/tokens"
+	"github.com/ryoku-dev/ryotunes/internal/i18n"
 	"github.com/ryoku-dev/ryotunes/internal/model"
 )
 
@@ -80,44 +80,60 @@ type SpatialMap struct {
 // "R 35".
 func FormatPan(x float64) string {
 	if math.Abs(x) < .005 {
-		return "Center"
+		return i18n.T("Center")
 	}
 	if x < 0 {
-		return fmt.Sprintf("L %.0f", math.Round(-x*100))
+		return i18n.Tf("L %.0f", math.Round(-x*100))
 	}
-	return fmt.Sprintf("R %.0f", math.Round(x*100))
+	return i18n.Tf("R %.0f", math.Round(x*100))
 }
 
 // FormatDepth writes how far in front of or behind the listener a source
 // sits, two decimals.
 func FormatDepth(depth float64) string {
 	if math.Abs(depth) < .005 {
-		return "At listener"
+		return i18n.T("At listener")
 	}
 	if depth < 0 {
-		return fmt.Sprintf("%.2f behind", -depth)
+		return i18n.Tf("%.2f behind", -depth)
 	}
-	return fmt.Sprintf("%.2f front", depth)
+	return i18n.Tf("%.2f front", depth)
 }
 
 // SpatialBandLabel names a stage band in a notice or a bubble.
 func SpatialBandLabel(band model.SpatialBand) string {
 	switch band {
 	case model.BandLow:
-		return "Low"
+		return i18n.Word("Low")
 	case model.BandMid:
-		return "Mid"
+		return i18n.Word("Mid")
 	case model.BandHigh:
-		return "High"
+		return i18n.Word("High")
 	default:
 		return ""
 	}
 }
 
 func spatialPlotBounds(gtx layout.Context, size image.Point) image.Rectangle {
-	left, right := gtx.Dp(56), gtx.Dp(13)
+	left, right := gtx.Dp(76), gtx.Dp(13)
 	top, bottom := gtx.Dp(16), gtx.Dp(30)
-	return image.Rect(left, top, max(left+1, size.X-right), max(top+1, size.Y-bottom))
+	avail := image.Rect(left, top, max(left+1, size.X-right), max(top+1, size.Y-bottom))
+	side := min(avail.Dx(), avail.Dy())
+	x0 := avail.Min.X + (avail.Dx()-side)/2
+	y0 := avail.Min.Y + (avail.Dy()-side)/2
+	return image.Rect(x0, y0, x0+side, y0+side)
+}
+
+// spatialMapSize is the square card that holds a circular stage of this height.
+func spatialMapSize(gtx layout.Context, height unit.Dp) image.Point {
+	side := gtx.Dp(height)
+	if gtx.Constraints.Max.X > 0 {
+		side = min(side, gtx.Constraints.Max.X)
+	}
+	if gtx.Constraints.Max.Y > 0 {
+		side = min(side, gtx.Constraints.Max.Y)
+	}
+	return gtx.Constraints.Constrain(image.Pt(side, side))
 }
 
 func spatialPoint(point model.SpatialPoint, bounds image.Rectangle) f32.Point {
@@ -209,17 +225,17 @@ func drawSpatialLabels(gtx layout.Context, th *Theme, bounds image.Rectangle) {
 		kit.Label{Style: th.NumSm(), Color: th.R.Fg3, MaxLines: 1, Align: item.align}.Layout(labelGTX, th.Theme, item.label)
 		offset.Pop()
 	}
-	axisWidth := gtx.Dp(50)
+	axisWidth := gtx.Dp(70)
 	axisX := bounds.Min.X - axisWidth - gtx.Dp(4)
 	farGTX := gtx
 	farGTX.Constraints.Min = image.Pt(axisWidth, 0)
 	farGTX.Constraints.Max = image.Pt(axisWidth, gtx.Dp(16))
 	offset := op.Offset(image.Pt(axisX, bounds.Min.Y)).Push(gtx.Ops)
-	kit.Label{Style: th.NumSm(), Color: th.R.Fg3, MaxLines: 1, Align: text.End}.Layout(farGTX, th.Theme, "Front")
+	kit.Label{Style: th.NumSm(), Color: th.R.Fg3, MaxLines: 1, Align: text.End}.Layout(farGTX, th.Theme, i18n.T("In front"))
 	offset.Pop()
 	nearGTX := farGTX
 	offset = op.Offset(image.Pt(axisX, bounds.Max.Y-gtx.Dp(16))).Push(gtx.Ops)
-	kit.Label{Style: th.NumSm(), Color: th.R.Fg3, MaxLines: 1, Align: text.End}.Layout(nearGTX, th.Theme, "Behind")
+	kit.Label{Style: th.NumSm(), Color: th.R.Fg3, MaxLines: 1, Align: text.End}.Layout(nearGTX, th.Theme, i18n.T("Behind"))
 	offset.Pop()
 }
 
@@ -511,7 +527,7 @@ func (m *SpatialMap) draw(gtx layout.Context, th *Theme, stage model.Spatial, ba
 
 // Layout draws and operates the stage map. It edits only the caller's local copy.
 func (m *SpatialMap) Layout(gtx layout.Context, th *Theme, stage *model.Spatial, selected *model.SpatialBand, height unit.Dp) (layout.Dimensions, SpatialMapResult) {
-	size := gtx.Constraints.Constrain(image.Pt(gtx.Constraints.Max.X, gtx.Dp(height)))
+	size := spatialMapSize(gtx, height)
 	bounds := spatialPlotBounds(gtx, size)
 	if !m.ready {
 		m.hovered = false
@@ -535,7 +551,7 @@ func (m *SpatialMap) Layout(gtx layout.Context, th *Theme, stage *model.Spatial,
 	area := clip.Rect(outer).Push(gtx.Ops)
 	EQCard(gtx, th, outer, cut)
 	m.draw(gtx, th, *stage, band, bounds)
-	semantic.DescriptionOp("Spatial stage. Drag or use the arrow keys to place the music around the listener, left or right, in front or behind.").Add(gtx.Ops)
+	semantic.DescriptionOp(i18n.T("Spatial stage. Drag or use the arrow keys to place the music around the listener, left or right, in front or behind.")).Add(gtx.Ops)
 	event.Op(gtx.Ops, &m.tag)
 	if m.active {
 		pointer.CursorGrabbing.Add(gtx.Ops)
@@ -575,11 +591,19 @@ func SpatialPreview(gtx layout.Context, th *Theme, stage model.Spatial, height u
 	if h <= 0 {
 		h = gtx.Dp(48)
 	}
-	size := gtx.Constraints.Constrain(image.Pt(width, h))
+	side := min(width, h)
+	size := gtx.Constraints.Constrain(image.Pt(side, side))
 	outer := image.Rectangle{Max: size}
 	area := clip.Rect(outer).Push(gtx.Ops)
-	marginX, marginY := gtx.Dp(14), gtx.Dp(5)
-	bounds := image.Rect(marginX, marginY, max(marginX+1, size.X-marginX), max(marginY+1, size.Y-marginY))
+	margin := gtx.Dp(5)
+	avail := image.Rect(margin, margin, max(margin+1, size.X-margin), max(margin+1, size.Y-margin))
+	plot := min(avail.Dx(), avail.Dy())
+	bounds := image.Rect(
+		avail.Min.X+(avail.Dx()-plot)/2,
+		avail.Min.Y+(avail.Dy()-plot)/2,
+		avail.Min.X+(avail.Dx()-plot)/2+plot,
+		avail.Min.Y+(avail.Dy()-plot)/2+plot,
+	)
 	hair := max(1, gtx.Dp(unit.Dp(tokens.SizeHairline)))
 	center := spatialListener(bounds)
 	midX, midY := int(center.X), int(center.Y)

@@ -12,8 +12,11 @@ import (
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/env"
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/look"
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/sheet"
+	"github.com/ryoku-dev/ryotunes/internal/i18n"
 	"github.com/ryoku-dev/ryotunes/internal/model"
 )
+
+var bandLabels = []string{"Low", "Mid", "High"}
 
 // Page is the retained 2D spatial page.
 type Page struct {
@@ -85,12 +88,12 @@ func New(route env.Route) env.Page {
 	return &Page{
 		route:   route,
 		band:    model.BandLow,
-		bandSeg: kit.Segmented{Labels: []string{"Low", "Mid", "High"}},
+		bandSeg: kit.Segmented{Labels: i18n.Words(bandLabels)},
 	}
 }
 
 // Title returns the destination title.
-func (p *Page) Title() string { return "Spatial" }
+func (p *Page) Title() string { return i18n.T("Spatial") }
 
 // Masthead feeds the frame's running head: the spatial stage is one place
 // with no parts.

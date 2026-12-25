@@ -191,12 +191,12 @@ func (sound *Sound) layoutSpatial(gtx layout.Context, e *env.Env, spatial model.
 			return layout.Flex{Axis: layout.Horizontal, Alignment: layout.Middle}.Layout(gtx,
 				layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
 					return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
-						layout.Rigid(kit.Text(e.Th.Theme, e.Th.T.Label, e.Th.R.Fg, "Spatial")),
+						layout.Rigid(kit.Text(e.Th.Theme, e.Th.T.Label, e.Th.R.Fg, i18n.T("Spatial"))),
 						layout.Rigid(kit.Text(e.Th.Theme, e.Th.T.Caption, e.Th.R.Fg3, spatialState(spatial))),
 					)
 				}),
 				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-					gtx.Constraints = layout.Exact(image.Pt(gtx.Dp(120), gtx.Dp(48)))
+					gtx.Constraints = layout.Exact(image.Pt(gtx.Dp(48), gtx.Dp(48)))
 					return look.SpatialPreview(gtx, e.Th, spatial, 48)
 				}),
 			)
@@ -206,13 +206,15 @@ func (sound *Sound) layoutSpatial(gtx layout.Context, e *env.Env, spatial model.
 
 func spatialState(stage model.Spatial) string {
 	if !stage.Enabled {
-		return "Bypassed"
+		return i18n.T("Bypassed")
 	}
 	preset := stage.Preset
 	if preset == "" {
-		preset = "Custom"
+		preset = i18n.T("Custom")
+	} else {
+		preset = i18n.Word(preset)
 	}
-	return "On · " + preset
+	return i18n.Tf("On · %s", preset)
 }
 
 func equalizerState(equalizer model.Equalizer) string {

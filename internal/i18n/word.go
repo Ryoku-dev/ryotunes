@@ -255,6 +255,36 @@ func Word(s string) string {
 		return T("Legendary card")
 	case "Mythic card":
 		return T("Mythic card")
+	case "Spatial":
+		return T("Spatial")
+	case "Mid":
+		return T("Mid")
+	case "Studio":
+		return T("Studio")
+	case "Front row":
+		return T("Front row")
+	case "Left stage":
+		return T("Left stage")
+	case "Right stage":
+		return T("Right stage")
+	case "Far left":
+		return T("Far left")
+	case "Far right":
+		return T("Far right")
+	case "Back of hall":
+		return T("Back of hall")
+	case "Behind you":
+		return T("Behind you")
+	case "Rear left":
+		return T("Rear left")
+	case "Rear right":
+		return T("Rear right")
+	case "Bass behind":
+		return T("Bass behind")
+	case "Custom":
+		return T("Custom")
+	case "Place the music around you: left or right, in front or behind. Drag the source or use the arrow keys; depth lowers the level, rolls off the air and adds early reflections. Split bands to place low, mid and high frequencies apart.":
+		return T("Place the music around you: left or right, in front or behind. Drag the source or use the arrow keys; depth lowers the level, rolls off the air and adds early reflections. Split bands to place low, mid and high frequencies apart.")
 	}
 	return s
 }

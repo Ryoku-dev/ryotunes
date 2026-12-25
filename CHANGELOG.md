@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Spatial, a new place reached from Sound, places the music around you on a circular 2D stage: left or right, in front or behind, nearer or farther. Depth lowers the level, rolls off the air and adds early reflections. Split bands places low, mid and high frequencies apart. Factory placements include behind and split ones, and you can save your own.
 - Ryotunes no longer freezes for good when the desktop or a media key tool sets its volume, shuffle or repeat. It stopped answering, and had to be killed when it was asked to quit.
 - TIDAL greets you by the name you set there, not by your e-mail address.
 - A heart on a TIDAL song reaches your TIDAL account, and Liked Songs follows at once.
