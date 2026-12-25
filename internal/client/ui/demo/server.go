@@ -16,6 +16,7 @@ import (
 	"github.com/ryoku-dev/ryotunes/internal/eq"
 	"github.com/ryoku-dev/ryotunes/internal/model"
 	"github.com/ryoku-dev/ryotunes/internal/protocol"
+	"github.com/ryoku-dev/ryotunes/internal/spatial"
 )
 
 // Serve runs an in-process fake daemon until ctx is cancelled.
@@ -150,7 +151,7 @@ func (s *demoServer) result(method string, params json.RawMessage) any {
 	case protocol.MethodSetSpatial:
 		var stage model.Spatial
 		if json.Unmarshal(params, &stage) == nil {
-			s.data.snapshot.Spatial = stage
+			s.data.snapshot.Spatial = spatial.Normalize(stage)
 		}
 		return s.data.snapshot.Spatial
 	case protocol.MethodListSpatialPresets:
@@ -293,7 +294,7 @@ func (s *demoServer) saveSpatialPreset(name string) {
 	if name == "" {
 		return
 	}
-	preset := model.SpatialPreset{Name: name, X: s.data.snapshot.Spatial.X, Distance: s.data.snapshot.Spatial.Distance}
+	preset := spatial.PresetFromStage(name, s.data.snapshot.Spatial)
 	for index := range s.data.spatialPresets {
 		if s.data.spatialPresets[index].Name == name && !s.data.spatialPresets[index].Builtin {
 			s.data.spatialPresets[index] = preset

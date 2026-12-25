@@ -40,12 +40,15 @@ type Page struct {
 	presetTag      struct{}
 	presetCommands []int
 
-	back                kit.IconPlaque
-	toggle              kit.Toggle
-	reset               kit.Plaque
-	resetIcon           kit.IconPlaque
-	panFader, distFader look.Fader
-	panRoll, distRoll   look.ValueRoll
+	back                 kit.IconPlaque
+	toggle               kit.Toggle
+	splitToggle          kit.Toggle
+	bandSeg              kit.Segmented
+	band                 model.SpatialBand
+	reset                kit.Plaque
+	resetIcon            kit.IconPlaque
+	panFader, depthFader look.Fader
+	panRoll, depthRoll   look.ValueRoll
 
 	presetTween     anim.Tween
 	presetAnimating bool
@@ -69,12 +72,21 @@ type figures struct {
 	enabled  bool
 	preset   string
 	x        float64
-	distance float64
+	depth    float64
+	split    bool
+	band     model.SpatialBand
+	low      model.SpatialPoint
+	mid      model.SpatialPoint
+	high     model.SpatialPoint
 }
 
 // New constructs the retained Spatial page.
 func New(route env.Route) env.Page {
-	return &Page{route: route}
+	return &Page{
+		route:   route,
+		band:    model.BandLow,
+		bandSeg: kit.Segmented{Labels: []string{"Low", "Mid", "High"}},
+	}
 }
 
 // Title returns the destination title.

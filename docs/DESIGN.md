@@ -185,7 +185,7 @@ from the desktop makes every one land at once.
 | Track change | new cover revealed behind a 45 degree sweep, title and artists rise 8 | 200 or 320 chisel; 200 OutCubic |
 | Volume | an outside change is chased, a drag follows exactly | Chase |
 | Equalizer | node hover with guides, a register ring lands on the selected node, a dragged node chases, presets and Undo glide the curve, readouts roll, band columns unfold | 120 and 240, Chase, 240 and 260 OutCubic |
-| Spatial | source hover with guides, a dragged source stands under the pointer, a key step glides through Chase, presets and Undo glide the placement, readouts roll | 120 and 240, Chase, 240 OutCubic |
+| Spatial | source and band hover with guides, a dragged source stands under the pointer, a key step glides through Chase, presets and Undo glide every source, readouts roll | 120 and 240, Chase, 240 OutCubic |
 | Lyrics | the sung word fills behind a 45 degree cut and lifts, the line grows into place | clock-driven, 320 chisel |
 | Accent and cover tint | the whole window retints with a new cover | 320 chisel |
 
@@ -357,16 +357,21 @@ row.
 
 ## Spatial
 
-The spatial stage is a 2D instrument: the listener stays at the foot of a
-faint engraved floor, and one source is placed around them, left to right
-(equal-power pan) and near to far (level, air roll-off and early reflections
-from 0.20 back). A pointer pressing anywhere on the floor holds the source
-exactly under it, with guides and a bubble naming pan and distance; the arrow
-keys glide it without overshoot, Home returns to the centre, and Shift takes
-small steps. Pan and distance faders repeat the same placement below the map,
-with a live readout of level and air. Presets (factory placements and saved
-ones) glide the placement and offer Undo in the title row; the stage can be
-bypassed without losing its placement.
+The spatial stage is a 2D instrument: the listener sits at the centre of a
+faint engraved floor (front above, behind below, left to right across), and
+one source is placed around them, left to right (equal-power pan) and front
+to back (signed depth: level, air roll-off and early reflections, darker and
+sooner behind the listener). A pointer pressing anywhere on the floor holds
+the source exactly under it, with guides and a bubble naming pan and depth;
+the arrow keys glide it without overshoot, Home returns to the listener, and
+Shift takes small steps. Pan and depth faders repeat the same placement below
+the map, with a live readout of level and air. Split bands runs low (under
+220 Hz), mid (220 Hz to 4 kHz) and high (above 4 kHz) frequencies each with
+its own source placed independently on the same floor; the Low, Mid and High
+selector chooses the band the map and faders edit, and the compact preview in
+Sound shows every source. Presets (factory placements, including behind and
+split ones, and saved ones) glide the placement and offer Undo in the title
+row; the stage can be bypassed without losing its placement.
 
 ## Owner rulings
 
