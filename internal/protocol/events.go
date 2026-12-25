@@ -33,6 +33,8 @@ const (
 	EventAudioFx = "audio-fx"
 	// EventEqualizer updates the parametric equalizer.
 	EventEqualizer = "equalizer"
+	// EventSpatial updates the 2D stage placement.
+	EventSpatial = "spatial"
 	// EventShow asks the subscribed client to raise its window.
 	EventShow = "show"
 	// EventQuit asks subscribed clients to close before the daemon exits.
@@ -126,6 +128,7 @@ var Events = []EventDef{
 	eventDef[int](EventVolume),
 	eventDef[model.AudioFx](EventAudioFx),
 	eventDef[model.Equalizer](EventEqualizer),
+	eventDef[model.Spatial](EventSpatial),
 	eventDef[Null](EventShow),
 	eventDef[model.Account](EventAuthChanged),
 	eventDef[model.SpotifyAuthEvent](EventSpotifyAuth),

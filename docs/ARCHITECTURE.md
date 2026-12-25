@@ -93,11 +93,13 @@ internal/
   store/        sqlite (modernc) and the json files: settings, personal, device playlists,
                 history, caches; every table and key documented in docs/PERSISTENCE.md
   player/       libmpv: load, pause, seek, volume, gapless prefetch, audio fx, the
-                equalizer chain, params, events to the bus, friendly error mapping
+                equalizer and spatial chains, params, events to the bus, friendly error mapping
   webplayer/    Spotify's web player in a sealed Chromium without a window, and the
                 switch that makes it and mpv one player for the queue
   eq/           the parametric equalizer: limits, presets, Equalizer APO and AutoEQ
                 text, the mpv filter chain and the response maths the client draws
+  spatial/      the 2D stage: limits, built-in placements, equal-power pan,
+                distance attenuation, air roll-off and early reflections
   queue/        the queue: manual items, continuation, shuffle, repeat, stop after current,
                 restore; plays a completed download from its file before asking a
                 Resolver for streams, and a Continuer for more
@@ -353,7 +355,7 @@ internal/client/
                pane corners, the Ryoku mark, provider glyphs, icons, frame geometry,
                overlay host, tips, wrapping choice chips, exact scrolling, scrubbers,
                artwork and its blurred backdrop, visualizer styles and beat, karaoke lyrics, equalizer graph
-               and faders, playback motion
+               and faders, spatial stage map, playback motion
     env/       what every surface receives: theme, store, connection, router,
                artwork, feeds, overlays, toasts
     act/       daemon actions shared by every surface
@@ -361,7 +363,7 @@ internal/client/
                playlist dialogs, page states, transport, seek row, playing art
     chrome/    top bar, provider switcher, sidebar, bottom bar, player bar,
                sound, side panel (queue, lyrics, together), now playing, mini
-    pages/     one package per page (equalizer included)
+    pages/     one package per page (equalizer and spatial included)
     shell/     windows and whether the main one opens floating or tiled, frame,
                router, overlays and keys, theme reconciling, single instance
 ```

@@ -89,6 +89,13 @@ type App struct {
 	equalizerPresets        []model.EQPreset
 	equalizerActiveBlocked  bool
 	equalizerPresetsBlocked bool
+
+	spatialMu             sync.Mutex
+	spatialPlayer         spatialPlayer
+	spatialStore          provider.KV
+	spatialPresets        []model.SpatialPreset
+	spatialActiveBlocked  bool
+	spatialPresetsBlocked bool
 }
 
 // Handler answers one method. params is the raw JSON (null when absent).

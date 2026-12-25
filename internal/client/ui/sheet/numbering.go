@@ -29,8 +29,9 @@ type Place struct {
 
 // The places, in the sheet's order. Single-page places carry only their
 // number, as the Hub's single-page categories do; Settings' sections are
-// numbered under it (SettingsNumber). The equalizer, a tool reached from
-// Sound, and Diagnostics follow Now playing, so no two places share a number.
+// numbered under it (SettingsNumber). The equalizer and spatial stage, tools
+// reached from Sound, and Diagnostics follow Now playing, so no two places
+// share a number.
 var (
 	Home        = Place{ID: "home", Number: "00", Name: "Home", Gloss: "表紙", order: 1}
 	Library     = Place{ID: "library", Number: "01", Name: "Library", Gloss: "書庫", order: 2}
@@ -41,15 +42,16 @@ var (
 	Search      = Place{ID: "search", Number: "06", Name: "Search", Gloss: "検索", order: 7}
 	NowPlaying  = Place{ID: "now-playing", Number: "07", Name: "Now playing", Gloss: "再生", order: 8}
 	Equalizer   = Place{ID: "equalizer", Number: "08", Name: "Equalizer", Gloss: "調音", order: 9}
-	Diagnostics = Place{ID: "diagnostics", Number: "09", Name: "Diagnostics", order: 10}
-	Recap       = Place{ID: "recap", Number: "10", Name: "Recap", Gloss: "総括", order: 11}
-	Collection  = Place{ID: "collection", Number: "11", Name: "Collection", Gloss: "収集", order: 12}
+	Spatial     = Place{ID: "spatial", Number: "09", Name: "Spatial", Gloss: "音場", order: 10}
+	Diagnostics = Place{ID: "diagnostics", Number: "10", Name: "Diagnostics", order: 11}
+	Recap       = Place{ID: "recap", Number: "11", Name: "Recap", Gloss: "総括", order: 12}
+	Collection  = Place{ID: "collection", Number: "12", Name: "Collection", Gloss: "収集", order: 13}
 )
 
 // Places lists every place in the sheet's order.
-var Places = []Place{Home, Library, Radio, Downloads, Playlists, Settings, Search, NowPlaying, Equalizer, Diagnostics, Recap, Collection}
+var Places = []Place{Home, Library, Radio, Downloads, Playlists, Settings, Search, NowPlaying, Equalizer, Spatial, Diagnostics, Recap, Collection}
 
-// pagePlaces holds "P 01/10" .. so a masthead at rest builds no string.
+// pagePlaces holds "P 01/13" .. so a masthead at rest builds no string.
 var pagePlaces = func() []string {
 	out := make([]string, len(Places)+1)
 	for at := 1; at <= len(Places); at++ {
@@ -59,7 +61,7 @@ var pagePlaces = func() []string {
 }()
 
 // PagePlace is the place's position on the sheet as the masthead writes it,
-// "P 02/10".
+// "P 02/13".
 func (p Place) PagePlace() string {
 	if p.order <= 0 || p.order >= len(pagePlaces) {
 		return ""
@@ -107,6 +109,8 @@ func ForRoute(kind env.RouteKind) (place Place, part string) {
 		return Search, ""
 	case env.RouteEqualizer:
 		return Equalizer, ""
+	case env.RouteSpatial:
+		return Spatial, ""
 	case env.RouteDiagnostics:
 		return Diagnostics, ""
 	default:

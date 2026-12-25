@@ -145,6 +145,28 @@ func (s *demoServer) result(method string, params json.RawMessage) any {
 			s.deleteEqualizerPreset(request.Name)
 		}
 		return append([]model.EQPreset(nil), s.data.equalizerPresets...)
+	case protocol.MethodGetSpatial:
+		return s.data.snapshot.Spatial
+	case protocol.MethodSetSpatial:
+		var stage model.Spatial
+		if json.Unmarshal(params, &stage) == nil {
+			s.data.snapshot.Spatial = stage
+		}
+		return s.data.snapshot.Spatial
+	case protocol.MethodListSpatialPresets:
+		return append([]model.SpatialPreset(nil), s.data.spatialPresets...)
+	case protocol.MethodSaveSpatialPreset:
+		var request protocol.SpatialPresetParams
+		if json.Unmarshal(params, &request) == nil {
+			s.saveSpatialPreset(request.Name)
+		}
+		return append([]model.SpatialPreset(nil), s.data.spatialPresets...)
+	case protocol.MethodDeleteSpatialPreset:
+		var request protocol.SpatialPresetParams
+		if json.Unmarshal(params, &request) == nil {
+			s.deleteSpatialPreset(request.Name)
+		}
+		return append([]model.SpatialPreset(nil), s.data.spatialPresets...)
 	case protocol.MethodImportEqualizer:
 		var request protocol.ImportEqualizerParams
 		if json.Unmarshal(params, &request) != nil {
@@ -265,6 +287,29 @@ func (s *demoServer) saveEqualizerPreset(name string) {
 		}
 	}
 	s.data.equalizerPresets = append(s.data.equalizerPresets, preset)
+}
+
+func (s *demoServer) saveSpatialPreset(name string) {
+	if name == "" {
+		return
+	}
+	preset := model.SpatialPreset{Name: name, X: s.data.snapshot.Spatial.X, Distance: s.data.snapshot.Spatial.Distance}
+	for index := range s.data.spatialPresets {
+		if s.data.spatialPresets[index].Name == name && !s.data.spatialPresets[index].Builtin {
+			s.data.spatialPresets[index] = preset
+			return
+		}
+	}
+	s.data.spatialPresets = append(s.data.spatialPresets, preset)
+}
+
+func (s *demoServer) deleteSpatialPreset(name string) {
+	for index := range s.data.spatialPresets {
+		if s.data.spatialPresets[index].Name == name && !s.data.spatialPresets[index].Builtin {
+			s.data.spatialPresets = append(s.data.spatialPresets[:index], s.data.spatialPresets[index+1:]...)
+			return
+		}
+	}
 }
 
 func (s *demoServer) deleteEqualizerPreset(name string) {
