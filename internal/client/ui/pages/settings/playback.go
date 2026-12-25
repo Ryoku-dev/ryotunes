@@ -141,10 +141,10 @@ func (p *page) layoutSound(gtx layout.Context, e *env.Env, snapshot state.State)
 			},
 		}),
 		p.row(e.Th, rowSpec{
-			title: "Spatial", detail: spatialProof(snapshot.Spatial),
+			title: i18n.T("Spatial"), detail: spatialProof(snapshot.Spatial),
 			activate: func() { e.Nav.Push(env.Route{Kind: env.RouteSpatial}) },
 			control: func(gtx layout.Context) layout.Dimensions {
-				p.sound.spatial.Kind, p.sound.spatial.Small, p.sound.spatial.Icon, p.sound.spatial.Label = kit.PlaqueQuiet, true, look.Icon.Drag, "Open spatial stage"
+				p.sound.spatial.Kind, p.sound.spatial.Small, p.sound.spatial.Icon, p.sound.spatial.Label = kit.PlaqueQuiet, true, look.Icon.Drag, i18n.T("Open spatial stage")
 				if p.sound.spatial.Clicked(gtx) {
 					e.Nav.Push(env.Route{Kind: env.RouteSpatial})
 				}
@@ -155,13 +155,15 @@ func (p *page) layoutSound(gtx layout.Context, e *env.Env, snapshot state.State)
 
 func spatialProof(stage model.Spatial) string {
 	if !stage.Enabled {
-		return "Bypassed"
+		return i18n.T("Bypassed")
 	}
 	preset := strings.TrimSpace(stage.Preset)
 	if preset == "" {
-		preset = "Custom"
+		preset = i18n.T("Custom")
+	} else {
+		preset = i18n.Word(preset)
 	}
-	return "On · " + preset
+	return i18n.Tf("On · %s", preset)
 }
 
 func equalizerProof(equalizer model.Equalizer) string {

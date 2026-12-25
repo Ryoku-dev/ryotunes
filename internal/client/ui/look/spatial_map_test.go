@@ -14,9 +14,22 @@ import (
 	"github.com/ryoku-dev/ryotunes/internal/model"
 )
 
+func TestSpatialPlotBoundsAreSquare(t *testing.T) {
+	gtx := layout.Context{Metric: newMotionHarness(t).metric()}
+	for _, size := range []image.Point{{400, 240}, {240, 240}, {184, 184}, {960, 320}} {
+		bounds := spatialPlotBounds(gtx, size)
+		if bounds.Dx() != bounds.Dy() {
+			t.Fatalf("plot %v for card %v is %dx%d, want a square", bounds, size, bounds.Dx(), bounds.Dy())
+		}
+		if bounds.Dx() <= 0 {
+			t.Fatalf("plot %v for card %v is empty", bounds, size)
+		}
+	}
+}
+
 func TestSpatialMapPointerHoldsTheSourceExactlyUnderIt(t *testing.T) {
 	h := newMotionHarness(t)
-	h.size = image.Pt(400, 240)
+	h.size = image.Pt(240, 240)
 	stage := model.Spatial{Enabled: true, X: 0, Depth: .15}
 	selection := model.BandMix
 	var stageMap SpatialMap
@@ -53,7 +66,7 @@ func TestSpatialMapPointerHoldsTheSourceExactlyUnderIt(t *testing.T) {
 
 func TestSpatialMapSplitEditsOnlyTheSelectedBand(t *testing.T) {
 	h := newMotionHarness(t)
-	h.size = image.Pt(400, 240)
+	h.size = image.Pt(240, 240)
 	stage := model.Spatial{
 		Enabled: true, Split: true, X: 0, Depth: .1,
 		Low:  model.SpatialPoint{X: -.5, Depth: -.4},
@@ -87,7 +100,7 @@ func TestSpatialMapSplitEditsOnlyTheSelectedBand(t *testing.T) {
 
 func TestSpatialMapKeysGlideWithoutOvershoot(t *testing.T) {
 	h := newMotionHarness(t)
-	h.size = image.Pt(400, 240)
+	h.size = image.Pt(240, 240)
 	stage := model.Spatial{Enabled: true, X: 0, Depth: .15}
 	selection := model.BandMix
 	var stageMap SpatialMap
@@ -129,7 +142,7 @@ func TestSpatialMapKeysGlideWithoutOvershoot(t *testing.T) {
 
 func TestSpatialMapKeysMoveDepthBehindAndInFront(t *testing.T) {
 	h := newMotionHarness(t)
-	h.size = image.Pt(400, 240)
+	h.size = image.Pt(240, 240)
 	stage := model.Spatial{Enabled: true, X: 0, Depth: 0}
 	selection := model.BandMix
 	var stageMap SpatialMap
@@ -157,7 +170,7 @@ func TestSpatialMapKeysMoveDepthBehindAndInFront(t *testing.T) {
 
 func TestSpatialMapHoverGrowsTheSourceAndSettles(t *testing.T) {
 	h := newMotionHarness(t)
-	h.size = image.Pt(400, 240)
+	h.size = image.Pt(240, 240)
 	stage := model.Spatial{Enabled: true, X: 0, Depth: .15}
 	selection := model.BandMix
 	var stageMap SpatialMap
@@ -211,7 +224,7 @@ func TestSpatialFormattingAndPreview(t *testing.T) {
 		High: model.SpatialPoint{X: .4, Depth: .35},
 	}
 	draw := func(gtx layout.Context) {
-		h.size = image.Pt(120, 48)
+		h.size = image.Pt(48, 48)
 		SpatialPreview(gtx, h.theme, stage, 48)
 	}
 	h.settled("split spatial preview", draw)

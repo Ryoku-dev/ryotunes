@@ -358,7 +358,7 @@ row.
 ## Spatial
 
 The spatial stage is a 2D instrument: the listener sits at the centre of a
-faint engraved floor (front above, behind below, left to right across), and
+circular engraved floor (front above, behind below, left to right across), and
 one source is placed around them, left to right (equal-power pan) and front
 to back (signed depth: level, air roll-off and early reflections, darker and
 sooner behind the listener). A pointer pressing anywhere on the floor holds

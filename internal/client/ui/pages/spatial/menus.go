@@ -10,6 +10,7 @@ import (
 	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/kit"
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/env"
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/look"
+	"github.com/ryoku-dev/ryotunes/internal/i18n"
 )
 
 const dividerCommand = -2
@@ -26,7 +27,7 @@ func (p *Page) openPresetMenu(gtx layout.Context, e *env.Env) {
 	builtins := 0
 	for index, preset := range p.presets {
 		if preset.Builtin {
-			items = append(items, kit.MenuItem{Label: preset.Name})
+			items = append(items, kit.MenuItem{Label: i18n.Word(preset.Name)})
 			p.presetCommands = append(p.presetCommands, index)
 			builtins++
 		}
@@ -45,7 +46,7 @@ func (p *Page) openPresetMenu(gtx layout.Context, e *env.Env) {
 		if !preset.Builtin {
 			items = append(items, kit.MenuItem{Label: preset.Name})
 			p.presetCommands = append(p.presetCommands, index)
-			items = append(items, kit.MenuItem{Label: "Remove " + preset.Name, Danger: true})
+			items = append(items, kit.MenuItem{Label: i18n.Tf("Remove %s", preset.Name), Danger: true})
 			p.presetCommands = append(p.presetCommands, deletePresetCommandBase-index)
 		}
 	}
@@ -53,7 +54,7 @@ func (p *Page) openPresetMenu(gtx layout.Context, e *env.Env) {
 		items = append(items, kit.MenuItem{Divider: true})
 		p.presetCommands = append(p.presetCommands, dividerCommand)
 	}
-	items = append(items, kit.MenuItem{Label: "Save as preset"})
+	items = append(items, kit.MenuItem{Label: i18n.T("Save as preset")})
 	p.presetCommands = append(p.presetCommands, savePresetCommand)
 	content := func(menuGTX layout.Context) layout.Dimensions {
 		dimensions := p.presetMenu.Layout(menuGTX, e.Th.Theme, items)
@@ -71,7 +72,7 @@ func (p *Page) openPresetMenu(gtx layout.Context, e *env.Env) {
 			case command >= 0 && command < len(p.presets):
 				before, target := p.settledSpatial(), presetSpatial(p.presets[command], p.working.Enabled)
 				p.animateTo(menuGTX, e, target)
-				p.offerUndo(e, "Switched to "+p.presets[command].Name+".", spatialChange{before: before, after: target})
+				p.offerUndo(e, i18n.Tf("Switched to %s.", i18n.Word(p.presets[command].Name)), spatialChange{before: before, after: target})
 			}
 			menuGTX.Execute(op.InvalidateCmd{})
 		}

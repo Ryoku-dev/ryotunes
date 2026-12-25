@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Spatial, a new place reached from Sound, places the music around you on a circular 2D stage: left or right, in front or behind, nearer or farther. Depth lowers the level, rolls off the air and adds early reflections. Split bands places low, mid and high frequencies apart. Factory placements include behind and split ones, and you can save your own.
 - Downloads of age-restricted YouTube videos, and ones YouTube asks you to prove you are not a bot for, work when Ryotunes is signed in to YouTube. The download tries without your account first and uses the signed-in session only when YouTube asks for a sign-in.
 - A song that is still loading says so: a moving bar takes the place of the seek bar and the time waits at the start until there is sound, instead of counting. Spotify's own player opens together with the window on accounts that need it, so the first song starts in a second or two.
 - Spotify artist pages, Home, search and lyrics load again. Spotify had started to refuse the way Ryotunes asked for them, and its song search came back empty. Home shows your own shelves, such as Jump back in and New releases for you, instead of one fixed page, and brings new picks when it is older than half an hour. A Spotify song without lyrics on Spotify gets them from the other lyrics sources. A search that fails is no longer asked again many times a second.

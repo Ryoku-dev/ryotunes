@@ -15,6 +15,7 @@ import (
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/env"
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/look"
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/sheet"
+	"github.com/ryoku-dev/ryotunes/internal/i18n"
 	"github.com/ryoku-dev/ryotunes/internal/model"
 	"github.com/ryoku-dev/ryotunes/internal/spatial"
 )
@@ -69,7 +70,7 @@ func (p *Page) Layout(gtx layout.Context, e *env.Env) layout.Dimensions {
 				layout.Rigid(layout.Spacer{Height: headBelow}.Layout),
 				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 					return p.reveal.Group(gtx, e.Th, 1, func(gtx layout.Context) layout.Dimensions {
-						return kit.SectionStyle{Title: "Stage", Ruled: true, Mark: stageMark}.Layout(gtx, e.Th.Theme, func(gtx layout.Context) layout.Dimensions {
+						return kit.SectionStyle{Title: i18n.T("Stage"), Ruled: true, Mark: stageMark}.Layout(gtx, e.Th.Theme, func(gtx layout.Context) layout.Dimensions {
 							return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 								layout.Rigid(func(gtx layout.Context) layout.Dimensions { return p.layoutMap(gtx, e) }),
 								layout.Rigid(func(gtx layout.Context) layout.Dimensions { return p.layoutCaption(gtx, e) }),
@@ -79,7 +80,7 @@ func (p *Page) Layout(gtx layout.Context, e *env.Env) layout.Dimensions {
 				}),
 				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 					return p.reveal.Group(gtx, e.Th, 2, func(gtx layout.Context) layout.Dimensions {
-						return kit.SectionStyle{Title: "Placement", Ruled: true, Mark: placementMark}.Layout(gtx, e.Th.Theme, func(gtx layout.Context) layout.Dimensions {
+						return kit.SectionStyle{Title: i18n.T("Placement"), Ruled: true, Mark: placementMark}.Layout(gtx, e.Th.Theme, func(gtx layout.Context) layout.Dimensions {
 							return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 								layout.Rigid(func(gtx layout.Context) layout.Dimensions { return p.layoutFadersCard(gtx, e) }),
 								layout.Rigid(func(gtx layout.Context) layout.Dimensions { return p.layoutPlacementNote(gtx, e) }),
@@ -108,7 +109,7 @@ func (p *Page) handleTitleActions(gtx layout.Context, e *env.Env) {
 	if p.reset.Clicked(gtx) || p.resetIcon.Clicked(gtx) {
 		before, target := p.settledSpatial(), p.resetTarget()
 		p.animateTo(gtx, e, target)
-		p.offerUndo(e, "Reset to the studio placement.", spatialChange{before: before, after: target})
+		p.offerUndo(e, i18n.T("Reset to the studio placement."), spatialChange{before: before, after: target})
 	}
 }
 
@@ -124,7 +125,7 @@ func (p *Page) layoutHead(gtx layout.Context, e *env.Env) layout.Dimensions {
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 				gtx.Constraints.Max.X = min(gtx.Constraints.Max.X, gtx.Dp(leadMeasure))
 				gtx.Constraints.Min.X = 0
-				return kit.Label{Style: e.Th.T.Body, Color: e.Th.R.Fg2, MaxLines: 3}.Layout(gtx, e.Th.Theme, pageLead)
+				return kit.Label{Style: e.Th.T.Body, Color: e.Th.R.Fg2, MaxLines: 3}.Layout(gtx, e.Th.Theme, i18n.Word(pageLead))
 			}),
 			layout.Rigid(layout.Spacer{Height: sheet.SpecStripAbove}.Layout),
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
@@ -184,7 +185,7 @@ func (p *Page) activeBand() model.SpatialBand {
 
 func placementText(point model.SpatialPoint) string {
 	if math.Abs(point.X) < .005 {
-		return "center, " + strings.ToLower(look.FormatDepth(point.Depth))
+		return i18n.Tf("center, %s", strings.ToLower(look.FormatDepth(point.Depth)))
 	}
 	return look.FormatPan(point.X) + ", " + strings.ToLower(look.FormatDepth(point.Depth))
 }
@@ -202,36 +203,32 @@ func (p *Page) updateFigures(th *look.Theme) {
 		return
 	}
 	p.figures = now
-	state := "Bypassed"
+	state := i18n.T("Bypassed")
 	if now.enabled {
-		state = "On"
+		state = i18n.T("On")
 	}
 	p.specs = append(p.specs[:0],
-		sheet.Spec{Label: "State", Value: state, Lit: now.enabled},
-		sheet.Spec{Label: "Preset", Value: now.preset},
-		sheet.Spec{Label: "Pan", Value: look.FormatPan(now.x)},
-		sheet.Spec{Label: "Depth", Value: look.FormatDepth(now.depth)},
+		sheet.Spec{Label: i18n.T("State"), Value: state, Lit: now.enabled},
+		sheet.Spec{Label: i18n.T("Preset"), Value: now.preset},
+		sheet.Spec{Label: i18n.T("Pan"), Value: look.FormatPan(now.x)},
+		sheet.Spec{Label: i18n.T("Depth"), Value: look.FormatDepth(now.depth)},
 	)
 	if now.split {
-		p.specs = append(p.specs, sheet.Spec{Label: "Band", Value: look.SpatialBandLabel(now.band)})
+		p.specs = append(p.specs, sheet.Spec{Label: i18n.T("Band"), Value: look.SpatialBandLabel(now.band)})
 	}
-	p.specs = append(p.specs, sheet.Spec{Label: "Level", Value: levelText(now.depth)})
+	p.specs = append(p.specs, sheet.Spec{Label: i18n.T("Level"), Value: levelText(now.depth)})
 	if !now.enabled {
-		p.caption = "Bypassed. The stage leaves the signal untouched."
+		p.caption = i18n.T("Bypassed. The stage leaves the signal untouched.")
 	} else if now.split {
-		p.caption = "Split bands: Low " + placementText(p.working.Low) +
-			" · Mid " + placementText(p.working.Mid) +
-			" · High " + placementText(p.working.High) +
-			". " + look.SpatialBandLabel(now.band) + " air rolls off at " + airText(now.depth) +
-			", level " + levelText(now.depth) + "."
+		p.caption = i18n.Tf("Split bands: Low %s · Mid %s · High %s. %s air rolls off at %s, level %s.",
+			placementText(p.working.Low), placementText(p.working.Mid), placementText(p.working.High),
+			look.SpatialBandLabel(now.band), airText(now.depth), levelText(now.depth))
+	} else if now.x == 0 {
+		p.caption = i18n.Tf("Placed center, %s: air rolls off at %s, level %s.",
+			strings.ToLower(look.FormatDepth(now.depth)), airText(now.depth), levelText(now.depth))
 	} else {
-		if now.x == 0 {
-			p.caption = "Placed center, " + strings.ToLower(look.FormatDepth(now.depth)) +
-				": air rolls off at " + airText(now.depth) + ", level " + levelText(now.depth) + "."
-		} else {
-			p.caption = "Placed " + look.FormatPan(now.x) + ", " + strings.ToLower(look.FormatDepth(now.depth)) +
-				": air rolls off at " + airText(now.depth) + ", level " + levelText(now.depth) + "."
-		}
+		p.caption = i18n.Tf("Placed %s, %s: air rolls off at %s, level %s.",
+			look.FormatPan(now.x), strings.ToLower(look.FormatDepth(now.depth)), airText(now.depth), levelText(now.depth))
 	}
 }
 
@@ -243,15 +240,15 @@ func (p *Page) specStrip(th *look.Theme) []sheet.Spec {
 func (p *Page) layoutTitle(gtx layout.Context, e *env.Env) layout.Dimensions {
 	p.toggle.Value = p.working.Enabled
 	if p.working.Enabled {
-		p.toggle.Label = "On"
+		p.toggle.Label = i18n.T("On")
 	} else {
-		p.toggle.Label = "Bypassed"
+		p.toggle.Label = i18n.T("Bypassed")
 	}
 	p.presetButton.Kind, p.presetButton.Small = kit.PlaqueLine, true
 	p.presetButton.Icon, p.presetButton.Label = look.Icon.ChevronDown, presetName(p.working)
-	p.reset.Kind, p.reset.Small, p.reset.Icon, p.reset.Label = kit.PlaqueQuiet, true, look.Icon.Refresh, "Reset"
-	p.resetIcon.Kind, p.resetIcon.Small, p.resetIcon.Icon, p.resetIcon.Description = kit.PlaqueQuiet, true, look.Icon.Refresh, "Reset"
-	p.back.Kind, p.back.Small, p.back.Icon, p.back.Description = kit.PlaqueQuiet, true, look.Icon.Back, "Back"
+	p.reset.Kind, p.reset.Small, p.reset.Icon, p.reset.Label = kit.PlaqueQuiet, true, look.Icon.Refresh, i18n.T("Reset")
+	p.resetIcon.Kind, p.resetIcon.Small, p.resetIcon.Icon, p.resetIcon.Description = kit.PlaqueQuiet, true, look.Icon.Refresh, i18n.T("Reset")
+	p.back.Kind, p.back.Small, p.back.Icon, p.back.Description = kit.PlaqueQuiet, true, look.Icon.Back, i18n.T("Back")
 
 	gap := layout.Rigid(layout.Spacer{Width: plaqueGap}.Layout)
 	controls := func(gtx layout.Context) layout.Dimensions {
@@ -274,7 +271,7 @@ func (p *Page) layoutTitle(gtx layout.Context, e *env.Env) layout.Dimensions {
 		return layout.Flex{Axis: layout.Horizontal, Alignment: layout.Middle}.Layout(gtx,
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions { return p.back.Layout(gtx, e.Th.Theme) }),
 			layout.Rigid(layout.Spacer{Width: unit.Dp(8)}.Layout),
-			layout.Rigid(kit.Text(e.Th.Theme, titleStyle, e.Th.R.Fg, "Spatial")),
+			layout.Rigid(kit.Text(e.Th.Theme, titleStyle, e.Th.R.Fg, i18n.T("Spatial"))),
 		)
 	}
 	var dimensions layout.Dimensions
@@ -298,7 +295,12 @@ func (p *Page) layoutTitle(gtx layout.Context, e *env.Env) layout.Dimensions {
 }
 
 func (p *Page) layoutMap(gtx layout.Context, e *env.Env) layout.Dimensions {
-	dimensions, result := p.mapView.Layout(gtx, e.Th, &p.working, &p.band, p.mapHeight)
+	var result look.SpatialMapResult
+	dimensions := layout.Center.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+		mapped, edit := p.mapView.Layout(gtx, e.Th, &p.working, &p.band, p.mapHeight)
+		result = edit
+		return mapped
+	})
 	if result.Changed {
 		p.markEdit(gtx, e, result.Dragging, result.Released)
 	} else if result.Released && p.dragging {
@@ -313,9 +315,9 @@ func (p *Page) layoutCaption(gtx layout.Context, e *env.Env) layout.Dimensions {
 		return layout.Flex{Axis: layout.Horizontal, Alignment: layout.Middle}.Layout(gtx,
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 				if p.working.Enabled {
-					return kit.Claim(e.Th.Theme, palette.Alive, "Spatial on")(gtx)
+					return kit.Claim(e.Th.Theme, palette.Alive, i18n.T("Spatial on"))(gtx)
 				}
-				return kit.Claim(e.Th.Theme, palette.Paused, "Bypassed")(gtx)
+				return kit.Claim(e.Th.Theme, palette.Paused, i18n.T("Bypassed"))(gtx)
 			}),
 			layout.Rigid(layout.Spacer{Width: unit.Dp(13)}.Layout),
 			layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
@@ -380,8 +382,8 @@ func hzText(hz float64) string {
 }
 
 func bandRangeText() string {
-	return "Low < " + hzText(spatial.SplitLowHz) + " · Mid " + hzText(spatial.SplitLowHz) + "–" +
-		hzText(spatial.SplitHighHz) + " · High > " + hzText(spatial.SplitHighHz)
+	return i18n.Tf("Low < %s · Mid %s–%s · High > %s",
+		hzText(spatial.SplitLowHz), hzText(spatial.SplitLowHz), hzText(spatial.SplitHighHz), hzText(spatial.SplitHighHz))
 }
 
 func (p *Page) layoutFaders(gtx layout.Context, e *env.Env) layout.Dimensions {
@@ -405,7 +407,7 @@ func (p *Page) layoutFaders(gtx layout.Context, e *env.Env) layout.Dimensions {
 	}
 	controls := layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 		p.splitToggle.Value = p.working.Split
-		p.splitToggle.Label = "Split bands"
+		p.splitToggle.Label = i18n.T("Split bands")
 		return layout.Flex{Axis: layout.Horizontal, Alignment: layout.Middle}.Layout(gtx,
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 				return p.splitToggle.Layout(gtx, e.Th.Theme)
@@ -422,7 +424,7 @@ func (p *Page) layoutFaders(gtx layout.Context, e *env.Env) layout.Dimensions {
 			return layout.Dimensions{}
 		}
 		return layout.Inset{Top: unit.Dp(13)}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-			p.bandSeg.Labels = []string{"Low", "Mid", "High"}
+			p.bandSeg.Labels = i18n.Words(bandLabels)
 			p.bandSeg.Selected = int(p.rootBand()) - int(model.BandLow)
 			dimensions := centeredWidth(300, func(gtx layout.Context) layout.Dimensions {
 				return p.bandSeg.Layout(gtx, e.Th.Theme)
@@ -443,8 +445,8 @@ func (p *Page) layoutFaders(gtx layout.Context, e *env.Env) layout.Dimensions {
 			band := p.activeBand()
 			live, target := p.working.Point(band), shown.Point(band)
 			return layout.Flex{Axis: layout.Horizontal, Alignment: layout.Middle, Spacing: layout.SpaceEvenly}.Layout(gtx,
-				layout.Rigid(column(&p.panFader, &p.panRoll, live.X, target.X, model.SpatialMinX, model.SpatialMaxX, 0, .05, look.FormatPan, "Pan", "Pan")),
-				layout.Rigid(column(&p.depthFader, &p.depthRoll, live.Depth, target.Depth, model.SpatialMinDepth, model.SpatialMaxDepth, 0, .01, look.FormatDepth, "Depth", "Depth")),
+				layout.Rigid(column(&p.panFader, &p.panRoll, live.X, target.X, model.SpatialMinX, model.SpatialMaxX, 0, .05, look.FormatPan, i18n.T("Pan"), i18n.T("Pan"))),
+				layout.Rigid(column(&p.depthFader, &p.depthRoll, live.Depth, target.Depth, model.SpatialMinDepth, model.SpatialMaxDepth, 0, .01, look.FormatDepth, i18n.T("Depth"), i18n.T("Depth"))),
 			)
 		})
 	})
@@ -498,8 +500,8 @@ func (p *Page) layoutPlacementNote(gtx layout.Context, e *env.Env) layout.Dimens
 	return layout.Inset{Top: unit.Dp(13)}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 		return layout.Flex{Axis: layout.Horizontal, Alignment: layout.Middle}.Layout(gtx,
 			layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
-				return kit.Label{Style: e.Th.T.Detail, Color: e.Th.R.Fg2, MaxLines: 3}.Layout(gtx, e.Th.Theme,
-					"Pan is equal-power left to right; depth places the source in front of or behind the listener, lowering the level, rolling off the air and adding early reflections from 0.20 front (0.08 behind). Split bands runs low under 220 Hz, mid 220 Hz to 4 kHz, high above 4 kHz, each with its own place.")
+				return kit.Label{Style: e.Th.T.Detail, Color: e.Th.R.Fg2, MaxLines: 5}.Layout(gtx, e.Th.Theme,
+					i18n.T("Pan is equal-power left to right; depth places the source in front of or behind the listener, lowering the level, rolling off the air and adding early reflections from 0.20 front (0.08 behind). Split bands runs low under 220 Hz, mid 220 Hz to 4 kHz, high above 4 kHz, each with its own place."))
 			}),
 		)
 	})
@@ -508,7 +510,7 @@ func (p *Page) layoutPlacementNote(gtx layout.Context, e *env.Env) layout.Dimens
 // presetName names the active placement, "Custom" when edited.
 func presetName(stage model.Spatial) string {
 	if strings.TrimSpace(stage.Preset) != "" {
-		return stage.Preset
+		return i18n.Word(stage.Preset)
 	}
-	return "Custom"
+	return i18n.T("Custom")
 }

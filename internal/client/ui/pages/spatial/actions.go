@@ -1,7 +1,6 @@
 package spatialpage
 
 import (
-	"fmt"
 	"time"
 
 	"gioui.org/layout"
@@ -11,6 +10,7 @@ import (
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/act"
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/env"
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/look"
+	"github.com/ryoku-dev/ryotunes/internal/i18n"
 	"github.com/ryoku-dev/ryotunes/internal/model"
 	"github.com/ryoku-dev/ryotunes/internal/protocol"
 	"github.com/ryoku-dev/ryotunes/internal/spatial"
@@ -59,7 +59,7 @@ func (p *Page) loadPresets(e *env.Env) {
 		p.presetsLoading = false
 		if err != nil {
 			if e.Toast != nil {
-				e.Toast("Could not load spatial presets", env.ToastError)
+				e.Toast(i18n.T("Could not load spatial presets"), env.ToastError)
 			}
 			return
 		}
@@ -295,8 +295,8 @@ func (p *Page) undoChange(e *env.Env, change spatialChange) {
 // describeSpatial writes a placement for a notice sentence.
 func describeSpatial(stage model.Spatial) string {
 	if stage.Split {
-		return fmt.Sprintf("Split bands · Low %s · Mid %s · High %s",
+		return i18n.Tf("Split bands · Low %s · Mid %s · High %s",
 			placementText(stage.Low), placementText(stage.Mid), placementText(stage.High))
 	}
-	return fmt.Sprintf("%s · %s", look.FormatPan(stage.X), look.FormatDepth(stage.Depth))
+	return i18n.Tf("%s · %s", look.FormatPan(stage.X), look.FormatDepth(stage.Depth))
 }
