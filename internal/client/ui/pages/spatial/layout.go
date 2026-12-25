@@ -43,7 +43,7 @@ var (
 	placementMark = kit.Ordinal(2, 2)
 )
 
-const pageLead = "Place the music around you. Drag the source across the stage, or use the arrow keys; distance lowers the level, rolls off the air and adds early reflections."
+const pageLead = "Place the music around you: left or right, in front or behind. Drag the source or use the arrow keys; depth lowers the level, rolls off the air and adds early reflections. Split bands to place low, mid and high frequencies apart."
 
 // Layout draws the complete Spatial page and its deferred dialogs.
 func (p *Page) Layout(gtx layout.Context, e *env.Env) layout.Dimensions {
@@ -147,26 +147,56 @@ func (p *Page) layoutHead(gtx layout.Context, e *env.Env) layout.Dimensions {
 	)
 }
 
-func levelText(distance float64) string {
-	value := spatial.Attenuation(distance)
+func levelText(depth float64) string {
+	value := spatial.Attenuation(depth)
 	if math.Abs(value) < .05 {
 		return "0.0 dB"
 	}
 	return fmt.Sprintf("%+.1f dB", value)
 }
 
-func airText(distance float64) string {
-	cutoff := spatial.AirCutoff(distance)
+func airText(depth float64) string {
+	cutoff := spatial.AirCutoff(depth)
 	if cutoff >= 1000 {
 		return fmt.Sprintf("%.1f kHz", cutoff/1000)
 	}
 	return fmt.Sprintf("%.0f Hz", cutoff)
 }
 
+// rootBand returns the band the page is editing, never BandMix.
+func (p *Page) rootBand() model.SpatialBand {
+	switch p.band {
+	case model.BandMid, model.BandHigh:
+		return p.band
+	default:
+		return model.BandLow
+	}
+}
+
+// activeBand returns the placement the stage and faders edit: the whole mix
+// unless the stage is split, then the selected band.
+func (p *Page) activeBand() model.SpatialBand {
+	if !p.working.Split {
+		return model.BandMix
+	}
+	return p.rootBand()
+}
+
+func placementText(point model.SpatialPoint) string {
+	if math.Abs(point.X) < .005 {
+		return "center, " + strings.ToLower(look.FormatDepth(point.Depth))
+	}
+	return look.FormatPan(point.X) + ", " + strings.ToLower(look.FormatDepth(point.Depth))
+}
+
 func (p *Page) updateFigures(th *look.Theme) {
+	band := p.activeBand()
+	point := p.working.Point(band)
 	now := figures{
 		ready: true, engraved: th.Engraved(), enabled: p.working.Enabled,
-		preset: presetName(p.working), x: p.working.X, distance: p.working.Distance,
+		preset: presetName(p.working), x: point.X, depth: point.Depth,
+		split: p.working.Split, band: band,
+		low: p.working.Low, mid: p.working.Mid, high: p.working.High,
 	}
 	if now == p.figures {
 		return
@@ -180,17 +210,27 @@ func (p *Page) updateFigures(th *look.Theme) {
 		sheet.Spec{Label: "State", Value: state, Lit: now.enabled},
 		sheet.Spec{Label: "Preset", Value: now.preset},
 		sheet.Spec{Label: "Pan", Value: look.FormatPan(now.x)},
-		sheet.Spec{Label: "Distance", Value: look.FormatDistance(now.distance)},
-		sheet.Spec{Label: "Level", Value: levelText(now.distance)},
+		sheet.Spec{Label: "Depth", Value: look.FormatDepth(now.depth)},
 	)
+	if now.split {
+		p.specs = append(p.specs, sheet.Spec{Label: "Band", Value: look.SpatialBandLabel(now.band)})
+	}
+	p.specs = append(p.specs, sheet.Spec{Label: "Level", Value: levelText(now.depth)})
 	if !now.enabled {
 		p.caption = "Bypassed. The stage leaves the signal untouched."
+	} else if now.split {
+		p.caption = "Split bands: Low " + placementText(p.working.Low) +
+			" · Mid " + placementText(p.working.Mid) +
+			" · High " + placementText(p.working.High) +
+			". " + look.SpatialBandLabel(now.band) + " air rolls off at " + airText(now.depth) +
+			", level " + levelText(now.depth) + "."
 	} else {
-		p.caption = "Placed " + strings.ToLower(look.FormatPan(now.x)) + ", " + look.FormatDistance(now.distance) +
-			" back: air rolls off at " + airText(now.distance) + ", level " + levelText(now.distance) + "."
 		if now.x == 0 {
-			p.caption = "Placed center, " + look.FormatDistance(now.distance) +
-				" back: air rolls off at " + airText(now.distance) + ", level " + levelText(now.distance) + "."
+			p.caption = "Placed center, " + strings.ToLower(look.FormatDepth(now.depth)) +
+				": air rolls off at " + airText(now.depth) + ", level " + levelText(now.depth) + "."
+		} else {
+			p.caption = "Placed " + look.FormatPan(now.x) + ", " + strings.ToLower(look.FormatDepth(now.depth)) +
+				": air rolls off at " + airText(now.depth) + ", level " + levelText(now.depth) + "."
 		}
 	}
 }
@@ -258,7 +298,7 @@ func (p *Page) layoutTitle(gtx layout.Context, e *env.Env) layout.Dimensions {
 }
 
 func (p *Page) layoutMap(gtx layout.Context, e *env.Env) layout.Dimensions {
-	dimensions, result := p.mapView.Layout(gtx, e.Th, &p.working, p.mapHeight)
+	dimensions, result := p.mapView.Layout(gtx, e.Th, &p.working, &p.band, p.mapHeight)
 	if result.Changed {
 		p.markEdit(gtx, e, result.Dragging, result.Released)
 	} else if result.Released && p.dragging {
@@ -278,7 +318,9 @@ func (p *Page) layoutCaption(gtx layout.Context, e *env.Env) layout.Dimensions {
 				return kit.Claim(e.Th.Theme, palette.Paused, "Bypassed")(gtx)
 			}),
 			layout.Rigid(layout.Spacer{Width: unit.Dp(13)}.Layout),
-			layout.Flexed(1, kit.Text(e.Th.Theme, e.Th.T.Detail, e.Th.R.Fg2, p.caption)),
+			layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
+				return kit.Label{Style: e.Th.T.Detail, Color: e.Th.R.Fg2, MaxLines: 3}.Layout(gtx, e.Th.Theme, p.caption)
+			}),
 		)
 	})
 }
@@ -311,11 +353,38 @@ func centered(w layout.Widget) layout.Widget {
 	return func(gtx layout.Context) layout.Dimensions { return layout.Center.Layout(gtx, w) }
 }
 
-func (p *Page) layoutFaders(gtx layout.Context, e *env.Env) layout.Dimensions {
-	shown := p.working
-	if p.presetAnimating {
-		shown = p.presetTarget
+func centeredWidth(width unit.Dp, w layout.Widget) layout.Widget {
+	return func(gtx layout.Context) layout.Dimensions {
+		wd := min(gtx.Constraints.Max.X, gtx.Dp(width))
+		gtx.Constraints.Min.X, gtx.Constraints.Max.X = wd, wd
+		return layout.Center.Layout(gtx, w)
 	}
+}
+
+func (p *Page) enableSplit() {
+	main := model.SpatialPoint{X: p.working.X, Depth: p.working.Depth}
+	zero := model.SpatialPoint{}
+	if p.working.Low == zero && p.working.Mid == zero && p.working.High == zero && main != zero {
+		p.working.Low, p.working.Mid, p.working.High = main, main, main
+	}
+	if p.band == model.BandMix {
+		p.band = model.BandLow
+	}
+}
+
+func hzText(hz float64) string {
+	if hz >= 1000 {
+		return fmt.Sprintf("%.0f kHz", hz/1000)
+	}
+	return fmt.Sprintf("%.0f Hz", hz)
+}
+
+func bandRangeText() string {
+	return "Low < " + hzText(spatial.SplitLowHz) + " · Mid " + hzText(spatial.SplitLowHz) + "–" +
+		hzText(spatial.SplitHighHz) + " · High > " + hzText(spatial.SplitHighHz)
+}
+
+func (p *Page) layoutFaders(gtx layout.Context, e *env.Env) layout.Dimensions {
 	faderHeight := spatialFaderHeight(e.Th.Class)
 	column := func(fader *look.Fader, roll *look.ValueRoll, live, shownValue, minValue, maxValue, reset, step float64, format func(float64) string, label, caps string) layout.Widget {
 		return func(gtx layout.Context) layout.Dimensions {
@@ -327,40 +396,98 @@ func (p *Page) layoutFaders(gtx layout.Context, e *env.Env) layout.Dimensions {
 				})),
 				layout.Rigid(layout.Spacer{Height: unit.Dp(6)}.Layout),
 				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-					return fader.Layout(gtx, e.Th, live, look.FaderStyle{Min: minValue, Max: maxValue, Reset: reset, Step: step, Height: faderHeight, Label: label})
+					return fader.Layout(gtx, e.Th, live, look.FaderStyle{Min: minValue, Max: maxValue, Reset: reset, Step: step, Tick: .5, Format: format, Height: faderHeight, Label: label})
 				}),
 				layout.Rigid(layout.Spacer{Height: unit.Dp(6)}.Layout),
 				layout.Rigid(centered(look.CapsLabel(e.Th, e.Th.NumSm(), e.Th.R.Fg3, 1.2, caps))),
 			)
 		}
 	}
-	dimensions := layout.Flex{Axis: layout.Horizontal, Alignment: layout.Middle, Spacing: layout.SpaceEvenly}.Layout(gtx,
-		layout.Rigid(column(&p.panFader, &p.panRoll, p.working.X, shown.X, model.SpatialMinX, model.SpatialMaxX, 0, .05, look.FormatPan, "Pan", "Pan")),
-		layout.Rigid(column(&p.distFader, &p.distRoll, p.working.Distance, shown.Distance, model.SpatialMinDistance, model.SpatialMaxDistance, 0, .01, look.FormatDistance, "Distance", "Distance")),
-	)
+	controls := layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+		p.splitToggle.Value = p.working.Split
+		p.splitToggle.Label = "Split bands"
+		return layout.Flex{Axis: layout.Horizontal, Alignment: layout.Middle}.Layout(gtx,
+			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+				return p.splitToggle.Layout(gtx, e.Th.Theme)
+			}),
+			layout.Rigid(layout.Spacer{Width: unit.Dp(13)}.Layout),
+			layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
+				gtx.Constraints.Min.X = 0
+				return kit.Label{Style: e.Th.T.Caption, Color: e.Th.R.Fg3, MaxLines: 2}.Layout(gtx, e.Th.Theme, bandRangeText())
+			}),
+		)
+	})
+	bands := layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+		if !p.working.Split {
+			return layout.Dimensions{}
+		}
+		return layout.Inset{Top: unit.Dp(13)}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+			p.bandSeg.Labels = []string{"Low", "Mid", "High"}
+			p.bandSeg.Selected = int(p.rootBand()) - int(model.BandLow)
+			dimensions := centeredWidth(300, func(gtx layout.Context) layout.Dimensions {
+				return p.bandSeg.Layout(gtx, e.Th.Theme)
+			})(gtx)
+			if selected, ok := p.bandSeg.Changed(); ok {
+				p.band = model.SpatialBand(selected + int(model.BandLow))
+				gtx.Execute(op.InvalidateCmd{})
+			}
+			return dimensions
+		})
+	})
+	placement := layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+		return layout.Inset{Top: unit.Dp(13)}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+			shown := p.working
+			if p.presetAnimating {
+				shown = p.presetTarget
+			}
+			band := p.activeBand()
+			live, target := p.working.Point(band), shown.Point(band)
+			return layout.Flex{Axis: layout.Horizontal, Alignment: layout.Middle, Spacing: layout.SpaceEvenly}.Layout(gtx,
+				layout.Rigid(column(&p.panFader, &p.panRoll, live.X, target.X, model.SpatialMinX, model.SpatialMaxX, 0, .05, look.FormatPan, "Pan", "Pan")),
+				layout.Rigid(column(&p.depthFader, &p.depthRoll, live.Depth, target.Depth, model.SpatialMinDepth, model.SpatialMaxDepth, 0, .01, look.FormatDepth, "Depth", "Depth")),
+			)
+		})
+	})
+	dimensions := layout.Flex{Axis: layout.Vertical}.Layout(gtx, controls, bands, placement)
+	if p.splitToggle.Changed() {
+		p.working.Split = p.splitToggle.Value
+		if p.working.Split {
+			p.enableSplit()
+		}
+		p.markEdit(gtx, e, false, true)
+	}
 	p.consumeFaders(gtx, e)
 	return dimensions
 }
 
 func (p *Page) consumeFaders(gtx layout.Context, e *env.Env) {
-	if value, dragging := p.panFader.Dragging(); dragging && value != p.working.X {
-		p.working.X = value
+	band := p.activeBand()
+	point := p.working.Point(band)
+	if value, dragging := p.panFader.Dragging(); dragging && value != point.X {
+		point.X = value
+		p.working.SetPoint(band, point)
 		p.markEdit(gtx, e, true, false)
 	}
 	if value, ok := p.panFader.Committed(); ok {
-		changed := value != p.working.X
-		p.working.X = value
+		point = p.working.Point(band)
+		changed := value != point.X
+		point.X = value
+		p.working.SetPoint(band, point)
 		if changed || p.dragging {
 			p.markEdit(gtx, e, false, true)
 		}
 	}
-	if value, dragging := p.distFader.Dragging(); dragging && value != p.working.Distance {
-		p.working.Distance = value
+	point = p.working.Point(band)
+	if value, dragging := p.depthFader.Dragging(); dragging && value != point.Depth {
+		point.Depth = value
+		p.working.SetPoint(band, point)
 		p.markEdit(gtx, e, true, false)
 	}
-	if value, ok := p.distFader.Committed(); ok {
-		changed := value != p.working.Distance
-		p.working.Distance = value
+	if value, ok := p.depthFader.Committed(); ok {
+		point = p.working.Point(band)
+		changed := value != point.Depth
+		point.Depth = value
+		p.working.SetPoint(band, point)
 		if changed || p.dragging {
 			p.markEdit(gtx, e, false, true)
 		}
@@ -370,8 +497,10 @@ func (p *Page) consumeFaders(gtx layout.Context, e *env.Env) {
 func (p *Page) layoutPlacementNote(gtx layout.Context, e *env.Env) layout.Dimensions {
 	return layout.Inset{Top: unit.Dp(13)}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 		return layout.Flex{Axis: layout.Horizontal, Alignment: layout.Middle}.Layout(gtx,
-			layout.Flexed(1, kit.Text(e.Th.Theme, e.Th.T.Detail, e.Th.R.Fg2,
-				"Pan is equal-power left to right; distance lowers the level, rolls off the air and adds early reflections from 0.20 back.")),
+			layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
+				return kit.Label{Style: e.Th.T.Detail, Color: e.Th.R.Fg2, MaxLines: 3}.Layout(gtx, e.Th.Theme,
+					"Pan is equal-power left to right; depth places the source in front of or behind the listener, lowering the level, rolling off the air and adding early reflections from 0.20 front (0.08 behind). Split bands runs low under 220 Hz, mid 220 Hz to 4 kHz, high above 4 kHz, each with its own place.")
+			}),
 		)
 	})
 }

@@ -308,7 +308,7 @@ func (p *Player) SetSpatial(spatialValue model.Spatial) error {
 			return nil
 		}
 		chain := afChain(loudnessGain(p.loudness), p.fx, p.equalizer, accepted)
-		p.log.Debug("applying spatial filter chain", "enabled", accepted.Enabled, "x", accepted.X, "distance", accepted.Distance, "af", chain)
+		p.log.Debug("applying spatial filter chain", "enabled", accepted.Enabled, "x", accepted.X, "depth", accepted.Depth, "split", accepted.Split, "af", chain)
 		if err := p.setPropertyAsync(m, "af", mpv.FormatString, chain); err != nil {
 			return err
 		}

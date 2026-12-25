@@ -98,8 +98,9 @@ internal/
                 switch that makes it and mpv one player for the queue
   eq/           the parametric equalizer: limits, presets, Equalizer APO and AutoEQ
                 text, the mpv filter chain and the response maths the client draws
-  spatial/      the 2D stage: limits, built-in placements, equal-power pan,
-                distance attenuation, air roll-off and early reflections
+  spatial/      the 2D stage: signed front/behind depth, band split, limits,
+                built-in and saved placements, equal-power pan, level and air
+                roll-off, early reflections and the labelled mpv filter chain
   queue/        the queue: manual items, continuation, shuffle, repeat, stop after current,
                 restore; plays a completed download from its file before asking a
                 Resolver for streams, and a Continuer for more

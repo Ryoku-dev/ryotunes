@@ -40,6 +40,8 @@ const (
 type FaderStyle struct {
 	Min, Max, Reset float64
 	Step            float64
+	Tick            float64
+	Format          func(float64) string
 	Height          unit.Dp
 	Label           string
 	Disabled        bool
@@ -252,8 +254,12 @@ func (fader *Fader) motion(gtx layout.Context, th *Theme, disabled bool) (hover,
 	return fader.hover.Value(gtx), fader.press.Value(gtx)
 }
 
-// faderTicks is the scale's step: 6 dB over a span up to 36, else 12.
+// faderTicks is the scale's step: the caller's Tick when it names one, else
+// 6 dB over a span up to 36, 12 beyond.
 func faderTicks(style FaderStyle) float64 {
+	if style.Tick > 0 {
+		return style.Tick
+	}
 	if style.Max-style.Min <= 36 {
 		return 6
 	}
@@ -381,7 +387,11 @@ func (fader *Fader) Layout(gtx layout.Context, th *Theme, value float64, style F
 		kit.FocusRing(gtx, th.Theme, handle, min(handle.Dx(), handle.Dy())/2)
 	}
 	if hover > 0 && !style.Disabled {
-		Bubble(gtx, th, image.Pt(size.X/2, handle.Min.Y), fmt.Sprintf("%+.1f dB", display), hover)
+		text := fmt.Sprintf("%+.1f dB", display)
+		if style.Format != nil {
+			text = style.Format(display)
+		}
+		Bubble(gtx, th, image.Pt(size.X/2, handle.Min.Y), text, hover)
 	}
 	return layout.Dimensions{Size: size}
 }

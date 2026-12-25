@@ -125,7 +125,7 @@ func saveSpatialPreset(_ context.Context, a *App, params protocol.SpatialPresetP
 	previous := a.spatialPlayer.Spatial()
 	active := spatial.Normalize(previous)
 	active.Preset = name
-	preset := model.SpatialPreset{Name: name, X: active.X, Distance: active.Distance}
+	preset := spatial.PresetFromStage(name, active)
 	next := upsertSpatialPreset(a.spatialPresets, preset)
 	if err := a.spatialPlayer.SetSpatial(active); err != nil {
 		a.spatialMu.Unlock()
@@ -287,8 +287,11 @@ func normalizeSpatialPresets(in []model.SpatialPreset) []model.SpatialPreset {
 		if validateSpatialPresetName(name) != nil {
 			continue
 		}
-		normalized := spatial.Normalize(model.Spatial{X: raw.X, Distance: raw.Distance})
-		preset := model.SpatialPreset{Name: name, X: normalized.X, Distance: normalized.Distance}
+		normalized := spatial.PresetStage(raw, false)
+		preset := model.SpatialPreset{
+			Name: name, X: normalized.X, Depth: normalized.Depth,
+			Split: normalized.Split, Low: normalized.Low, Mid: normalized.Mid, High: normalized.High,
+		}
 		out = upsertSpatialPreset(out, preset)
 	}
 	return out

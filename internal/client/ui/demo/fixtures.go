@@ -337,9 +337,14 @@ func makeFixtures(directory string, playing, empty bool) (fixtures, error) {
 	equalizerPresets = append(equalizerPresets, model.EQPreset{
 		Name: "Mineral lift", Preamp: equalizer.Preamp, Bands: append([]model.EQBand(nil), equalizer.Bands...),
 	})
-	spatialStage := model.Spatial{Enabled: true, X: -.35, Distance: .3, Preset: "Mineral stage"}
+	spatialStage := model.Spatial{
+		Enabled: true, X: -.35, Depth: -.3, Preset: "Mineral stage", Split: true,
+		Low:  model.SpatialPoint{X: -.35, Depth: -.3},
+		Mid:  model.SpatialPoint{X: .15, Depth: .1},
+		High: model.SpatialPoint{X: .4, Depth: .45},
+	}
 	spatialPresets := spatial.Builtins()
-	spatialPresets = append(spatialPresets, model.SpatialPreset{Name: "Mineral stage", X: spatialStage.X, Distance: spatialStage.Distance})
+	spatialPresets = append(spatialPresets, spatial.PresetFromStage("Mineral stage", spatialStage))
 	playback := model.PlaybackSnapshot{Now: &now, Paused: !playing, Position: 105, Duration: 198, Volume: 68}
 	if empty {
 		equalizer = eq.Default()

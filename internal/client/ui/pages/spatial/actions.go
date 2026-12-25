@@ -2,7 +2,6 @@ package spatialpage
 
 import (
 	"fmt"
-	"strings"
 	"time"
 
 	"gioui.org/layout"
@@ -14,6 +13,7 @@ import (
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/look"
 	"github.com/ryoku-dev/ryotunes/internal/model"
 	"github.com/ryoku-dev/ryotunes/internal/protocol"
+	"github.com/ryoku-dev/ryotunes/internal/spatial"
 )
 
 const spatialDragInterval = 80 * time.Millisecond
@@ -124,10 +124,12 @@ func (p *Page) markEdit(gtx layout.Context, e *env.Env, dragging, release bool) 
 		p.dragging = false
 		p.applyAt = time.Time{}
 		p.submit(e)
+		gtx.Execute(op.InvalidateCmd{})
 		return
 	}
 	if !dragging {
 		p.submit(e)
+		gtx.Execute(op.InvalidateCmd{})
 		return
 	}
 	if p.applyAt.IsZero() || !gtx.Now.Before(p.applyAt) {
@@ -151,7 +153,34 @@ func (p *Page) flushDrag(gtx layout.Context, e *env.Env) {
 }
 
 func presetSpatial(preset model.SpatialPreset, enabled bool) model.Spatial {
-	return model.Spatial{Enabled: enabled, X: preset.X, Distance: preset.Distance, Preset: preset.Name}
+	return spatial.PresetStage(preset, enabled)
+}
+
+func lerp(from, to, progress float64) float64 {
+	return from + (to-from)*progress
+}
+
+func interpolatePoint(from, to model.SpatialPoint, progress float64) model.SpatialPoint {
+	return model.SpatialPoint{
+		X:     lerp(from.X, to.X, progress),
+		Depth: lerp(from.Depth, to.Depth, progress),
+	}
+}
+
+func interpolateSpatial(from, target model.Spatial, progress float64) model.Spatial {
+	if progress >= 1 {
+		return target
+	}
+	work := target
+	work.X = lerp(from.X, target.X, progress)
+	work.Depth = lerp(from.Depth, target.Depth, progress)
+	work.Low = interpolatePoint(from.Low, target.Low, progress)
+	work.Mid = interpolatePoint(from.Mid, target.Mid, progress)
+	work.High = interpolatePoint(from.High, target.High, progress)
+	if progress < .5 {
+		work.Preset = from.Preset
+	}
+	return work
 }
 
 // animateTo moves the placement to target as the Hub moves a value it sets:
@@ -187,23 +216,13 @@ func (p *Page) advancePreset(gtx layout.Context, e *env.Env) {
 		p.submit(e)
 		return
 	}
-	from, target := p.presetFrom, p.presetTarget
-	work := target
-	work.X = from.X + (target.X-from.X)*progress
-	work.Distance = from.Distance + (target.Distance-from.Distance)*progress
-	if progress < .5 {
-		work.Preset = from.Preset
-	}
-	p.working = work
+	p.working = interpolateSpatial(p.presetFrom, p.presetTarget, progress)
 }
 
 func (p *Page) resetTarget() model.Spatial {
-	for _, preset := range p.presets {
-		if strings.EqualFold(preset.Name, "Studio") {
-			return presetSpatial(preset, p.working.Enabled)
-		}
-	}
-	return model.Spatial{Enabled: p.working.Enabled, X: 0, Distance: .15, Preset: "Studio"}
+	stage := spatial.Default()
+	stage.Enabled = p.working.Enabled
+	return stage
 }
 
 // spatialChange is one action an Undo can take back: the placement before
@@ -212,23 +231,41 @@ type spatialChange struct {
 	before, after model.Spatial
 }
 
+func revertPoint(current, after, before model.SpatialPoint) model.SpatialPoint {
+	out := current
+	if out.X == after.X {
+		out.X = before.X
+	}
+	if out.Depth == after.Depth {
+		out.Depth = before.Depth
+	}
+	return out
+}
+
 // revertChange takes back only what change did to current, leaving every
 // edit made since: each value that still reads as the change left it goes
 // back where it was.
 func revertChange(current model.Spatial, change spatialChange) model.Spatial {
 	out := current
-	if out.Enabled == change.after.Enabled {
-		out.Enabled = change.before.Enabled
+	before, after := change.before, change.after
+	if out.Enabled == after.Enabled {
+		out.Enabled = before.Enabled
 	}
-	if out.X == change.after.X {
-		out.X = change.before.X
+	if out.X == after.X {
+		out.X = before.X
 	}
-	if out.Distance == change.after.Distance {
-		out.Distance = change.before.Distance
+	if out.Depth == after.Depth {
+		out.Depth = before.Depth
 	}
-	if out.Preset == change.after.Preset {
-		out.Preset = change.before.Preset
+	if out.Preset == after.Preset {
+		out.Preset = before.Preset
 	}
+	if out.Split == after.Split {
+		out.Split = before.Split
+	}
+	out.Low = revertPoint(out.Low, after.Low, before.Low)
+	out.Mid = revertPoint(out.Mid, after.Mid, before.Mid)
+	out.High = revertPoint(out.High, after.High, before.High)
 	return out
 }
 
@@ -257,5 +294,9 @@ func (p *Page) undoChange(e *env.Env, change spatialChange) {
 
 // describeSpatial writes a placement for a notice sentence.
 func describeSpatial(stage model.Spatial) string {
-	return fmt.Sprintf("%s · %s back", look.FormatPan(stage.X), look.FormatDistance(stage.Distance))
+	if stage.Split {
+		return fmt.Sprintf("Split bands · Low %s · Mid %s · High %s",
+			placementText(stage.Low), placementText(stage.Mid), placementText(stage.High))
+	}
+	return fmt.Sprintf("%s · %s", look.FormatPan(stage.X), look.FormatDepth(stage.Depth))
 }
