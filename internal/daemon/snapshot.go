@@ -4,6 +4,7 @@ import (
 	"github.com/ryoku-dev/ryotunes/internal/eq"
 	"github.com/ryoku-dev/ryotunes/internal/model"
 	"github.com/ryoku-dev/ryotunes/internal/protocol"
+	"github.com/ryoku-dev/ryotunes/internal/spatial"
 )
 
 // Snapshot returns the complete state replayed to every subscriber. It answers
@@ -21,9 +22,11 @@ func (a *App) Snapshot() protocol.Snapshot {
 	if a.Player != nil {
 		out.AudioFx = a.Player.Fx()
 		out.Equalizer = a.Player.Equalizer()
+		out.Spatial = a.Player.Spatial()
 	} else {
 		out.AudioFx = model.DefaultAudioFx()
 		out.Equalizer = eq.Default()
+		out.Spatial = spatial.Default()
 	}
 	a.mu.Lock()
 	out.Provider = model.Provider(a.provider)

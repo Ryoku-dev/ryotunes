@@ -83,7 +83,7 @@ func TestNumberingFollowsTheDecisionsTable(t *testing.T) {
 	}
 	for kind, wantPlace := range map[env.RouteKind]Place{
 		env.RouteHome: Home, env.RouteAlbum: Library, env.RoutePlaylist: Playlists,
-		env.RouteSearch: Search, env.RouteEqualizer: Equalizer, env.RouteSettings: Settings,
+		env.RouteSearch: Search, env.RouteEqualizer: Equalizer, env.RouteSpatial: Spatial, env.RouteSettings: Settings,
 	} {
 		if got, _ := ForRoute(kind); got != wantPlace {
 			t.Fatalf("route %s belongs to %s, want %s", kind, got.ID, wantPlace.ID)
@@ -147,7 +147,7 @@ func TestMastheadReadsThePageAndTicksOnlyWhenAmbient(t *testing.T) {
 	if head.Number != "01" || head.Where != "Library  /  Songs" || head.Gloss != "書庫・曲" || !head.Clock {
 		t.Fatalf("masthead = %q %q %q clock %v", head.Number, head.Where, head.Gloss, head.Clock)
 	}
-	if len(head.Facts) != 2 || head.Facts[0] != "P 02/12" || head.Facts[1] != "YOUTUBE MUSIC" {
+	if len(head.Facts) != 2 || head.Facts[0] != "P 02/13" || head.Facts[1] != "YOUTUBE MUSIC" {
 		t.Fatalf("facts = %q", head.Facts)
 	}
 	h.now = h.now.Add(time.Second)

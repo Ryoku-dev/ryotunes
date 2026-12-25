@@ -25,3 +25,23 @@ func TestEqualizerProof(t *testing.T) {
 		})
 	}
 }
+
+func TestSpatialProof(t *testing.T) {
+	tests := []struct {
+		name  string
+		stage model.Spatial
+		want  string
+	}{
+		{name: "bypassed", stage: model.Spatial{Enabled: false, Preset: "Desk"}, want: "Bypassed"},
+		{name: "preset", stage: model.Spatial{Enabled: true, Preset: "Left stage"}, want: "On · Left stage"},
+		{name: "custom empty", stage: model.Spatial{Enabled: true}, want: "On · Custom"},
+		{name: "custom whitespace", stage: model.Spatial{Enabled: true, Preset: "  "}, want: "On · Custom"},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			if got := spatialProof(test.stage); got != test.want {
+				t.Fatalf("spatialProof() = %q, want %q", got, test.want)
+			}
+		})
+	}
+}

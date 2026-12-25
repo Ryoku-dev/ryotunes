@@ -72,6 +72,7 @@ type State struct {
 	Auth       model.Account
 	AudioFx    model.AudioFx
 	Equalizer  model.Equalizer
+	Spatial    model.Spatial
 	Provider   model.Provider
 	Spotify    SpotifyState
 	SoundCloud SoundCloudState
@@ -544,6 +545,7 @@ func (s *Store) applySnapshotLocked(snapshot protocol.Snapshot, now time.Time) {
 	}
 	s.state.AudioFx = snapshot.AudioFx
 	s.state.Equalizer = snapshot.Equalizer
+	s.state.Spatial = snapshot.Spatial
 	s.state.Provider = snapshot.Provider
 	if !s.spotifyEventSeen {
 		spotify := SpotifyState{SpotifyStatus: snapshot.Spotify}
@@ -682,6 +684,12 @@ func (s *Store) applyLocked(name string, data json.RawMessage, now time.Time) er
 			return err
 		}
 		s.state.Equalizer = equalizer
+	case protocol.EventSpatial:
+		var spatial model.Spatial
+		if err := decode(data, &spatial); err != nil {
+			return err
+		}
+		s.state.Spatial = spatial
 	case protocol.EventShow:
 		s.state.ShowRequested = true
 	case protocol.EventAuthChanged:

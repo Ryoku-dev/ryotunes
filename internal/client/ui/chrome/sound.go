@@ -40,6 +40,8 @@ type Sound struct {
 	reset     kit.Plaque
 	equalizer kit.Click
 	eqWash    look.RowWash
+	spatial   kit.Click
+	mapWash   look.RowWash
 
 	initialized bool
 	target      model.AudioFx
@@ -54,6 +56,12 @@ func (sound *Sound) Layout(gtx layout.Context, e *env.Env) layout.Dimensions {
 	sound.configure()
 	if sound.equalizer.Clicked(gtx) {
 		e.Nav.Push(env.Route{Kind: env.RouteEqualizer, Title: "Equalizer"})
+		if tag, ok := e.Overlays.Top(); ok {
+			e.Overlays.Close(tag)
+		}
+	}
+	if sound.spatial.Clicked(gtx) {
+		e.Nav.Push(env.Route{Kind: env.RouteSpatial, Title: "Spatial"})
 		if tag, ok := e.Overlays.Top(); ok {
 			e.Overlays.Close(tag)
 		}
@@ -112,6 +120,10 @@ func (sound *Sound) Layout(gtx layout.Context, e *env.Env) layout.Dimensions {
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 			return sound.layoutEqualizer(gtx, e, e.Store.Snapshot().Equalizer)
 		}),
+		layout.Rigid(layout.Spacer{Height: 6}.Layout),
+		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+			return sound.layoutSpatial(gtx, e, e.Store.Snapshot().Spatial)
+		}),
 	)
 
 	if selected, ok := sound.presets.Changed(); ok && selected >= 0 && selected < len(soundPresets) {
@@ -164,6 +176,43 @@ func (sound *Sound) layoutEqualizer(gtx layout.Context, e *env.Env, equalizer mo
 			)
 		})
 	})
+}
+
+// layoutSpatial draws the row that opens the spatial stage, with the Hub's
+// row wash and lean on hover and press.
+func (sound *Sound) layoutSpatial(gtx layout.Context, e *env.Env, spatial model.Spatial) layout.Dimensions {
+	sound.mapWash.Update(gtx, e.Th, sound.spatial.Hovered(), sound.spatial.Pressed())
+	return sound.spatial.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+		size := image.Pt(gtx.Constraints.Max.X, gtx.Dp(64))
+		size = gtx.Constraints.Constrain(size)
+		sound.mapWash.PaintOn(gtx, e.Th, &sound.spatial, image.Rectangle{Max: size}, gtx.Dp(6))
+		defer op.Offset(image.Pt(sound.mapWash.Lean(gtx), 0)).Push(gtx.Ops).Pop()
+		return layout.Inset{Top: unit.Dp(8), Right: unit.Dp(8), Bottom: unit.Dp(8), Left: unit.Dp(8)}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+			return layout.Flex{Axis: layout.Horizontal, Alignment: layout.Middle}.Layout(gtx,
+				layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
+					return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
+						layout.Rigid(kit.Text(e.Th.Theme, e.Th.T.Label, e.Th.R.Fg, "Spatial")),
+						layout.Rigid(kit.Text(e.Th.Theme, e.Th.T.Caption, e.Th.R.Fg3, spatialState(spatial))),
+					)
+				}),
+				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+					gtx.Constraints = layout.Exact(image.Pt(gtx.Dp(120), gtx.Dp(48)))
+					return look.SpatialPreview(gtx, e.Th, spatial, 48)
+				}),
+			)
+		})
+	})
+}
+
+func spatialState(stage model.Spatial) string {
+	if !stage.Enabled {
+		return "Bypassed"
+	}
+	preset := stage.Preset
+	if preset == "" {
+		preset = "Custom"
+	}
+	return "On · " + preset
 }
 
 func equalizerState(equalizer model.Equalizer) string {

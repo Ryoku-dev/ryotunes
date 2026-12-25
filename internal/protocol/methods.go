@@ -31,6 +31,8 @@ const (
 	MethodDeleteEqualizerPreset = "delete_equalizer_preset"
 	// MethodDeletePlaylist deletes a playlist.
 	MethodDeletePlaylist = "delete_playlist"
+	// MethodDeleteSpatialPreset removes a saved 2D stage placement preset.
+	MethodDeleteSpatialPreset = "delete_spatial_preset"
 	// MethodDiscordStatus returns Discord RPC state.
 	MethodDiscordStatus = "discord_status"
 	// MethodEditPlaylistDetails edits playlist metadata.
@@ -93,6 +95,8 @@ const (
 	MethodGetSCUser = "get_sc_user"
 	// MethodGetSettings returns legacy string settings.
 	MethodGetSettings = "get_settings"
+	// MethodGetSpatial returns the 2D stage placement.
+	MethodGetSpatial = "get_spatial"
 	// MethodGetStreamClients returns YouTube stream clients.
 	MethodGetStreamClients = "get_stream_clients"
 	// MethodGetStream resolves a track's audio stream for a share card.
@@ -117,6 +121,8 @@ const (
 	MethodListEqualizerPresets = "list_equalizer_presets"
 	// MethodListeningDays returns the per-day local listening series.
 	MethodListeningDays = "listening_days"
+	// MethodListSpatialPresets returns the built-in and saved stage placements.
+	MethodListSpatialPresets = "list_spatial_presets"
 
 	// MethodWeekRecap returns the local seven-day listening story.
 	MethodWeekRecap = "week_recap"
@@ -200,6 +206,8 @@ const (
 	MethodRyokuThemeTokens = "ryoku_theme_tokens"
 	// MethodSaveEqualizerPreset saves the current equalizer curve under a name.
 	MethodSaveEqualizerPreset = "save_equalizer_preset"
+	// MethodSaveSpatialPreset saves the current stage placement under a name.
+	MethodSaveSpatialPreset = "save_spatial_preset"
 	// MethodSearch searches tracks.
 	MethodSearch = "search"
 	// MethodSearchAll searches mixed result categories.
@@ -228,6 +236,8 @@ const (
 	MethodSetDownloadSettings = "set_download_settings"
 	// MethodSetEqualizer replaces the parametric equalizer.
 	MethodSetEqualizer = "set_equalizer"
+	// MethodSetSpatial replaces the 2D stage placement.
+	MethodSetSpatial = "set_spatial"
 	// MethodSetPersonal replaces renderer-owned personalization.
 	MethodSetPersonal = "set_personal"
 	// MethodSetPlaybackParams changes tempo and pitch.
@@ -314,6 +324,7 @@ var Methods = []Method{
 	def[CreatePlaylistParams, PlaylistIDResult](MethodCreatePlaylist, "Create a playlist."),
 	def[EqualizerPresetParams, []model.EQPreset](MethodDeleteEqualizerPreset, "Remove a saved equalizer preset."),
 	def[PlaylistIDParams, Null](MethodDeletePlaylist, "Delete a playlist."),
+	def[SpatialPresetParams, []model.SpatialPreset](MethodDeleteSpatialPreset, "Remove a saved spatial preset."),
 	def[Null, model.DiscordStatus](MethodDiscordStatus, "Return Discord RPC state."),
 	def[EditPlaylistDetailsParams, Null](MethodEditPlaylistDetails, "Edit playlist metadata."),
 	def[EnqueueCollectionParams, model.DownloadCollectionResult](MethodEnqueueCollection, "Queue a collection for download."),
@@ -345,6 +356,7 @@ var Methods = []Method{
 	def[Null, model.QueueSnapshot](MethodGetQueue, "Return the complete queue."),
 	def[IDParams, model.ArtistPage](MethodGetSCUser, "Return a SoundCloud user page."),
 	def[Null, model.SettingsSnapshot](MethodGetSettings, "Return legacy string settings."),
+	def[Null, model.Spatial](MethodGetSpatial, "Return the 2D stage placement."),
 	def[Null, []model.StreamClient](MethodGetStreamClients, "Return YouTube stream clients."),
 	def[PrefetchStreamParams, model.Stream](MethodGetStream, "Resolve a track's audio stream for a share card."),
 	def[IDParams, model.Waveform](MethodGetWaveform, "Return a normalized SoundCloud waveform."),
@@ -357,6 +369,7 @@ var Methods = []Method{
 	def[Null, model.LastfmStatus](MethodLastfmStatus, "Return Last.fm state."),
 	def[Null, []model.EQPreset](MethodListEqualizerPresets, "Return the built-in and saved equalizer presets."),
 	def[ListeningDaysParams, model.ListeningDays](MethodListeningDays, "Return per-day listening history, oldest day first."),
+	def[Null, []model.SpatialPreset](MethodListSpatialPresets, "Return the built-in and saved spatial presets."),
 	def[ListeningStatsParams, model.ListeningStats](MethodListeningStats, "Return period listening aggregates."),
 	def[Null, model.WeekRecap](MethodWeekRecap, "Return the last seven local days of listening, counted from the local play ledger alone."),
 	def[LogClientErrorParams, Null](MethodLogClientError, "Record one client diagnostic."),
@@ -398,6 +411,7 @@ var Methods = []Method{
 	def[DownloadIDParams, model.DownloadEntry](MethodRetryDownload, "Retry a terminal download."),
 	def[Null, Null](MethodRyokuThemeTokens, "Report that palette tokens are client-owned."),
 	def[EqualizerPresetParams, []model.EQPreset](MethodSaveEqualizerPreset, "Save the current equalizer curve under a name."),
+	def[SpatialPresetParams, []model.SpatialPreset](MethodSaveSpatialPreset, "Save the current spatial placement under a name."),
 	def[QueryParams, []model.Track](MethodSearch, "Search tracks."),
 	def[QueryParams, model.SearchAll](MethodSearchAll, "Search mixed result categories."),
 	def[TokenParams, model.SearchAll](MethodSearchAllMore, "Continue mixed search."),
@@ -412,6 +426,7 @@ var Methods = []Method{
 	def[model.AudioFx, Null](MethodSetAudioFx, "Replace playback effects."),
 	def[SetDownloadSettingsParams, model.DownloadSettings](MethodSetDownloadSettings, "Replace download policy."),
 	def[model.Equalizer, model.Equalizer](MethodSetEqualizer, "Replace the parametric equalizer."),
+	def[model.Spatial, model.Spatial](MethodSetSpatial, "Replace the 2D stage placement."),
 	def[SetPersonalParams, Null](MethodSetPersonal, "Replace renderer-owned personalization."),
 	def[model.PlaybackParams, Null](MethodSetPlaybackParams, "Change tempo and pitch."),
 	def[SetPlaylistCoverParams, SetPlaylistCoverResult](MethodSetPlaylistCover, "Select or clear playlist art."),

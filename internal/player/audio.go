@@ -7,6 +7,7 @@ import (
 
 	"github.com/ryoku-dev/ryotunes/internal/eq"
 	"github.com/ryoku-dev/ryotunes/internal/model"
+	"github.com/ryoku-dev/ryotunes/internal/spatial"
 )
 
 func validateFx(fx model.AudioFx) error {
@@ -42,7 +43,7 @@ func loudnessGain(loudness *float64) *float64 {
 	return &gain
 }
 
-func afChain(gain *float64, fx model.AudioFx, equalizer model.Equalizer) string {
+func afChain(gain *float64, fx model.AudioFx, equalizer model.Equalizer, stage model.Spatial) string {
 	chain := make([]string, 0, 6+len(equalizer.Bands))
 	if gain != nil {
 		chain = append(chain, "lavfi=[volume="+formatFloat(*gain)+"dB]")
@@ -69,6 +70,9 @@ func afChain(gain *float64, fx model.AudioFx, equalizer model.Equalizer) string 
 	if fx.Width > 0 {
 		chain = append(chain, "lavfi=[stereowiden=delay=20:feedback=0.3:crossfeed=0.3:drymix="+
 			formatFloat(1-0.6*fx.Width)+"]")
+	}
+	if spatialChain := spatial.Chain(stage); spatialChain != "" {
+		chain = append(chain, spatialChain)
 	}
 	return strings.Join(chain, ",")
 }
