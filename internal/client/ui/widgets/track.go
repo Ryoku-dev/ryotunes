@@ -74,6 +74,7 @@ type TrackTable struct {
 	cachedFirst      *model.Track
 	cachedLength     int
 	cachedMixed      bool
+	columns          columnScan
 	PreviewRow       int
 	PreviewRowState  kit.State
 	PreviewSelection *int
@@ -199,15 +200,6 @@ func trackPlayCount(track model.Track) string {
 	return ""
 }
 
-func anyPlayCount(items []model.Track) bool {
-	for _, track := range items {
-		if trackPlayCount(track) != "" {
-			return true
-		}
-	}
-	return false
-}
-
 func sameArtist(items []model.Track) bool {
 	if len(items) == 0 {
 		return false
@@ -224,13 +216,58 @@ func sameArtist(items []model.Track) bool {
 	return true
 }
 
-func anyTrackValue(items []model.Track, value func(model.Track) string) bool {
+// columnValues says which optional columns a list has anything to show in.
+type columnValues struct{ artist, album, plays, added, length bool }
+
+func valuesIn(items []model.Track) (has columnValues) {
 	for _, track := range items {
-		if strings.TrimSpace(value(track)) != "" {
-			return true
+		has.artist = has.artist || strings.TrimSpace(track.Artists) != ""
+		has.album = has.album || strings.TrimSpace(textValue(track.Album)) != ""
+		has.plays = has.plays || trackPlayCount(track) != ""
+		has.added = has.added || strings.TrimSpace(textValue(track.AddedBy)) != ""
+		has.length = has.length || trackTime(track) != ""
+		if has == (columnValues{true, true, true, true, true}) {
+			break
 		}
 	}
-	return false
+	return has
+}
+
+// listID tells one list from another: a replaced or grown list differs.
+type listID struct {
+	first *model.Track
+	n     int
+}
+
+func idOf(items []model.Track) listID {
+	if len(items) == 0 {
+		return listID{}
+	}
+	return listID{&items[0], len(items)}
+}
+
+// columnScan is one frame's walk of a table's lists. The head and every row
+// ask for it; a frame old at most, it sees tracks changed in place too.
+type columnScan struct {
+	at            time.Time
+	shown, source listID
+	has           columnValues
+	oneArtist     bool
+}
+
+func (t *TrackTable) scan(gtx layout.Context, opts TrackTableOpts) columnScan {
+	shown, source := idOf(opts.DisplayItems), listID{}
+	if opts.Context == "album" {
+		source = idOf(opts.SourceItems)
+	}
+	if !gtx.Now.Equal(t.columns.at) || shown != t.columns.shown || source != t.columns.source {
+		t.columns = columnScan{
+			at: gtx.Now, shown: shown, source: source,
+			has:       valuesIn(opts.DisplayItems),
+			oneArtist: source.n > 0 && sameArtist(opts.SourceItems),
+		}
+	}
+	return t.columns
 }
 
 func mixedProviders(items []model.Track) bool {
@@ -263,34 +300,34 @@ func (t *TrackTable) listHasMixedProviders(items []model.Track) bool {
 	return t.cachedMixed
 }
 
-func tableSpec(gtx layout.Context, e *env.Env, opts TrackTableOpts) trackSpec {
+func (t *TrackTable) tableSpec(gtx layout.Context, e *env.Env, opts TrackTableOpts) trackSpec {
 	width := gtx.Constraints.Max.X
 	contentWidth := gtx.Metric.PxToDp(width)
 	spec := trackSpec{width: width, index: gtx.Dp(48)}
 	spec.compact = contentWidth < 560
 	spec.art = opts.Columns&ColArt != 0
-	values := opts.DisplayItems
-	hasValues := len(values) > 0
+	found := t.scan(gtx, opts)
+	hasValues := len(opts.DisplayItems) > 0
 	spec.showArtist = opts.Columns&ColArtist != 0 && !spec.compact
-	if hasValues && !anyTrackValue(values, func(track model.Track) string { return track.Artists }) {
+	if hasValues && !found.has.artist {
 		spec.showArtist = false
 	}
-	if opts.Context == "album" && sameArtist(opts.SourceItems) {
+	if found.oneArtist {
 		spec.showArtist = false
 	}
 	spec.showAlbum = opts.Columns&ColAlbum != 0 && !spec.compact && contentWidth >= 900
-	if hasValues && !anyTrackValue(values, func(track model.Track) string { return textValue(track.Album) }) {
+	if hasValues && !found.has.album {
 		spec.showAlbum = false
 	}
 	spec.showPlays = opts.Columns&ColPlays != 0 && !spec.compact && contentWidth >= 720
-	if hasValues && !anyPlayCount(values) {
+	if hasValues && !found.has.plays {
 		spec.showPlays = false
 	}
 	spec.showAdded = opts.Columns&ColAdded != 0 && !spec.compact
-	if hasValues && !anyTrackValue(values, func(track model.Track) string { return textValue(track.AddedBy) }) {
+	if hasValues && !found.has.added {
 		spec.showAdded = false
 	}
-	spec.showLength = !hasValues || anyTrackValue(values, trackTime)
+	spec.showLength = !hasValues || found.has.length
 	if spec.showAlbum {
 		spec.album = int(float32(width) * .27)
 	}
@@ -341,7 +378,7 @@ func headerCell(gtx layout.Context, e *env.Env, x, width, height int, value stri
 // Header draws the table's ruled head: 32 dp of column names in small mono
 // capitals over a vein hairline.
 func (t *TrackTable) Header(gtx layout.Context, e *env.Env, opts TrackTableOpts) layout.Dimensions {
-	spec := tableSpec(gtx, e, opts)
+	spec := t.tableSpec(gtx, e, opts)
 	height := gtx.Dp(32)
 	size := gtx.Constraints.Constrain(image.Pt(spec.width, height))
 	fixed := spec.index + spec.artist + spec.album + spec.plays + spec.added + spec.length + gtx.Dp(40)
@@ -774,7 +811,7 @@ func (t *TrackTable) Row(gtx layout.Context, e *env.Env, items []model.Track, in
 	size := gtx.Constraints.Constrain(image.Pt(gtx.Constraints.Max.X, height))
 	specGTX := gtx
 	specGTX.Constraints.Max.X = size.X
-	spec := tableSpec(specGTX, e, opts)
+	spec := t.tableSpec(specGTX, e, opts)
 	selected := index == t.selected
 	playing := rowPlaying(e, items[index])
 	mixed := opts.Context == "library" || t.listHasMixedProviders(items)

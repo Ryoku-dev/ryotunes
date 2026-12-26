@@ -57,6 +57,9 @@ type Scroller struct {
 	springActive  bool
 	springApplied float32
 
+	wheel     wheelEase
+	wheelStep float32 // what the wheel paid this frame
+
 	glide         anim.Tween
 	glideActive   bool
 	glidePending  bool
@@ -103,6 +106,14 @@ func addListOffset(position *layout.Position, fraction *float32, delta float32) 
 
 func sameListPosition(a, b layout.Position) bool {
 	return a.First == b.First && a.Offset == b.Offset
+}
+
+// reachedEnd reports whether the list can go no further the way delta points.
+func reachedEnd(position layout.Position, delta float32) bool {
+	if delta < 0 {
+		return position.First == 0 && position.Offset <= 0
+	}
+	return delta > 0 && !position.BeforeEnd
 }
 
 func itemExtent(sizes []image.Point, index, fallback int, axis layout.Axis) int {
@@ -180,6 +191,16 @@ func (s *Scroller) stopGlide() {
 	s.glideActive, s.glidePending = false, false
 }
 
+func (s *Scroller) stopWheel() {
+	s.wheel.owed, s.wheelStep = 0, 0
+}
+
+// holdThumb keeps the thumb up for a while after the list moved.
+func (s *Scroller) holdThumb(gtx layout.Context) {
+	s.lastScroll = gtx.Now
+	gtx.Execute(op.InvalidateCmd{At: gtx.Now.Add(thumbIdle)})
+}
+
 func (s *Scroller) updateHover(gtx layout.Context) {
 	filter := pointer.Filter{Target: &s.tag, Kinds: pointer.Enter | pointer.Leave}
 	for {
@@ -200,17 +221,34 @@ func (s *Scroller) updateHover(gtx layout.Context) {
 	}
 }
 
-func (s *Scroller) probeInput(gtx layout.Context) int {
-	if !s.cacheReady || s.itemCount <= 0 {
-		return 0
-	}
-	before := s.Position
-	fallback := max(1, before.Length/max(s.itemCount, 1))
+// farRow and farCount make a list with no end in reach: Gio reads the pointer
+// against it and takes a scroll whole, where the real rows would cut it.
+const (
+	farRow   = 1 << 10
+	farCount = 1 << 20
+)
+
+// probe lays count rows out from from on scratch ops, where Gio reads the
+// pointer, and returns where that left the list. The list itself stays.
+func (s *Scroller) probe(gtx layout.Context, count int, from layout.Position, row func(int) image.Point) layout.Position {
+	kept := s.Position
+	s.Position = from
 	s.probeOps.Reset()
-	probe := gtx
-	probe.Ops = &s.probeOps
-	probe.Constraints = s.listConstraints
-	s.List.Layout(probe, s.itemCount, func(_ layout.Context, index int) layout.Dimensions {
+	gtx.Ops = &s.probeOps
+	gtx.Constraints = s.listConstraints
+	s.List.Layout(gtx, count, func(_ layout.Context, index int) layout.Dimensions {
+		return layout.Dimensions{Size: row(index)}
+	})
+	after := s.Position
+	s.Position = kept
+	return after
+}
+
+// settle lays the real rows out from from, an average size for one never seen,
+// and returns where the list's ends put it and how far that is from here.
+func (s *Scroller) settle(gtx layout.Context, from layout.Position) (layout.Position, int) {
+	fallback := max(1, s.Position.Length/max(s.itemCount, 1))
+	after := s.probe(gtx, s.itemCount, from, func(index int) image.Point {
 		size := image.Point{}
 		if index >= 0 && index < len(s.itemSizes) {
 			size = s.itemSizes[index]
@@ -218,34 +256,82 @@ func (s *Scroller) probeInput(gtx layout.Context) int {
 		if size.Y <= 0 {
 			size.Y = fallback
 		}
-		return layout.Dimensions{Size: size}
+		return size
 	})
-	after := s.Position
-	if sameListPosition(before, after) {
-		if !s.List.Dragging() {
+	return after, listPositionDelta(s.Position, after, s.itemSizes, fallback, s.Gap, layout.Vertical)
+}
+
+// reach cuts a distance from here at the list's ends.
+func (s *Scroller) reach(gtx layout.Context, distance float32) float32 {
+	to := s.Position
+	to.Offset, to.BeforeEnd = to.Offset+int(distance), true
+	after, room := s.settle(gtx, to)
+	if !reachedEnd(after, distance) {
+		return distance
+	}
+	if exact := float32(room) - s.fraction; exact*distance > 0 {
+		return exact
+	}
+	return 0
+}
+
+func (s *Scroller) probeInput(gtx layout.Context, wheeled bool) int {
+	if !s.cacheReady || s.itemCount <= 0 {
+		return 0
+	}
+	before := s.Position
+	moved := 0
+	if !wheeled {
+		// a finger reads the real rows, so that an end stops its fling
+		_, moved = s.settle(gtx, before)
+	}
+	// reads a wheel's scroll whole; after a finger's frame there is nothing left
+	// to read, and it only has Gio hand the next notch over whole
+	far := layout.Position{First: farCount / 2, BeforeEnd: true}
+	after := s.probe(gtx, farCount, far, func(int) image.Point { return image.Pt(0, farRow) })
+	moved += listPositionDelta(far, after, nil, farRow, s.Gap, layout.Vertical)
+
+	raw := float32(moved)
+	dragging := s.List.Dragging()
+	finger := dragging || s.listGesture
+	if raw == 0 {
+		if !dragging {
 			s.listGesture = false
 		}
 		return 0
 	}
-
-	raw := float32(listPositionDelta(before, after, s.itemSizes, fallback, s.Gap, layout.Vertical))
-	dragging := s.List.Dragging()
-	if !dragging && !s.listGesture {
+	if !finger {
 		raw = mapScrollDelta(raw, gtx.Metric.PxPerDp, scrollOnX11)
 	}
-	s.Position = before
-	addListOffset(&s.Position, &s.fraction, raw)
-	s.listGesture = dragging || s.listGesture
-	if !s.programmatic {
+	s.listGesture = finger
+	reach := raw
+	if wheeled {
+		reach = s.reach(gtx, raw)
+	}
+	if reach != 0 && !s.programmatic {
 		s.stopSpring()
 		s.userScrolled = true
-		s.lastScroll = gtx.Now
-		gtx.Execute(op.InvalidateCmd{At: gtx.Now.Add(thumbIdle)})
+		s.holdThumb(gtx)
 	}
+	// a glide asked for on this very frame runs alone: the scroll applies at once
+	if wheeled && !finger && !s.springActive && !s.Gliding() && s.wheel.glides(gtx, raw) {
+		// where the wheel wants the list stays inside its ends, so a turn back
+		// starts at the end and not beyond it
+		s.wheel.owe(s.reach(gtx, s.reach(gtx, s.wheel.owed)+raw))
+		return 0 // the wheel owes it, from this frame on
+	}
+	if !wheeled || finger {
+		s.stopWheel() // a drag, a fling or a focus reveal takes over
+	}
+	if reach == 0 {
+		return 0
+	}
+	addListOffset(&s.Position, &s.fraction, reach)
 	return 1
 }
 
-// UpdateInput applies real input and programmatic spring motion once for this frame.
+// UpdateInput applies real input, what the wheel still owes and programmatic
+// motion, once for this frame.
 func (s *Scroller) UpdateInput(gtx layout.Context) {
 	if s.inputReady && s.inputOps == gtx.Ops && s.inputAt == gtx.Now {
 		return
@@ -255,7 +341,11 @@ func (s *Scroller) UpdateInput(gtx layout.Context) {
 	s.inputReady = true
 	s.inputBefore = s.Position
 	s.updateHover(gtx)
-	s.inputApplied = s.probeInput(gtx)
+	s.inputApplied = s.probeInput(gtx, s.wheel.pointed(gtx))
+	if s.List.Dragging() {
+		s.stopWheel() // a finger on the list holds it
+	}
+	s.inputApplied += s.advanceWheel(gtx)
 	s.inputApplied += s.advanceSpring(gtx)
 	s.inputApplied += s.advanceGlide(gtx)
 }
@@ -303,6 +393,25 @@ func (s *Scroller) advanceGlide(gtx layout.Context) int {
 	return addListOffset(&s.Position, &s.fraction, delta)
 }
 
+func (s *Scroller) advanceWheel(gtx layout.Context) int {
+	s.wheelStep = 0
+	if s.wheel.owed == 0 {
+		return 0
+	}
+	s.wheelStep = s.wheel.step(gtx)
+	moved := addListOffset(&s.Position, &s.fraction, s.wheelStep)
+	if s.wheel.owed == 0 {
+		// float sums can end a hair short of the whole pixel
+		if whole := math.Round(float64(s.fraction)); math.Abs(float64(s.fraction)-whole) < .01 {
+			s.Position.Offset += int(whole)
+			s.fraction = 0
+			moved += int(whole)
+		}
+	}
+	s.holdThumb(gtx)
+	return moved
+}
+
 func (s *Scroller) advanceSpring(gtx layout.Context) int {
 	if !s.springActive {
 		return 0
@@ -317,9 +426,11 @@ func (s *Scroller) advanceSpring(gtx layout.Context) int {
 	return applied
 }
 
-// Layout renders a vertical virtual list with immediate physical scrolling.
+// Layout renders a vertical virtual list: a wheel notch glides, a finger moves
+// it 1:1.
 func (s *Scroller) Layout(gtx layout.Context, th *Theme, count int, el layout.ListElement) layout.Dimensions {
 	s.Axis = layout.Vertical
+	s.wheel.motion = th.Motion.Wheel
 	s.UpdateInput(gtx)
 	if s.glidePending {
 		// a GlideTo asked for after this frame's input still starts this frame
@@ -342,6 +453,7 @@ func (s *Scroller) Layout(gtx layout.Context, th *Theme, count int, el layout.Li
 		s.itemSizes[index] = dimensions.Size
 		return dimensions
 	})
+	s.wheel.catch(gtx.Ops, dimensions.Size)
 	s.cacheReady = true
 	s.viewport = dimensions.Size.Y
 	dragging := s.List.Dragging()
@@ -349,8 +461,7 @@ func (s *Scroller) Layout(gtx layout.Context, th *Theme, count int, el layout.Li
 	if !s.programmatic && movedByList && (dragging || s.listGesture) {
 		s.stopSpring()
 		s.userScrolled = true
-		s.lastScroll = gtx.Now
-		gtx.Execute(op.InvalidateCmd{At: gtx.Now.Add(thumbIdle)})
+		s.holdThumb(gtx)
 	}
 	if dragging {
 		s.listGesture = true
@@ -363,6 +474,16 @@ func (s *Scroller) Layout(gtx layout.Context, th *Theme, count int, el layout.Li
 		s.stopSpring()
 	}
 	s.programmatic = false
+	if s.wheelStep != 0 && reachedEnd(s.Position, s.wheelStep) {
+		// an end drops the rest, so nothing trails, and a page hears the list
+		// arrived (the queue asks for more there)
+		s.stopWheel()
+		s.fraction = 0
+		s.userScrolled = true
+	}
+	if s.wheel.owed != 0 {
+		gtx.Execute(op.InvalidateCmd{})
+	}
 
 	shown := s.hovered || (!s.lastScroll.IsZero() && gtx.Now.Before(s.lastScroll.Add(thumbIdle)))
 	alpha := s.setThumb(gtx, th, shown)
@@ -385,7 +506,15 @@ func (s *Scroller) Layout(gtx layout.Context, th *Theme, count int, el layout.Li
 // AnchorTo places index at offsetPx from the viewport top.
 func (s *Scroller) AnchorTo(index, offsetPx int) {
 	s.stopSpring()
+	moves, fraction := max(index, 0) != s.Position.First || -offsetPx != s.Position.Offset, s.fraction
 	s.anchor(index, offsetPx)
+	if moves {
+		s.stopWheel()
+	} else {
+		// pinning the list where it stands (the queue does, every frame of a
+		// reorder) takes nothing from the wheel
+		s.fraction = fraction
+	}
 }
 
 // anchor places index at offsetPx without stopping a glide in progress.
@@ -411,6 +540,7 @@ func (s *Scroller) ScrollTo(index int) {
 // frame (a kit click already asks for the frame that paints it).
 func (s *Scroller) GlideTo(index int, duration time.Duration) {
 	s.stopSpring()
+	s.stopWheel()
 	s.glideTarget, s.glideDuration, s.glidePending = index, duration, true
 	s.programmatic = true
 }
@@ -421,6 +551,7 @@ func (s *Scroller) Gliding() bool { return s.glideActive || s.glidePending }
 // SpringBy glides content by deltaPx; positive values move content up.
 func (s *Scroller) SpringBy(deltaPx int) {
 	s.stopSpring()
+	s.stopWheel()
 	s.spring = anim.Spring{Omega: 4 / .240, Rest: .25}
 	s.spring.Snap(0)
 	s.spring.Set(float32(deltaPx))
