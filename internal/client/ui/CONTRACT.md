@@ -58,8 +58,14 @@ Measured in the hidden harness (`~/Work/ryotunes-rebuild-spec/13-defects.md`):
 - `kit.RowList`'s scroller treats any delta within 0.5 of a multiple of 150 as
   a wheel notch and eases it. Gio does not expose the Wayland axis source, so a
   trackpad stream that happens to send 150 glides behind the fingers. Ryotunes
-  scrolls only through `look.Scroller` / `look.HScroller`, which apply every
-  delta at once. Do not use `kit.RowList`.
+  scrolls only through `look.Scroller`, which never glides a gesture that has
+  shown a small event, and `look.HScroller`, which applies every delta at once.
+  Do not use `kit.RowList`.
+- The kit fills and clips its corner shapes but has nothing for what lies
+  outside one, which a pane paints in the window paper so that no mask of its
+  own size is left. `look.Corners` makes those pieces from the library's
+  exported outlines (`spatial`, `design.Corner`); they must draw as
+  `kit.Shape`, `kit.FillCorners` and `kit.StrokeCorners` do.
 
 Never edit the library from this repository; these limits are reported to its
 owners. No file may keep a copied cut, paint recipe or click wrapper.
@@ -1684,12 +1690,15 @@ type WindowControl struct{ Icon *widget.Icon; Description string; Close bool; Si
 type FlowChoice struct{ ... } // short choice sets that wrap onto more lines
 func FillArt(gtx layout.Context, th *Theme, size image.Point, shape Shape, ink color.NRGBA) layout.Dimensions
 
-// Scrolling (app-owned: see Library limits). Every delta applies at once,
-// with no easing: Wayland deltas times gtx.Metric.PxPerDp; on X11 (no
-// WAYLAND_DISPLAY) a 10-unit notch scrolls 48 dp. Keep the pass-through
-// catcher with its own clip, directional ScrollRange at the ends and
-// fractional accumulation. The thumb is 3 wide, fg3, in the design's shape,
-// shown while scrolling or hovered and fading out over hover out.
+// Scrolling (app-owned: see Library limits). Wayland deltas times
+// gtx.Metric.PxPerDp; on X11 (no WAYLAND_DISPLAY) a 10-unit notch scrolls 48
+// dp. Scroller pays a wheel notch off over Motion.Wheel and applies everything
+// else at once (docs/DESIGN.md "Scrolling"); HScroller applies all
+// at once. Keep the pass-through catchers with their own clips (hover below the
+// list, the wheel's above it) and fractional accumulation. A Scroller keeps the
+// whole wheel, even at its ends, so do not nest a vertical one in another. The
+// thumb is 3 wide, fg3, in the design's shape, shown while scrolling or hovered
+// and fading out over hover out.
 type Scroller struct{ layout.List; ... }
 func (s *Scroller) Layout(gtx layout.Context, th *Theme, count int, el layout.ListElement) layout.Dimensions
 func (s *Scroller) ScrollTo(i int)
@@ -2071,9 +2080,11 @@ can never sign the user out of their browser.
 
 - Scrolling: `look.Scroller` and `look.HScroller` everywhere content scrolls
   (pages, the sidebar tree, queue, lyrics, settings). Every wheel or trackpad
-  delta moves the content by exactly delta × PxPerDp in the frame it
-  arrives, however fast the deltas come and however different the rows'
-  heights are; nothing skips or jumps. An animated jump (`GlideTo`) lays out
+  delta moves the content by exactly delta × PxPerDp, however fast the deltas
+  come and however different the rows' heights are; nothing skips. A trackpad
+  or finger gets it in the frame it arrives, a wheel notch over the next
+  frames, opposite notches cancelling; an end of the list, a drag or a jump
+  drops what a notch still owes. An animated jump (`GlideTo`) lays out
   every row it passes. Horizontal trackpad deltas move shelves; vertical
   wheel over a shelf scrolls the page.
 - Sideways scrolling is only for shelves and the equalizer's band strip, and

@@ -485,18 +485,16 @@ func sheetStroke(th *look.Theme) color.NRGBA {
 	return th.R.Vein
 }
 
-// layoutPane draws a pane at rectangle: the design's pane plane with its stroke, cut top
-// at the top corners and bottom at the foot (round in the round designs), body clipped to
-// its shape. Lithic lights the outline near the pointer.
+// layoutPane draws a pane at rectangle on the window's paper: the design's pane plane with its
+// stroke, cut top at the top corners and bottom at the foot (round in the round designs), body
+// ending at its shape. Lithic lights the outline near the pointer.
 func (s *uiShell) layoutPane(gtx layout.Context, e *env.Env, light *kit.EdgeLight, rectangle image.Rectangle, top, bottom int, body layout.Widget) {
 	if rectangle.Empty() {
 		return
 	}
-	planes := e.Th.Planes()
 	layoutAt(gtx, rectangle.Min, rectangle.Size(), func(gtx layout.Context) layout.Dimensions {
 		bounds := image.Rectangle{Max: gtx.Constraints.Max}
-		paintPlane(gtx, e.Th, bounds, top, bottom, planes.Pane, planes.PaneStroke)
-		dims := clipped(gtx, e.Th, bounds, top, bottom, body)
+		dims := drawPane(gtx, e.Th, bounds, top, bottom, e.Th.Planes().Side, body)
 		light.Layout(gtx, e.Th.Theme, bounds, e.Th.Spec().Corner.Pane)
 		return dims
 	})
