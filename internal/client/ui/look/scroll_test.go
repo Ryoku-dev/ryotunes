@@ -260,8 +260,14 @@ func TestScrollerMixedRowsApplyEveryDeltaExactly(t *testing.T) {
 				for _, delta := range burst {
 					expected += mapScrollDelta(delta, 2.2, x11)
 				}
-				assertScrollDistance(t, listDistance(scroller.Position, sizes), expected)
+				now = now.Add(14 * time.Millisecond) // the next one lands mid-glide
 			}
+			// what a wheel notch still owes is paid off over the frames that follow
+			for range 40 {
+				now = now.Add(16 * time.Millisecond)
+				frame()
+			}
+			assertScrollDistance(t, listDistance(scroller.Position, sizes), expected)
 		})
 	}
 }

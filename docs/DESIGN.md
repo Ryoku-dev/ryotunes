@@ -316,12 +316,48 @@ motion, low resource mode or their own settings. Bars and Curve come from
 uses; the scopes read that sink's stereo samples through `pw-record`, only
 while one is on screen.
 
-Scrolling applies every delta at once. Gio cannot tell a wheel from a
-trackpad, so the client never guesses a wheel from the size of a delta. Each
-delta is converted to pixels and accounted against the real height of every
-row it crosses, never an average, so a fast flick over rows of different
-heights lands exactly where the wheel says. Animated jumps (Settings sections,
-shelf arrows) glide through every row on the way.
+## Scrolling
+
+A wheel notch glides instead of jumping: its distance is owed and paid off over
+the next frames on an exponential, 95 % of it within `Motion.Wheel`, by time and
+not by frames. A notch that lands mid-glide starts as one from rest, and quick
+notches add up without the lag growing. Turning the wheel back takes its notches
+off what is still owed, so the list turns as soon as they outweigh it and the
+total stays what the wheel said. What is owed stops at an end of the list, so a
+turn back starts there; a drag, a fling, a focus reveal or an animated jump drops
+the rest. Gio names every Wayland scroll a mouse wheel and hands the list one sum
+a frame, so only the average size of the events tells a wheel from a trackpad:
+under 40 an event (a notch is 150) is a trackpad's, and that gesture moves 1:1
+until 150 ms pass with no event, timed by the events so a slow frame does not end
+it. A swipe whose first frame already averages 40 or more reads as a wheel and
+glides, likelier on a slow frame, which holds more of the swipe. Touch drags and
+flings, keyboard focus reveals and everything under reduced motion move at once.
+
+Gio cuts a scroll at the list's ends before the app sees it, which would lose
+part of a turn back. So the scroller reads the pointer against a stand-in list
+with no ends and does the cutting itself, on the rows' last sizes and an average
+for one never laid out. Each delta is converted to pixels and accounted against
+the real height of every row it crosses, never an average, so a fast flick over
+rows of different heights lands exactly where the wheel says. Animated jumps
+(Settings sections, shelf arrows) glide through every row on the way. Shelves
+apply every delta at once.
+
+## Panes
+
+Gio masks everything drawn inside a path clip with a mask of the clip's size,
+every frame, so a pane never clips its body to its own shape. The body is
+clipped to the pane's rectangle and the window's paper is painted back over
+what lies outside the four corners; the fill is a rectangle, and the line is
+drawn under the body as four rectangles and four corner pieces, so content
+covers the line as it always did. The kit has no shape for what lies outside a
+corner, so `look.Corners` builds those pieces from the library's exported
+outlines. A drawer lies over a scrim and the page, not
+over paper, so it keeps the clip of its shape, as would a pane on a paper that
+is not opaque. Where a body's own square edge reaches a cut or round corner
+(the now playing field's foot), the pane's line stops under it; with a shape
+clip a trace of it showed through the doubly anti-aliased edge.
+
+## Floating or tiled
 
 Floating or tiled is the app's own choice. A floating main window maps with
 its minimum and maximum both at its size, which tiling window managers float

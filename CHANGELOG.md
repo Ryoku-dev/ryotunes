@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- A turn of the mouse wheel now glides the page instead of jumping it, and scrolling costs the computer and its graphics chip less, most of all on long playlists and large windows.
 - The queue can end after a chosen song, or drop everything after it and wait. Stop queue here keeps playback on the shortened list and does not wrap or refill. Clear queue from here keeps the chosen song and waits until Resume queue or a pull at the end asks for more. Pulling at the end of an open queue still fetches the next batch.
 - Downloads of age-restricted YouTube videos, and ones YouTube asks you to prove you are not a bot for, work when Ryotunes is signed in to YouTube. The download tries without your account first and uses the signed-in session only when YouTube asks for a sign-in.
 - A song that is still loading says so: a moving bar takes the place of the seek bar and the time waits at the start until there is sound, instead of counting. Spotify's own player opens together with the window on accounts that need it, so the first song starts in a second or two.
