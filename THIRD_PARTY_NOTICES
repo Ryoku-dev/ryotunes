@@ -22,7 +22,7 @@ Material Symbols v0.0.0-20261223221107-9ef936c51dfe
   SPDX: Apache-2.0
   License file: github.com/ryoku-dev/ryoku/docs/lithic/library/go/symbols/NOTICE, /symbols/LICENSE
 
-gioui.org v0.10.3
+gioui.org v0.10.4-0.20261117122235-2c50760d756f
   SPDX: Unlicense OR MIT
   License file: gioui.org/LICENSE
 
@@ -630,7 +630,7 @@ GPL-3 distribution.
    limitations under the License.
 
 --------------------------------------------------------------------------------
-gioui.org v0.10.3
+gioui.org v0.10.4-0.20261117122235-2c50760d756f
 SPDX: Unlicense OR MIT
 Source: gioui.org/LICENSE
 --------------------------------------------------------------------------------
