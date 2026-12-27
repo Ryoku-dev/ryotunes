@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- A download that needed your signed-in YouTube account sometimes failed instead of trying again with it. The ask for a sign-in arrived as yt-dlp was ending and was lost, so the second try never happened.
 - Hyprland no longer says Ryotunes is not responding while its window is hidden on another workspace.
 - A turn of the mouse wheel now glides the page instead of jumping it, and scrolling costs the computer and its graphics chip less, most of all on long playlists and large windows.
 - The queue can end after a chosen song, or drop everything after it and wait. Stop queue here keeps playback on the shortened list and does not wrap or refill. Clear queue from here keeps the chosen song and waits until Resume queue or a pull at the end asks for more. Pulling at the end of an open queue still fetches the next batch.

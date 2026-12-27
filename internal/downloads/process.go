@@ -1,16 +1,15 @@
 package downloads
 
 import (
-	"bufio"
 	"context"
 	"errors"
 	"fmt"
-	"io"
 	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 
@@ -220,20 +219,20 @@ func (m *Manager) download(ctx context.Context, job model.DownloadEntry, stage, 
 	}
 	command := exec.Command(m.ytdlp, buildYTDLPArgs(stage, job.Settings.Format, job.Settings.EmbedMetadata, target, cookieFile)...)
 	command.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	// Wait drains these itself: reading them while Wait runs would let it close a
+	// pipe and drop the last text, which is what hides a request for a sign-in.
+	// WaitDelay keeps a leftover child that holds a pipe open from stalling here.
+	command.WaitDelay = 2 * time.Second
 	devNull, err := os.Open(os.DevNull)
 	if err != nil {
 		return "", err
 	}
 	defer devNull.Close()
 	command.Stdin = devNull
-	stdout, err := command.StdoutPipe()
-	if err != nil {
-		return "", err
-	}
-	stderr, err := command.StderrPipe()
-	if err != nil {
-		return "", err
-	}
+	stdout := &processStream{lineFn: func(line string) { m.progress(job.ID, line) }}
+	stderr := &processStream{}
+	command.Stdout = stdout
+	command.Stderr = stderr
 	if err := command.Start(); err != nil {
 		if errors.Is(err, exec.ErrNotFound) || errors.Is(err, os.ErrNotExist) {
 			return "", errors.New("Install yt-dlp and FFmpeg to download music.")
@@ -241,10 +240,6 @@ func (m *Manager) download(ctx context.Context, job model.DownloadEntry, stage, 
 		return "", fmt.Errorf("Could not start yt-dlp: %v", err)
 	}
 	_ = syscall.Setpriority(syscall.PRIO_PROCESS, command.Process.Pid, 10)
-	stdoutDone := make(chan string, 1)
-	stderrDone := make(chan string, 1)
-	go func() { stdoutDone <- readProcessStream(stdout, func(line string) { m.progress(job.ID, line) }) }()
-	go func() { stderrDone <- readProcessStream(stderr, nil) }()
 	waitDone := make(chan error, 1)
 	go func() { waitDone <- command.Wait() }()
 	var waitErr error
@@ -261,27 +256,15 @@ func (m *Manager) download(ctx context.Context, job model.DownloadEntry, stage, 
 			waitErr = <-waitDone
 		}
 	}
-	var stderrTail string
-	deadline := time.NewTimer(2 * time.Second)
-	defer deadline.Stop()
-	gotOut, gotErr := false, false
-	for !gotOut || !gotErr {
-		select {
-		case <-stdoutDone:
-			gotOut = true
-		case stderrTail = <-stderrDone:
-			gotErr = true
-		case <-deadline.C:
-			if interrupted {
-				return stderrTail, ctx.Err()
-			}
-			return stderrTail, waitErr
-		}
-	}
+	stdout.finish()
 	if interrupted {
-		return stderrTail, ctx.Err()
+		return stderr.text(), ctx.Err()
 	}
-	return stderrTail, waitErr
+	if errors.Is(waitErr, exec.ErrWaitDelay) {
+		// yt-dlp itself finished: only a child was still holding a pipe open.
+		waitErr = nil
+	}
+	return stderr.text(), waitErr
 }
 
 func youtubeTarget(target string) bool {
@@ -297,38 +280,51 @@ func needsSignIn(stderr string) bool {
 	return strings.Contains(stderr, "Sign in to confirm") || strings.Contains(stderr, "--cookies")
 }
 
-func readProcessStream(reader io.Reader, lineFn func(string)) string {
-	buffered := bufio.NewReaderSize(reader, 4096)
-	var tail []byte
-	line := make([]byte, 0, 4096)
-	flush := func() {
-		if lineFn != nil && len(line) > 0 {
-			lineFn(string(line))
-		}
-		line = line[:0]
+// processStream collects what a command printed, keeping the last 8192 bytes and
+// handing each complete line to lineFn as it arrives. exec writes it from its own
+// goroutine, so reading the tail stays safe on the path where Wait gives up early.
+type processStream struct {
+	mu     sync.Mutex
+	tail   []byte
+	line   []byte
+	lineFn func(string)
+}
+
+func (s *processStream) Write(chunk []byte) (int, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.tail = append(s.tail, chunk...)
+	if len(s.tail) > 8192 {
+		s.tail = append([]byte(nil), s.tail[len(s.tail)-8192:]...)
 	}
-	chunk := make([]byte, 4096)
-	for {
-		count, err := buffered.Read(chunk)
-		if count > 0 {
-			tail = append(tail, chunk[:count]...)
-			if len(tail) > 8192 {
-				tail = append([]byte(nil), tail[len(tail)-8192:]...)
-			}
-			for _, value := range chunk[:count] {
-				if value == '\n' || value == '\r' {
-					flush()
-				} else if len(line) < 4096 {
-					line = append(line, value)
-				}
-			}
-		}
-		if err != nil {
-			flush()
-			break
+	for _, value := range chunk {
+		if value == '\n' || value == '\r' {
+			s.flush()
+		} else if len(s.line) < 4096 {
+			s.line = append(s.line, value)
 		}
 	}
-	return string(tail)
+	return len(chunk), nil
+}
+
+// finish passes on a last line that reached the end of the stream without one.
+func (s *processStream) finish() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.flush()
+}
+
+func (s *processStream) flush() {
+	if s.lineFn != nil && len(s.line) > 0 {
+		s.lineFn(string(s.line))
+	}
+	s.line = s.line[:0]
+}
+
+func (s *processStream) text() string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return string(s.tail)
 }
 
 func processError(stderr string, waitErr error) string {
