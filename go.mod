@@ -3,7 +3,7 @@ module github.com/ryoku-dev/ryotunes
 go 1.26.12
 
 require (
-	gioui.org v0.10.3
+	gioui.org v0.10.4-0.20261117122235-2c50760d756f
 	github.com/devgianlu/go-librespot v0.10.5
 	github.com/dhowden/tag v0.0.0-20240417053706-3d75831295e8
 	github.com/dop251/goja v0.0.0-20261108153707-d8dfb4d8b999
