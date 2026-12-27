@@ -69,6 +69,7 @@ type Spotify struct {
 	// refusedBefore remembers, across restarts, that the count settled it.
 	refusedBefore atomic.Bool
 	refusedPath   string
+	namePath      string
 
 	mu      sync.RWMutex
 	sess    *session.Session
@@ -148,7 +149,8 @@ func New(opts Options) (*Spotify, error) {
 		root: root, credPath: filepath.Join(root, "credentials.json"),
 		devicePath: filepath.Join(root, "device.id"), hashPath: filepath.Join(root, "pathfinder.json"),
 		legacyCredPath: filepath.Join(legacyRoot, "credentials.json"), legacyDevicePath: filepath.Join(legacyRoot, "device.id"),
-		migratedPath: filepath.Join(root, "1x-migrated"), libraryPath: filepath.Join(root, "library.json"), refusedPath: filepath.Join(root, "keys-refused"), webAPI: "https://api.spotify.com",
+		migratedPath: filepath.Join(root, "1x-migrated"), libraryPath: filepath.Join(root, "library.json"), refusedPath: filepath.Join(root, "keys-refused"),
+		namePath: filepath.Join(root, "name.json"), webAPI: "https://api.spotify.com",
 		events: opts.Events, log: opts.Log, http: opts.HTTPClient, restoreTimeout: opts.RestoreTimeout,
 		web: opts.Web, forceWeb: opts.ForceWeb,
 	}
@@ -183,7 +185,7 @@ func (p *Spotify) Status() model.SpotifyStatus {
 	defer p.mu.RUnlock()
 	status := model.SpotifyStatus{SignedIn: p.sess != nil, Stored: fileExists(p.credPath)}
 	if p.sess != nil {
-		status.Name = new(p.name)
+		status.Name = knownName(p.name)
 		status.Premium = new(p.premium)
 	} else if p.restoreErr != "" {
 		status.Error = new(p.restoreErr)
@@ -291,12 +293,13 @@ func (p *Spotify) recheckProfile(ctx context.Context, owner *session.Session, ac
 	p.premium = profile.Product == "premium"
 	if profile.DisplayName != "" {
 		p.name = profile.DisplayName
+		p.keepNameLocked(profile)
 	}
 	name, premium := p.name, p.premium
 	changed := name != oldName || premium != oldPremium
 	p.mu.Unlock()
 	if changed {
-		p.emitAuth("profile", nil, &name, &premium, nil)
+		p.emitAuth("profile", nil, knownName(name), &premium, nil)
 	}
 	return premium
 }
@@ -374,13 +377,29 @@ func (p *Spotify) recoverSession(ctx context.Context, dead *session.Session) (*s
 		fresh.Close()
 		return nil, fmt.Errorf("%w: %v", providerapi.ErrSignInRequired, err)
 	}
+	before := p.Status()
 	installed := p.installSession(fresh, profile)
 	p.authMu.Unlock()
 	if !installed {
 		return nil, providerapi.ErrSignInRequired
 	}
 	p.log.Info("recovered Spotify session from stored credentials")
+	p.announceProfileChange(before)
 	return fresh, nil
+}
+
+// announceProfileChange tells an open window the name or plan a new session
+// brought. An unchanged one stays quiet: the event also drops cached likes.
+func (p *Spotify) announceProfileChange(before model.SpotifyStatus) {
+	now := p.Status()
+	if now.Premium == nil {
+		return
+	}
+	sameName := now.Name == nil || before.Name != nil && *before.Name == *now.Name
+	if sameName && before.Premium != nil && *before.Premium == *now.Premium {
+		return
+	}
+	p.emitAuth("profile", nil, now.Name, now.Premium, nil)
 }
 
 func (p *Spotify) installSession(sess *session.Session, profile accountProfile) bool {
@@ -394,6 +413,7 @@ func (p *Spotify) installSession(sess *session.Session, profile accountProfile) 
 	p.sess = sess
 	p.unrecoverable = nil
 	p.name = profile.DisplayName
+	p.keepNameLocked(profile)
 	p.premium = profile.Product == "premium" || profile.Product == ""
 	p.profileRecheck = profile.recheckAt
 	p.restoreErr = ""
