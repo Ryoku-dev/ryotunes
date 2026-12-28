@@ -35,11 +35,12 @@ var rowfitWords = map[string][]string{
 	"fr":    {"Accueil", "Bibliothèque", "Radio", "Téléchargements", "Récap", "Collection", "Listes de lecture", "Paramètres", "Nouvelle liste de lecture", "Titres likés", "%s titres", "%s titre", "Aucun titre pour l'instant", "Playlist · ", "Album · %s", "Liste de lecture", "Album", "Artiste", "Compte", "Lecture", "Son", "Paroles", "Musique locale", "Apparence", "Intégrations", "Données et stockage", "Diagnostic", "À propos"},
 	"hi":    {"होम", "लाइब्रेरी", "रेडियो", "डाउनलोड", "सार", "संग्रह", "प्लेलिस्ट", "सेटिंग्स", "नई प्लेलिस्ट", "पसंद किए गए गाने", "%s गाने", "%s गाना", "अभी कोई गाना नहीं", "प्लेलिस्ट · ", "एल्बम · %s", "प्लेलिस्ट", "एल्बम", "कलाकार", "खाता", "प्लेबैक", "ध्वनि", "बोल", "लोकल संगीत", "दिखावट", "एकीकरण", "डेटा और स्टोरेज", "डायग्नोस्टिक्स", "जानकारी"},
 	"ja":    {},
+	"it":    {"Home", "Libreria", "Radio", "Download", "Riepilogo", "Raccolta", "Playlist", "Impostazioni", "Nuova playlist", "Brani che ti piacciono", "%s canzoni", "%s canzone", "Ancora nessun brano", "Playlist ·", "Album · %s", "Playlist", "Album", "Artista", "Account", "Riproduzione", "Suono", "Testi", "Musica locale", "Aspetto", "Integrazioni", "Dati e archiviazione", "Diagnostica", "Info"},
 	"pt_BR": {"Início", "Biblioteca", "Rádio", "Downloads", "Retrospectiva", "Coleção", "Listas de reprodução", "Configurações", "Nova playlist", "Músicas Curtidas", "%s músicas", "%s música", "Nenhuma música ainda", "Playlist · ", "Álbum · %s", "Playlist", "Álbum", "Artista", "Conta", "Reprodução", "Som", "Letras", "Música local", "Aparência", "Integrações", "Dados e armazenamento", "Diagnóstico", "Sobre"},
 	"ru":    {"Главная", "Библиотека", "Радио", "Загрузки", "Итоги", "Коллекция", "Плейлисты", "Настройки", "Новый плейлист", "Любимые треки", "Песен: %s", "%s песня", "Песен пока нет", "Плейлист · ", "Альбом · %s", "Плейлист", "Альбом", "Исполнитель", "Учётная запись", "Воспроизведение", "Звук", "Текст песни", "Локальная музыка", "Внешний вид", "Интеграции", "Данные и хранилище", "Диагностика", "Сведения"},
 }
 
-var rowfitLangs = []string{"en", "de", "es", "fr", "hi", "ja", "pt_BR", "ru"}
+var rowfitLangs = []string{"en", "de", "es", "fr", "hi", "it", "ja", "pt_BR", "ru"}
 
 var rowfitStyles = []struct {
 	name   string
@@ -265,5 +266,35 @@ func TestSidebarCutNameShowsItsTextOnHover(t *testing.T) {
 	}
 	if open() == 0 {
 		t.Fatal("hovering the cut name showed no text")
+	}
+}
+
+// A hovered line leans aside; it must keep the kanji and the count it has at rest.
+func TestSidebarHoverKeepsTheCount(t *testing.T) {
+	rowfitSpeak(t, "pt_BR") // "Listas de reprodução" leaves its count next to no room
+	h := rowfitSidebar(t, design.Lithic)
+	said := func(parts []rowfitPartDrawn) (s string) {
+		for _, p := range parts {
+			if p.kind != "row" {
+				s += p.kind + "=" + p.text + " "
+			}
+		}
+		return s
+	}
+	rest, hovered := rowfitDraw(h, 272), map[*treeRow]bool{}
+	for y := 4; y < h.size.Y; y += 12 {
+		h.router.Queue(pointer.Event{Kind: pointer.Move, Source: pointer.Mouse, PointerID: 1, Position: f32.Pt(120, float32(y))})
+		rowfitDraw(h, 272)
+		for row, parts := range rowfitDraw(h, 272) {
+			if row.click.Hovered() {
+				hovered[row] = true
+			}
+			if got, want := said(parts), said(rest[row]); got != want {
+				t.Fatalf("with the pointer at %d the line reads %q, at rest %q", y, got, want)
+			}
+		}
+	}
+	if len(hovered) < 14 {
+		t.Fatalf("the pointer met %d lines, want 14 or more", len(hovered))
 	}
 }

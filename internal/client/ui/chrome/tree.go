@@ -601,7 +601,7 @@ func (sidebar *Sidebar) layoutNumbered(gtx layout.Context, e *env.Env, row *tree
 					if end < tailRight {
 						end -= gtx.Dp(8)
 					}
-					return end - x
+					return end - x + lean // measured at rest: the lean must not cost the count
 				}
 				// the name claims its room first: the kanji gives way, then the count,
 				// and only then does the name end in an ellipsis, whole on hover
