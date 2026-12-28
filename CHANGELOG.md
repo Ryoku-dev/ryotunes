@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- A notice leaves when its time is up. It curled away, came back for a moment and only then went.
 - A download that needed your signed-in YouTube account sometimes failed instead of trying again with it. The ask for a sign-in arrived as yt-dlp was ending and was lost, so the second try never happened.
 - Hyprland no longer says Ryotunes is not responding while its window is hidden on another workspace.
 - A turn of the mouse wheel now glides the page instead of jumping it, and scrolling costs the computer and its graphics chip less, most of all on long playlists and large windows.
