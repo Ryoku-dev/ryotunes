@@ -44,6 +44,9 @@ type AddToPlaylistDialog struct {
 	loading    bool
 	loaded     bool
 	err        string
+	createErr  string
+	busy       bool
+	req        uint
 	wasOpen    bool
 	createOnly bool
 }
@@ -121,16 +124,31 @@ func addTracksToPlaylist(e *env.Env, playlistID string, tracks []model.Track, in
 }
 
 func (d *AddToPlaylistDialog) add(e *env.Env, playlistID string) {
-	if playlistID == "" || len(d.Tracks) == 0 {
+	if d.busy || playlistID == "" || len(d.Tracks) == 0 {
 		return
 	}
-	tracks := append([]model.Track(nil), d.Tracks...)
+	d.busy = true
+	d.addTracks(e, playlistID, append([]model.Track(nil), d.Tracks...), d.req)
+}
+
+// addTracks adds every song even if the window goes; req, taken at the press,
+// only says whether this window is still the one to close.
+func (d *AddToPlaylistDialog) addTracks(e *env.Env, playlistID string, tracks []model.Track, req uint) {
 	addTracksToPlaylist(e, playlistID, tracks, 0, func(ok bool) {
+		if d.req != req {
+			return
+		}
+		d.busy = false
 		if ok {
-			d.Open = false
-			d.dialog.Open = false
+			d.close()
 		}
 	})
+}
+
+// close also forgets the opening: menu dialogs are not laid once closed, so
+// Layout would not see it and the next opening would keep this one's token.
+func (d *AddToPlaylistDialog) close() {
+	d.Open, d.dialog.Open, d.wasOpen = false, false, false
 }
 
 func (d *AddToPlaylistDialog) createPlaylist(e *env.Env) {
@@ -139,22 +157,32 @@ func (d *AddToPlaylistDialog) createPlaylist(e *env.Env) {
 		title = i18n.T("New playlist")
 	}
 	tracks := append([]model.Track(nil), d.Tracks...)
+	d.busy = true
+	d.createErr = ""
+	req := d.req
 	act.Call[protocol.PlaylistIDResult](e, protocol.MethodCreatePlaylist, protocol.CreatePlaylistParams{Title: title}, func(id protocol.PlaylistIDResult, err error) {
 		if err != nil {
+			if d.req == req {
+				d.busy = false
+				d.createErr = err.Error()
+			}
 			if e.Toast != nil {
 				e.Toast(err.Error(), env.ToastError)
 			}
 			return
 		}
 		if len(tracks) > 0 {
-			d.add(e, string(id))
+			d.addTracks(e, string(id), tracks, req)
 			return
 		}
 		if e.Toast != nil {
 			e.Toast(i18n.T("Playlist created"), env.ToastSuccess)
 		}
-		d.Open = false
-		d.dialog.Open = false
+		if d.req != req {
+			return
+		}
+		d.busy = false
+		d.close()
 		if e.Nav != nil {
 			e.Nav.Push(env.Route{Kind: env.RoutePlaylist, ID: string(id), Title: title})
 		}
@@ -233,7 +261,7 @@ func playlistRowLayout(gtx layout.Context, e *env.Env, row *playlistRow, index, 
 const loadingPlaylists LoadingShape = 100
 
 func (d *AddToPlaylistDialog) body(gtx layout.Context, e *env.Env) layout.Dimensions {
-	if d.create.Clicked(gtx) {
+	if d.create.Clicked(gtx) && !d.busy {
 		d.createPlaylist(e)
 	}
 	d.newTitle.Label = i18n.T("Playlist name")
@@ -243,11 +271,17 @@ func (d *AddToPlaylistDialog) body(gtx layout.Context, e *env.Env) layout.Dimens
 		d.newTitle.Help = i18n.T("Create an empty playlist.")
 	}
 	d.create.Kind, d.create.Icon, d.create.Label = kit.PlaqueGold, look.Icon.Add, i18n.T("Create playlist")
+	d.create.Busy = d.busy
 	children := []layout.FlexChild{
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 			look.EditKeys(gtx, &d.newTitle.Editor)
 			return d.newTitle.Layout(gtx, e.Th.Theme)
 		}),
+	}
+	if d.createErr != "" {
+		children = append(children,
+			layout.Rigid(layout.Spacer{Height: unit.Dp(8)}.Layout),
+			layout.Rigid(kit.Text(e.Th.Theme, e.Th.T.Detail, e.Th.R.Jasper, d.createErr)))
 	}
 	if d.createOnly {
 		return layout.Flex{Axis: layout.Vertical, Alignment: layout.Start}.Layout(gtx, children...)
@@ -301,6 +335,9 @@ func (d *AddToPlaylistDialog) Layout(gtx layout.Context, e *env.Env) layout.Dime
 		d.loaded, d.loading, d.err = false, false, ""
 		d.playlists = nil
 		d.rows = nil
+		d.createErr = ""
+		d.busy = false
+		d.req++
 		d.newTitle.SetText("New playlist")
 	}
 	d.wasOpen = d.Open
@@ -333,12 +370,19 @@ func (d *AddToPlaylistDialog) Layout(gtx layout.Context, e *env.Env) layout.Dime
 // NewPlaylistDialog creates an empty playlist and opens it.
 type NewPlaylistDialog struct {
 	Open bool
-	add  AddToPlaylistDialog
+
+	add    AddToPlaylistDialog
+	handed bool
 }
 
 // Layout draws the new playlist dialog and dispatches its actions.
 func (d *NewPlaylistDialog) Layout(gtx layout.Context, e *env.Env) layout.Dimensions {
-	d.add.Open = d.Open
+	// hand Open over on the opening edge only: rewriting it every frame
+	// would undo the answer that closes the dialog between two frames
+	if d.Open && !d.handed {
+		d.add.Open = true
+	}
+	d.handed = d.Open
 	d.add.Tracks = nil
 	d.add.createOnly = true
 	dimensions := d.add.Layout(gtx, e)
@@ -360,6 +404,16 @@ type EditPlaylistDialog struct {
 	delete      kit.Plaque
 	cancel      kit.Plaque
 	initialized *model.PlaylistPage
+	saveBusy    bool
+	coverBusy   bool
+	deleteBusy  bool
+	req         uint
+	wasOpen     bool
+}
+
+// close forgets the opening too, as AddToPlaylistDialog.close does.
+func (d *EditPlaylistDialog) close() {
+	d.Open, d.dialog.Open, d.wasOpen = false, false, false
 }
 
 func playlistTitle(page *model.PlaylistPage) string {
@@ -396,45 +450,56 @@ func (d *EditPlaylistDialog) savePlaylist(e *env.Env) {
 	d.title.Error = ""
 	description := strings.TrimSpace(d.description.Text())
 	public := d.public.Value
+	d.saveBusy = true
+	page, req := d.Page, d.req
 	act.Call[protocol.Null](e, protocol.MethodEditPlaylistDetails, protocol.EditPlaylistDetailsParams{
 		PlaylistID: id, Name: &name, Description: &description, Public: &public,
 	}, func(_ protocol.Null, err error) {
+		if d.req == req {
+			d.saveBusy = false
+		}
 		if err != nil {
 			if e.Toast != nil {
 				e.Toast(err.Error(), env.ToastError)
 			}
 			return
 		}
-		if d.Page != nil {
-			d.Page.Title = &name
-			d.Page.Description = &description
+		if page != nil {
+			page.Title = &name
+			page.Description = &description
 			privacy := "PRIVATE"
 			if public {
 				privacy = "PUBLIC"
 			}
-			d.Page.Privacy = &privacy
+			page.Privacy = &privacy
 		}
 		if e.Toast != nil {
 			e.Toast(i18n.T("Playlist saved"), env.ToastSuccess)
 		}
-		d.Open = false
-		d.dialog.Open = false
+		if d.req == req {
+			d.close()
+		}
 	})
 }
 
 func (d *EditPlaylistDialog) changeCover(e *env.Env) {
+	d.coverBusy = true
+	page, req := d.Page, d.req
 	act.Call[protocol.SetPlaylistCoverResult](e, protocol.MethodSetPlaylistCover, protocol.SetPlaylistCoverParams{
 		PlaylistID: currentPlaylistID(e), Pick: true,
 	}, func(result protocol.SetPlaylistCoverResult, err error) {
+		if d.req == req {
+			d.coverBusy = false
+		}
 		if err != nil {
 			if e.Toast != nil {
 				e.Toast(err.Error(), env.ToastError)
 			}
 			return
 		}
-		if d.Page != nil {
-			d.Page.Cover = result.Cover
-			d.Page.Thumbnail = result.Thumbnail
+		if page != nil {
+			page.Cover = result.Cover
+			page.Thumbnail = result.Thumbnail
 		}
 		if e.Toast != nil {
 			e.Toast(i18n.T("Playlist cover changed"), env.ToastSuccess)
@@ -457,7 +522,12 @@ func (d *EditPlaylistDialog) deletePlaylist(e *env.Env) {
 	id := currentPlaylistID(e)
 	title, body, proof := deleteConfirmCopy(id, name)
 	e.Confirm(title, body, i18n.T("Delete"), proof, func() {
+		d.deleteBusy = true
+		req := d.req
 		act.Call[protocol.Null](e, protocol.MethodDeletePlaylist, protocol.PlaylistIDParams{PlaylistID: id}, func(_ protocol.Null, err error) {
+			if d.req == req {
+				d.deleteBusy = false
+			}
 			if err != nil {
 				if e.Toast != nil {
 					e.Toast(err.Error(), env.ToastError)
@@ -467,9 +537,11 @@ func (d *EditPlaylistDialog) deletePlaylist(e *env.Env) {
 			if e.Toast != nil {
 				e.Toast(i18n.Tf("%s deleted", name), env.ToastSuccess)
 			}
-			d.Open = false
-			d.dialog.Open = false
-			if e.Nav != nil {
+			if d.req == req {
+				d.close()
+			}
+			// leave only the page of the playlist that is gone
+			if e.Nav != nil && currentPlaylistID(e) == id {
 				e.Nav.Back()
 			}
 		})
@@ -497,25 +569,30 @@ func (d *EditPlaylistDialog) body(gtx layout.Context, e *env.Env) layout.Dimensi
 
 // Layout draws the owned-playlist editor and its actions.
 func (d *EditPlaylistDialog) Layout(gtx layout.Context, e *env.Env) layout.Dimensions {
+	if d.Open && !d.wasOpen {
+		d.req++
+		d.saveBusy, d.coverBusy, d.deleteBusy = false, false, false
+	}
+	d.wasOpen = d.Open
 	if d.Open {
 		d.initialize()
 	}
-	if d.save.Clicked(gtx) {
+	if d.save.Clicked(gtx) && !d.saveBusy {
 		d.savePlaylist(e)
 	}
-	if d.cover.Clicked(gtx) {
+	if d.cover.Clicked(gtx) && !d.coverBusy {
 		d.changeCover(e)
 	}
-	if d.delete.Clicked(gtx) {
+	if d.delete.Clicked(gtx) && !d.deleteBusy {
 		d.deletePlaylist(e)
 	}
 	if d.cancel.Clicked(gtx) {
 		d.Open = false
 	}
-	d.delete.Kind, d.delete.Icon, d.delete.Label = kit.PlaqueDangerLine, look.Icon.Remove, i18n.T("Delete")
-	d.cover.Kind, d.cover.Icon, d.cover.Label = kit.PlaqueQuiet, look.Icon.Album, i18n.T("Change cover")
+	d.delete.Kind, d.delete.Icon, d.delete.Label, d.delete.Busy = kit.PlaqueDangerLine, look.Icon.Remove, i18n.T("Delete"), d.deleteBusy
+	d.cover.Kind, d.cover.Icon, d.cover.Label, d.cover.Busy = kit.PlaqueQuiet, look.Icon.Album, i18n.T("Change cover"), d.coverBusy
 	d.cancel.Kind, d.cancel.Label = kit.PlaqueQuiet, i18n.T("Cancel")
-	d.save.Kind, d.save.Label = kit.PlaqueGold, i18n.T("Save")
+	d.save.Kind, d.save.Label, d.save.Busy = kit.PlaqueGold, i18n.T("Save"), d.saveBusy
 	d.dialog.Open = d.Open
 	d.dialog.Width = dialogEditorWidth
 	dims := d.dialog.Layout(gtx, e.Th.Theme, i18n.T("Edit playlist"),
@@ -527,6 +604,7 @@ func (d *EditPlaylistDialog) Layout(gtx layout.Context, e *env.Env) layout.Dimen
 	d.Open = d.dialog.Open
 	if !d.Open {
 		d.initialized = nil
+		d.wasOpen = false
 	}
 	return dims
 }
