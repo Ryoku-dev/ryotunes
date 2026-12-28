@@ -45,3 +45,18 @@ func TestTheAppsSenseOfAWordWins(t *testing.T) {
 		t.Errorf("T(Play) = %q, want Jugar", got)
 	}
 }
+
+func TestPortugueseReadsTheBrazilianCatalog(t *testing.T) {
+	dir := t.TempDir()
+	os.WriteFile(filepath.Join(dir, "langs.json"), []byte(`{"languages":[{"code":"en","name":"English"},{"code":"pt_BR","name":"Portuguese (Brazil)","also":["pt","Portuguese"]}]}`), 0o644)
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	for said, want := range map[string]string{"pt_PT.UTF-8": "pt_BR", "pt": "pt_BR", "portuguese": "pt_BR", "pl_PL.UTF-8": "en"} {
+		t.Setenv("RYOKU_LANG", said)
+		t.Setenv("LC_ALL", "C")
+		t.Setenv("LC_MESSAGES", "C")
+		t.Setenv("LANG", "C")
+		if got := code(dir); got != want {
+			t.Errorf("code(%s) = %q, want %q", said, got, want)
+		}
+	}
+}

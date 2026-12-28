@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 )
@@ -66,7 +67,10 @@ func read(path string, into any) bool {
 // setting, then the locale. The setting may hold a code or a language name.
 func code(dir string) string {
 	var table struct {
-		Languages []struct{ Code, Name, Native string } `json:"languages"`
+		Languages []struct {
+			Code, Name, Native string
+			Also               []string // other spellings that mean this row, such as pt for pt_BR
+		} `json:"languages"`
 	}
 	read(filepath.Join(dir, "langs.json"), &table)
 	var shell struct {
@@ -81,7 +85,8 @@ func code(dir string) string {
 		}
 		for _, want := range []string{v, base} {
 			for _, l := range table.Languages {
-				if strings.EqualFold(l.Code, want) || strings.EqualFold(l.Name, want) || l.Native == want {
+				if strings.EqualFold(l.Code, want) || strings.EqualFold(l.Name, want) || l.Native == want ||
+					slices.ContainsFunc(l.Also, func(also string) bool { return strings.EqualFold(also, want) }) {
 					return l.Code
 				}
 			}
