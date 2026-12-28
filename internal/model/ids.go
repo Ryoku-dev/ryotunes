@@ -27,6 +27,9 @@ const (
 	LocalPlaylistPrefix = "RYOTUNES_LOCAL_PLAYLIST:"
 	// LocalLikedPlaylistID is the fixed device liked-songs playlist.
 	LocalLikedPlaylistID = "RYOTUNES_LOCAL_PLAYLIST:liked"
+	// TidalLikedPlaylistID is the TIDAL account's Loved tracks, which TIDAL
+	// serves as a collection of tracks rather than a playlist.
+	TidalLikedPlaylistID = "tidal:playlist:liked"
 	// OnRepeatPlaylistID identifies the On Repeat smart playlist.
 	OnRepeatPlaylistID = "RYOTUNES_ON_REPEAT"
 	// RecentlyPlayedPlaylistID identifies the Recently Played smart playlist.

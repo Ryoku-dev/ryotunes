@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- A heart on a TIDAL song reaches your TIDAL account, and Liked Songs follows at once.
 - Your liked songs, playlists, albums and artists on TIDAL show in the library.
 - TIDAL songs play again. They stopped before the first second with a message that blamed YouTube.
 - A long name in the side bar no longer runs into the characters beside it.

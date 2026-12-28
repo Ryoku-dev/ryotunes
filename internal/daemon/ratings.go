@@ -79,7 +79,7 @@ func (b *ratingBook) homeLocked(id string) string {
 			return string(model.ProviderYouTube)
 		}
 		return likesDevice
-	case model.ProviderSpotify, model.ProviderSoundCloud:
+	case model.ProviderSpotify, model.ProviderSoundCloud, model.ProviderTidal:
 		return string(model.ProviderOf(id))
 	case model.ProviderRadio, "":
 		return ""
@@ -227,6 +227,7 @@ func (a *App) followLikes(ctx context.Context) {
 	a.loadDeviceLikes(ctx)
 	wait, failures, loadedAt := time.Duration(0), 0, time.Time{}
 	spWait, spFailures, spLoadedAt := time.Duration(0), 0, time.Time{}
+	tdWait, tdFailures, tdLoadedAt := time.Duration(0), 0, time.Time{}
 	for {
 		if wait > 0 {
 			timer := time.NewTimer(wait)
@@ -277,7 +278,27 @@ func (a *App) followLikes(ctx context.Context) {
 			a.ratings.forget(string(model.ProviderSpotify))
 			spLoadedAt = time.Time{}
 		}
-		wait = min(wait, spWait)
+		tdWait = likesRefresh
+		if a.tidalSignedIn() {
+			if !a.ratings.isLoaded(string(model.ProviderTidal)) || time.Since(tdLoadedAt) >= likesRefresh {
+				if err := a.loadTidalLikes(ctx); err != nil {
+					if ctx.Err() != nil {
+						return
+					}
+					a.Log.Info("TIDAL liked songs were not read", "error", err)
+					tdWait = min(likesRetry<<min(tdFailures, 5), likesRefresh)
+					tdFailures++
+				} else {
+					tdFailures, tdLoadedAt = 0, time.Now()
+				}
+			} else {
+				tdWait = likesRefresh - time.Since(tdLoadedAt)
+			}
+		} else {
+			a.ratings.forget(string(model.ProviderTidal))
+			tdLoadedAt = time.Time{}
+		}
+		wait = min(wait, spWait, tdWait)
 	}
 }
 
@@ -293,6 +314,21 @@ func (a *App) spotifySignedIn() bool {
 		return false
 	}
 	status, ok := spotify.(spotifyStatusProvider)
+	return ok && status.Status().SignedIn
+}
+
+// tidalStatusProvider is the sign-in snapshot a TIDAL provider answers without
+// network work.
+type tidalStatusProvider interface {
+	Status() model.TidalStatus
+}
+
+func (a *App) tidalSignedIn() bool {
+	tidal, ok := a.Providers.Get(model.ProviderTidal)
+	if !ok {
+		return false
+	}
+	status, ok := tidal.(tidalStatusProvider)
 	return ok && status.Status().SignedIn
 }
 
@@ -322,6 +358,30 @@ func (a *App) loadSpotifyLikes(ctx context.Context) error {
 		return err
 	}
 	if a.ratings.finishLoad(string(model.ProviderSpotify), "", epoch, ids) {
+		a.ratingsChanged()
+	}
+	return nil
+}
+
+// loadTidalLikes reads TIDAL's Loved tracks into the rating book. The account
+// key is "" to match the one rate() records TIDAL ratings under.
+func (a *App) loadTidalLikes(ctx context.Context) error {
+	tidal, ok := a.Providers.Get(model.ProviderTidal)
+	if !ok {
+		return errors.New("no TIDAL provider")
+	}
+	lister, ok := tidal.(likedIDLister)
+	if !ok {
+		return errors.New("TIDAL cannot list liked songs")
+	}
+	ctx, cancel := context.WithTimeout(ctx, likesFetch)
+	defer cancel()
+	epoch := a.ratings.beginLoad(string(model.ProviderTidal), "")
+	ids, err := lister.LikedIDs(ctx)
+	if err != nil {
+		return err
+	}
+	if a.ratings.finishLoad(string(model.ProviderTidal), "", epoch, ids) {
 		a.ratingsChanged()
 	}
 	return nil

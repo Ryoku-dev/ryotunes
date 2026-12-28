@@ -271,7 +271,7 @@ func getWaveform(ctx context.Context, a *App, p protocol.IDParams) (model.Wavefo
 func rate(ctx context.Context, a *App, p protocol.RateParams) (protocol.Null, error) {
 	pr := providerForID(a, p.VideoID)
 	key, account := string(pr.ID()), ""
-	useProvider := pr.ID() == model.ProviderSpotify || pr.ID() == model.ProviderSoundCloud || pr.ID() == model.ProviderLocal
+	useProvider := pr.ID() == model.ProviderSpotify || pr.ID() == model.ProviderSoundCloud || pr.ID() == model.ProviderTidal || pr.ID() == model.ProviderLocal
 	if pr.ID() == model.ProviderYouTube {
 		current, err := pr.Account(ctx)
 		useProvider = err == nil && current.SignedIn
@@ -293,6 +293,11 @@ func rate(ctx context.Context, a *App, p protocol.RateParams) (protocol.Null, er
 		return protocol.Null{}, err
 	}
 	a.rated(key, account, p.VideoID, p.Rating)
+	if pr.ID() == model.ProviderTidal && useProvider {
+		// The account's Loved tracks are the Liked Songs page's playlist, so a
+		// like or unlike there is a library change like any other.
+		a.Bus.Emit(protocol.EventLibraryChanged, protocol.LibraryChangedEvent{ID: model.TidalLikedPlaylistID})
+	}
 	return protocol.Null{}, nil
 }
 

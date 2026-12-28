@@ -106,7 +106,7 @@ func (p *Provider) ID() model.Provider { return model.ProviderTidal }
 
 // Capabilities reports TIDAL features implemented by this provider.
 func (p *Provider) Capabilities() baseprovider.Capabilities {
-	return baseprovider.Capabilities{Home: true, Search: true, Library: true, Playlists: true, Downloads: true, Account: true}
+	return baseprovider.Capabilities{Home: true, Search: true, Library: true, Playlists: true, Rate: true, Downloads: true, Account: true}
 }
 
 // Home returns personal TIDAL shelves and mixes from the home page endpoint.
@@ -365,7 +365,7 @@ func (p *Provider) Artist(ctx context.Context, id string) (model.ArtistPage, err
 
 // Playlist returns a TIDAL playlist or mix, or the account's Liked Songs.
 func (p *Provider) Playlist(ctx context.Context, id string, _ model.PlaylistSort, _ bool) (model.PlaylistPage, error) {
-	if id == likedPlaylistID {
+	if id == model.TidalLikedPlaylistID {
 		auth, err := p.ensureFresh(ctx)
 		if err != nil {
 			return model.PlaylistPage{}, err

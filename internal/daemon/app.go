@@ -192,6 +192,9 @@ func New(ctx context.Context, bootstrapLog *slog.Logger) (_ *App, err error) {
 			a.wakeLikes()
 		case protocol.EventSoundCloudAuth:
 			a.ratings.forget(string(model.ProviderSoundCloud))
+		case protocol.EventTidalAuth:
+			a.ratings.forget(string(model.ProviderTidal))
+			a.wakeLikes()
 		}
 	}))
 	a.syncIntegrations(false)

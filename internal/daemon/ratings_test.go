@@ -635,6 +635,72 @@ func (f *fakeSpotifyLikes) Next(context.Context, model.Track, []string) ([]model
 	return nil, nil
 }
 
+// fakeTidalLikes is a TIDAL account that lists its Loved track ids the way the
+// provider's LikedIDs does, and accepts ratings.
+type fakeTidalLikes struct {
+	provider.Provider
+	mu       sync.Mutex
+	signedIn bool
+	liked    []string
+	rates    []protocol.RateParams
+}
+
+func (f *fakeTidalLikes) ID() model.Provider { return model.ProviderTidal }
+func (f *fakeTidalLikes) Capabilities() provider.Capabilities {
+	return provider.Capabilities{Rate: true}
+}
+func (f *fakeTidalLikes) Status() model.TidalStatus {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return model.TidalStatus{SignedIn: f.signedIn}
+}
+func (f *fakeTidalLikes) LikedIDs(context.Context) ([]string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]string(nil), f.liked...), nil
+}
+func (f *fakeTidalLikes) Rate(_ context.Context, id string, rating model.Rating) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.rates = append(f.rates, protocol.RateParams{VideoID: id, Rating: rating})
+	return nil
+}
+
+// TIDAL's Loved tracks are read in the background like Spotify's, and a like in
+// Ryotunes goes to the account's favorites rather than the device's Liked songs;
+// the Liked Songs page is told it changed.
+func TestTidalLikesGoToTheAccountAndAnnounceTheLibrary(t *testing.T) {
+	tidal := &fakeTidalLikes{signedIn: true, liked: []string{"tidal:track:7"}}
+	app, events := ratingsApp(t, &fakeYouTube{}, tidal)
+	if err := app.loadTidalLikes(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if got := ratingOf(app.ratings.Rating("tidal:track:7")); got != "like" {
+		t.Fatalf("a favorite = %s, want like", got)
+	}
+	if got := ratingOf(app.ratings.Rating("tidal:track:8")); got != "indifferent" {
+		t.Fatalf("a song outside the favorites = %s, want indifferent", got)
+	}
+	events.take()
+
+	call[protocol.Null](t, app, protocol.MethodRate, protocol.RateParams{VideoID: "tidal:track:8", Rating: model.RatingLike})
+	if len(tidal.rates) != 1 || tidal.rates[0] != (protocol.RateParams{VideoID: "tidal:track:8", Rating: model.RatingLike}) {
+		t.Fatalf("TIDAL got %+v", tidal.rates)
+	}
+	if got := ratingOf(app.ratings.Rating("tidal:track:8")); got != "like" {
+		t.Fatalf("rating after the like = %s", got)
+	}
+	announced := false
+	for _, event := range events.take() {
+		if event.name == protocol.EventLibraryChanged && event.data.(protocol.LibraryChangedEvent).ID == model.TidalLikedPlaylistID {
+			announced = true
+		}
+	}
+	if !announced {
+		t.Fatal("no library change was announced for the TIDAL liked list")
+	}
+}
+
 // Spotify's liked songs are read in the background like YouTube's: until they
 // are, no heart is claimed; once they are, the queue, now playing and every
 // page show them, and an unlike through rate() lands in the same set.

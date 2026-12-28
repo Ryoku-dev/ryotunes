@@ -120,7 +120,7 @@ func TestTidalLikedSongsAndLibrary(t *testing.T) {
 		t.Fatalf("playlists = %#v", library.Playlists)
 	}
 
-	page, err := client.Playlist(context.Background(), likedPlaylistID, model.PlaylistSortDefault, false)
+	page, err := client.Playlist(context.Background(), model.TidalLikedPlaylistID, model.PlaylistSortDefault, false)
 	if err != nil {
 		t.Fatal(err)
 	}
