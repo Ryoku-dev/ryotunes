@@ -130,7 +130,7 @@ func streamFromPlaybackInfo(info playbackInfo) (model.Stream, error) {
 			return model.Stream{}, unavailableError("tidal returned a protected asset (dash content protection); this build does not play protected streams")
 		}
 		codec := xmlAttribute(raw, "codecs")
-		return model.Stream{URL: "data:application/dash+xml;base64," + info.Manifest, Codec: codec}, nil
+		return model.Stream{URL: "data://application/dash+xml;base64," + info.Manifest, Codec: codec}, nil
 	default:
 		return model.Stream{}, fmt.Errorf("tidal manifest could not be read: unknown manifest type %s", info.ManifestMimeType)
 	}
