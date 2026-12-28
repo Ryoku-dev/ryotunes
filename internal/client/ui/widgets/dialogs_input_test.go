@@ -928,3 +928,51 @@ func TestTheEditorSendsOneAnswerPerPress(t *testing.T) {
 		t.Fatalf("the delete answer went back %d times, want once", nav.backs-backs)
 	}
 }
+
+// TestOpeningForOtherSongsWhileTheFirstAreAdded: the first chain must not close the window
+// that was opened for other songs without closing it in between.
+func TestOpeningForOtherSongsWhileTheFirstAreAdded(t *testing.T) {
+	h := newDialogHarness(t)
+	scanner, daemon := newGatedDaemon(t), newGatedDaemon(t)
+	h.e.Conn = scanner.client
+	h.e.LibraryPlaylists = testPlaylists(4)
+	said := recordToasts(h)
+	menu := &ItemMenu{}
+	draw := func(gtx layout.Context) layout.Dimensions { menu.LayoutDialogs(gtx, h.e); return layout.Dimensions{} }
+	menu.OpenAdd(testTracks(1)...)
+	h.settle(draw, func() bool { return menu.add.loaded })
+	_, row := addScanPoints(t, h, draw, &menu.add)
+	h.e.Conn = daemon.client
+	h.tap(draw, row)
+	daemon.await(t, protocol.MethodAddToLocalPlaylist, 3*time.Second)
+	menu.OpenAdd(testTracks(3)...)
+	h.frames(draw, 4)
+	daemon.respond <- nullReply()
+	h.settle(draw, func() bool { return len(*said) > 0 })
+	h.frames(draw, 4)
+	if !menu.add.Open {
+		t.Fatal("the first songs closed the window for the others")
+	}
+}
+
+// TestTheSidebarDialogOpensInTheFrameAfterItClosed: an opening asked for at once is not lost.
+func TestTheSidebarDialogOpensInTheFrameAfterItClosed(t *testing.T) {
+	h := newDialogHarness(t)
+	h.e.Conn = newGatedDaemon(t).client
+	dialog := &NewPlaylistDialog{Open: true}
+	draw := func(gtx layout.Context) layout.Dimensions { return dialog.Layout(gtx, h.e) }
+	h.frames(draw, 4)
+	position := f32.Pt(5, 5)
+	h.router.Queue(pointer.Event{Kind: pointer.Press, Source: pointer.Mouse, PointerID: 1, Buttons: pointer.ButtonPrimary, Position: position})
+	for i := 0; dialog.Open && i < 10; i++ {
+		h.frame(draw)
+	}
+	if dialog.Open {
+		t.Fatal("a press outside did not close the dialog")
+	}
+	dialog.Open = true
+	h.frames(draw, 3)
+	if !dialog.Open {
+		t.Fatal("the next opening was lost")
+	}
+}

@@ -74,6 +74,7 @@ func (m *ItemMenu) Done() bool {
 
 // OpenAdd starts the full-window Add to playlist dialog without opening a menu.
 func (m *ItemMenu) OpenAdd(tracks ...model.Track) {
+	m.add.close() // a window for other songs is a new one, also while the last still adds
 	m.add.Tracks = append(m.add.Tracks[:0], tracks...)
 	m.add.Open = true
 	m.edit.Open = false
@@ -84,7 +85,8 @@ func (m *ItemMenu) OpenAdd(tracks ...model.Track) {
 // OpenShare starts the share screen for track without opening a menu.
 func (m *ItemMenu) OpenShare(track model.Track) {
 	m.share.OpenFor(track)
-	m.add.Open, m.edit.Open = false, false
+	m.add.close()
+	m.edit.close()
 	m.subdialog = true
 	m.done = false
 }
@@ -114,8 +116,8 @@ func (m *ItemMenu) OpenAt(e *env.Env, target env.MenuTarget, at image.Point) {
 	m.done = false
 	m.subdialog = false
 	m.spotify = spotifySavedState{}
-	m.add.Open = false
-	m.edit.Open = false
+	m.add.close()
+	m.edit.close()
 	m.share.Open = false
 	e.Overlays.OpenAt(&m.overlayTag, at, func(gtx layout.Context) layout.Dimensions {
 		return m.Layout(gtx, e, m.target)

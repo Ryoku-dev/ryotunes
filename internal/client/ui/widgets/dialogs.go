@@ -382,11 +382,11 @@ func (d *NewPlaylistDialog) Layout(gtx layout.Context, e *env.Env) layout.Dimens
 	if d.Open && !d.handed {
 		d.add.Open = true
 	}
-	d.handed = d.Open
 	d.add.Tracks = nil
 	d.add.createOnly = true
 	dimensions := d.add.Layout(gtx, e)
 	d.Open = d.add.Open
+	d.handed = d.Open
 	return dimensions
 }
 
