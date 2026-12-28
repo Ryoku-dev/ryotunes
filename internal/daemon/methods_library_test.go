@@ -54,6 +54,56 @@ func (f *fakeSpotifyLibrary) SetAlbumSaved(_ context.Context, id string, saved b
 	return nil
 }
 
+// A TIDAL account's playlists, albums and artists reach the client, the way
+// Spotify's and YouTube's do.
+type fakeTidalLibrary struct {
+	provider.Provider
+	library model.Library
+}
+
+func (f *fakeTidalLibrary) ID() model.Provider { return model.ProviderTidal }
+func (f *fakeTidalLibrary) Capabilities() provider.Capabilities {
+	return provider.Capabilities{Library: true, Playlists: true}
+}
+func (f *fakeTidalLibrary) Library(context.Context) (model.Library, error) {
+	return f.library, nil
+}
+
+func TestTidalLibraryReachesTheClient(t *testing.T) {
+	root := t.TempDir()
+	st, err := store.Open(store.Dirs{
+		Data: filepath.Join(root, "data"), Cache: filepath.Join(root, "cache"),
+		Config: filepath.Join(root, "config"), State: filepath.Join(root, "state"), Runtime: filepath.Join(root, "run"),
+	}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+
+	fake := &fakeTidalLibrary{library: model.Library{
+		Liked:     []model.Track{{VideoID: "tidal:track:7", Title: "Song Seven"}},
+		Playlists: []model.BrowseItem{{Kind: "playlist", ID: "tidal:playlist:p-1", Title: "Road Trip"}},
+		Albums:    []model.BrowseItem{{Kind: "album", ID: "tidal:album:9", Title: "Album Nine"}},
+		Artists:   []model.BrowseItem{{Kind: "artist", ID: "tidal:artist:3", Title: "Artist Three"}},
+	}}
+	app := &App{
+		Store: st, Bus: &bus.Fanout{}, Log: slog.New(slog.NewTextHandler(io.Discard, nil)),
+		Providers: provider.NewRegistry(fake), provider: string(model.ProviderTidal), ctx: context.Background(),
+	}
+	playlists := call[[]model.BrowseItem](t, app, protocol.MethodGetLibrary, protocol.Null{})
+	if len(playlists) != 1 || playlists[0].ID != "tidal:playlist:p-1" {
+		t.Fatalf("library playlists = %+v", playlists)
+	}
+	albums := call[[]model.BrowseItem](t, app, protocol.MethodGetLibraryAlbums, protocol.Null{})
+	if len(albums) != 1 || albums[0].ID != "tidal:album:9" {
+		t.Fatalf("library albums = %+v", albums)
+	}
+	artists := call[[]model.BrowseItem](t, app, protocol.MethodGetLibraryArtists, protocol.Null{})
+	if len(artists) != 1 || artists[0].ID != "tidal:artist:3" {
+		t.Fatalf("library artists = %+v", artists)
+	}
+}
+
 // A cover picked for a Spotify playlist is kept on this device and shown on
 // the playlist page and the library card, the provider's own cover is left
 // alone, and the user is told it stays here.

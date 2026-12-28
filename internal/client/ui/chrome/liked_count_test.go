@@ -28,10 +28,20 @@ func TestLikedLeafCountsTheProvidersList(t *testing.T) {
 		{"RYOTUNES_LIKED", "VLLM", false},
 		{model.LocalLikedPlaylistID, model.LocalLikedPlaylistID, true},
 		{"spotify:playlist:liked", "spotify:playlist:liked", true},
+		{"tidal:playlist:liked", "tidal:playlist:liked", true},
+		{"tidal:playlist:liked", "spotify:playlist:liked", false},
 	} {
 		if got := sameLikedCollection(test.id, test.liked); got != test.want {
 			t.Errorf("sameLikedCollection(%q, %q) = %v, want %v", test.id, test.liked, got, test.want)
 		}
+	}
+}
+
+// TIDAL's Liked songs leaf opens the account's favorites list, the way
+// Spotify's opens its own.
+func TestTidalLikedLeafOpensFavorites(t *testing.T) {
+	if got := sidebarLikedPlaylist(model.ProviderTidal); got != "tidal:playlist:liked" {
+		t.Fatalf("sidebarLikedPlaylist(tidal) = %q", got)
 	}
 }
 
