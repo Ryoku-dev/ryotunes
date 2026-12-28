@@ -78,9 +78,11 @@ func sidebarLikedPlaylist(provider model.Provider) string {
 	switch provider {
 	case model.ProviderSpotify:
 		return "spotify:playlist:liked"
+	case model.ProviderTidal:
+		return "tidal:playlist:liked"
 	case model.ProviderLocal:
 		return model.LocalLikedPlaylistID
-	case model.ProviderTidal, model.ProviderSoundCloud, model.ProviderRadio:
+	case model.ProviderSoundCloud, model.ProviderRadio:
 		return ""
 	default:
 		return "VLLM"

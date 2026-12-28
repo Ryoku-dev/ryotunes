@@ -170,6 +170,8 @@ func IsLikedCollection(item model.BrowseItem, provider model.Provider) bool {
 		return strings.EqualFold(id, "VLLM") || strings.EqualFold(id, "LM")
 	case model.ProviderSpotify:
 		return strings.EqualFold(id, "spotify:playlist:liked") || strings.EqualFold(id, "liked")
+	case model.ProviderTidal:
+		return strings.EqualFold(id, "tidal:playlist:liked")
 	default:
 		return false
 	}

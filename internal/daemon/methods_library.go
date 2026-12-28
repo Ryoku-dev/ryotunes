@@ -57,7 +57,7 @@ func getLibrary(ctx context.Context, a *App, _ protocol.Null) ([]model.BrowseIte
 	pr := selectedProvider(a)
 	var library model.Library
 	var onlineErr error
-	if pr.ID() != model.ProviderTidal && pr.ID() != model.ProviderSoundCloud {
+	if pr.ID() != model.ProviderSoundCloud {
 		library, onlineErr = pr.Library(ctx)
 	}
 	if pr.ID() == model.ProviderLocal {
@@ -129,7 +129,7 @@ func smartPlaylistCards(ctx context.Context, a *App) ([]model.BrowseItem, error)
 
 func getLibraryAlbums(ctx context.Context, a *App, _ protocol.Null) ([]model.BrowseItem, error) {
 	pr := selectedProvider(a)
-	if pr.ID() == model.ProviderTidal || pr.ID() == model.ProviderSoundCloud {
+	if pr.ID() == model.ProviderSoundCloud {
 		return []model.BrowseItem{}, nil
 	}
 	library, err := pr.Library(ctx)
@@ -137,7 +137,7 @@ func getLibraryAlbums(ctx context.Context, a *App, _ protocol.Null) ([]model.Bro
 }
 func getLibraryArtists(ctx context.Context, a *App, _ protocol.Null) ([]model.BrowseItem, error) {
 	pr := selectedProvider(a)
-	if pr.ID() == model.ProviderTidal || pr.ID() == model.ProviderSoundCloud {
+	if pr.ID() == model.ProviderSoundCloud {
 		return []model.BrowseItem{}, nil
 	}
 	library, err := pr.Library(ctx)

@@ -15,6 +15,9 @@ const (
 	albumPrefix    = "tidal:album:"
 	playlistPrefix = "tidal:playlist:"
 	mixPrefix      = "tidal:mix:"
+	// likedPlaylistID names the account's favorites list, which TIDAL serves
+	// as a collection of tracks rather than a playlist.
+	likedPlaylistID = playlistPrefix + "liked"
 )
 
 type artist struct {

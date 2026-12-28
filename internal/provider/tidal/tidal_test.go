@@ -72,6 +72,63 @@ func TestProtectedBTSManifest(t *testing.T) {
 	}
 }
 
+// The account's favorites list is served as a playlist with the fixed id, so
+// the Liked Songs page and the sidebar count can read it, and the library
+// carries its playlists, albums and artists.
+func TestTidalLikedSongsAndLibrary(t *testing.T) {
+	t.Parallel()
+	liked := `{"limit":100,"offset":0,"totalNumberOfItems":2,"items":[
+		{"created":"2026-12-22T01:32:28.704+0000","item":{"id":7,"title":"Song Seven","duration":200,"artists":[{"id":3,"name":"Artist Three"}],"album":{"id":9,"title":"Album Nine","cover":"c9"}}},
+		{"created":"2026-12-21T01:32:28.704+0000","item":{"id":8,"title":"Song Eight","duration":100,"artists":[{"id":4,"name":"Artist Four"}]}}]}`
+	albums := `{"limit":100,"offset":0,"totalNumberOfItems":1,"items":[{"item":{"id":9,"title":"Album Nine","numberOfTracks":10}}]}`
+	artists := `{"limit":100,"offset":0,"totalNumberOfItems":1,"items":[{"item":{"id":3,"name":"Artist Three","picture":"p3"}}]}`
+	playlists := `{"limit":100,"offset":0,"totalNumberOfItems":1,"items":[{"uuid":"p-1","title":"Road Trip","numberOfTracks":4}]}`
+	client, err := New(Options{
+		HTTPClient: &http.Client{Transport: tidalAuthRoundTrip(func(request *http.Request) (*http.Response, error) {
+			body := map[string]string{
+				"/v1/users/42/favorites/tracks":  liked,
+				"/v1/users/42/favorites/albums":  albums,
+				"/v1/users/42/favorites/artists": artists,
+				"/v1/users/42/playlists":         playlists,
+			}[request.URL.Path]
+			if body == "" {
+				return &http.Response{StatusCode: http.StatusNotFound, Header: make(http.Header), Body: io.NopCloser(strings.NewReader(`{}`))}, nil
+			}
+			return &http.Response{StatusCode: http.StatusOK, Header: make(http.Header), Body: io.NopCloser(strings.NewReader(body))}, nil
+		})},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	refresh := "refresh"
+	client.auth = &Auth{AccessToken: "token", RefreshToken: &refresh, ExpiresAt: time.Now().Add(time.Hour).Unix(), UserID: 42, CountryCode: "AU", Entitlement: "hires"}
+
+	library, err := client.Library(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(library.Liked) != 2 || library.Liked[0].VideoID != "tidal:track:7" || library.Liked[0].Title != "Song Seven" {
+		t.Fatalf("liked = %#v", library.Liked)
+	}
+	if len(library.Albums) != 1 || library.Albums[0].ID != "tidal:album:9" {
+		t.Fatalf("albums = %#v", library.Albums)
+	}
+	if len(library.Artists) != 1 || library.Artists[0].ID != "tidal:artist:3" {
+		t.Fatalf("artists = %#v", library.Artists)
+	}
+	if len(library.Playlists) != 1 || library.Playlists[0].ID != "tidal:playlist:p-1" {
+		t.Fatalf("playlists = %#v", library.Playlists)
+	}
+
+	page, err := client.Playlist(context.Background(), likedPlaylistID, model.PlaylistSortDefault, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if page.Title == nil || *page.Title != "Liked Songs" || len(page.Items) != 2 || page.Items[1].VideoID != "tidal:track:8" {
+		t.Fatalf("liked page = %#v", page)
+	}
+}
+
 func TestTokenExpiryMargin(t *testing.T) {
 	t.Parallel()
 	const now = int64(5_000)

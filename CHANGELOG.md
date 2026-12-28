@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Your liked songs, playlists, albums and artists on TIDAL show in the library.
 - TIDAL songs play again. They stopped before the first second with a message that blamed YouTube.
 - A long name in the side bar no longer runs into the characters beside it.
 - The new playlist window closes once the playlist is made, and a second press on Create, Save or a playlist no longer does it twice.

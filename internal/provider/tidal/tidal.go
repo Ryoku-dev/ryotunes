@@ -363,8 +363,20 @@ func (p *Provider) Artist(ctx context.Context, id string) (model.ArtistPage, err
 	return model.ArtistPage{Name: &name, Thumbnail: coverURL(a.Picture, 1280), ChannelID: id, TopSongs: songs, Sections: sections}, nil
 }
 
-// Playlist returns a TIDAL playlist or mix.
+// Playlist returns a TIDAL playlist or mix, or the account's Liked Songs.
 func (p *Provider) Playlist(ctx context.Context, id string, _ model.PlaylistSort, _ bool) (model.PlaylistPage, error) {
+	if id == likedPlaylistID {
+		auth, err := p.ensureFresh(ctx)
+		if err != nil {
+			return model.PlaylistPage{}, err
+		}
+		items, err := p.likedTracks(ctx, auth.UserID)
+		if err != nil {
+			return model.PlaylistPage{}, err
+		}
+		title := "Liked Songs"
+		return model.PlaylistPage{Title: &title, Items: items}, nil
+	}
 	if mixID, ok := strings.CutPrefix(id, mixPrefix); ok && mixID != "" {
 		return p.Mix(ctx, mixID)
 	}
@@ -436,6 +448,24 @@ func (p *Provider) allTracks(ctx context.Context, path string) ([]track, error) 
 	return out, nil
 }
 
+// likedTracks returns the account's Loved tracks, newest first, as TIDAL
+// sends them.
+func (p *Provider) likedTracks(ctx context.Context, userID uint64) ([]model.Track, error) {
+	favorites, err := collectPages(func(offset int) (page[favorite[track]], error) {
+		var current page[favorite[track]]
+		err := p.api(ctx, fmt.Sprintf("/users/%d/favorites/tracks", userID), url.Values{"limit": {"100"}, "offset": {strconv.Itoa(offset)}}, &current)
+		return current, err
+	})
+	if err != nil {
+		return nil, err
+	}
+	tracks := make([]model.Track, 0, len(favorites))
+	for _, item := range favorites {
+		tracks = append(tracks, trackModel(item.Item))
+	}
+	return tracks, nil
+}
+
 // Library returns TIDAL favorites and user playlists.
 func (p *Provider) Library(ctx context.Context) (model.Library, error) {
 	auth, err := p.ensureFresh(ctx)
@@ -443,17 +473,11 @@ func (p *Provider) Library(ctx context.Context) (model.Library, error) {
 		return model.Library{}, err
 	}
 	out := model.Library{Liked: []model.Track{}, Playlists: []model.BrowseItem{}, Albums: []model.BrowseItem{}, Artists: []model.BrowseItem{}}
-	trackFavorites, err := collectPages(func(offset int) (page[favorite[track]], error) {
-		var current page[favorite[track]]
-		err := p.api(ctx, fmt.Sprintf("/users/%d/favorites/tracks", auth.UserID), url.Values{"limit": {"100"}, "offset": {strconv.Itoa(offset)}}, &current)
-		return current, err
-	})
+	liked, err := p.likedTracks(ctx, auth.UserID)
 	if err != nil {
 		return out, err
 	}
-	for _, item := range trackFavorites {
-		out.Liked = append(out.Liked, trackModel(item.Item))
-	}
+	out.Liked = liked
 	albumFavorites, err := collectPages(func(offset int) (page[favorite[album]], error) {
 		var current page[favorite[album]]
 		err := p.api(ctx, fmt.Sprintf("/users/%d/favorites/albums", auth.UserID), url.Values{"limit": {"100"}, "offset": {strconv.Itoa(offset)}}, &current)
@@ -464,6 +488,17 @@ func (p *Provider) Library(ctx context.Context) (model.Library, error) {
 	}
 	for _, item := range albumFavorites {
 		out.Albums = append(out.Albums, albumCard(item.Item))
+	}
+	artistFavorites, err := collectPages(func(offset int) (page[favorite[artist]], error) {
+		var current page[favorite[artist]]
+		err := p.api(ctx, fmt.Sprintf("/users/%d/favorites/artists", auth.UserID), url.Values{"limit": {"100"}, "offset": {strconv.Itoa(offset)}}, &current)
+		return current, err
+	})
+	if err != nil {
+		return out, err
+	}
+	for _, item := range artistFavorites {
+		out.Artists = append(out.Artists, artistCard(item.Item))
 	}
 	playlists, err := collectPages(func(offset int) (page[playlist], error) {
 		var current page[playlist]
