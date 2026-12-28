@@ -3,6 +3,7 @@ package daemon
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"log/slog"
 	"path/filepath"
@@ -643,6 +644,7 @@ type fakeTidalLikes struct {
 	signedIn bool
 	liked    []string
 	rates    []protocol.RateParams
+	failing  error
 }
 
 func (f *fakeTidalLikes) ID() model.Provider { return model.ProviderTidal }
@@ -657,7 +659,7 @@ func (f *fakeTidalLikes) Status() model.TidalStatus {
 func (f *fakeTidalLikes) LikedIDs(context.Context) ([]string, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	return append([]string(nil), f.liked...), nil
+	return append([]string(nil), f.liked...), f.failing
 }
 func (f *fakeTidalLikes) Rate(_ context.Context, id string, rating model.Rating) error {
 	f.mu.Lock()
@@ -698,6 +700,21 @@ func TestTidalLikesGoToTheAccountAndAnnounceTheLibrary(t *testing.T) {
 	}
 	if !announced {
 		t.Fatal("no library change was announced for the TIDAL liked list")
+	}
+}
+
+func TestTidalFailedReadKeepsTheHearts(t *testing.T) {
+	tidal := &fakeTidalLikes{signedIn: true, liked: []string{"tidal:track:7"}}
+	app, _ := ratingsApp(t, &fakeYouTube{}, tidal)
+	if err := app.loadTidalLikes(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	tidal.liked, tidal.failing = nil, errors.New("no answer")
+	if app.loadTidalLikes(context.Background()) == nil {
+		t.Fatal("a failed read counts as done")
+	}
+	if got := ratingOf(app.ratings.Rating("tidal:track:7")); got != "like" {
+		t.Fatalf("after a failed read = %s, want like", got)
 	}
 }
 

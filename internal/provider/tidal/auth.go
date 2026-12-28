@@ -500,8 +500,10 @@ func (p *Provider) RefreshProfile(ctx context.Context) error {
 	}
 	p.auth.ProfileName = name
 	updated := *p.auth
+	// saved under the lock, or a sign out right now would come back at the next start
+	err = p.persistAuth(updated)
 	p.mu.Unlock()
-	if err := p.persistAuth(updated); err != nil {
+	if err != nil {
 		return err
 	}
 	quality := ceilingForEntitlement(updated.Entitlement).String()

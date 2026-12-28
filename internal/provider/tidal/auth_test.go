@@ -574,3 +574,65 @@ func TestTidalDisplayName(t *testing.T) {
 		t.Fatalf("status = %#v, want the name mirasongs", status)
 	}
 }
+
+type savingKV struct {
+	baseprovider.MapKV
+	during func()
+}
+
+func (k *savingKV) Set(key, value string) error {
+	if during := k.during; during != nil {
+		k.during = nil
+		during()
+	}
+	return k.MapKV.Set(key, value)
+}
+
+func TestTidalNameSaveKeepsNewerSession(t *testing.T) {
+	for _, test := range []struct {
+		name string
+		act  func(*Provider)
+		want string
+	}{
+		{"signed out meanwhile", func(p *Provider) { _ = p.SignOut() }, ""},
+		{"token renewed meanwhile", func(p *Provider) {
+			p.markAccessExpired("token")
+			_, _ = p.ensureFresh(context.Background())
+		}, `"renewed"`},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			kv := &savingKV{MapKV: baseprovider.MapKV{}}
+			client, err := New(Options{KV: kv, HTTPClient: &http.Client{Transport: tidalAuthRoundTrip(func(request *http.Request) (*http.Response, error) {
+				body := `{"name":"Mira"}`
+				if strings.Contains(request.URL.Host, "auth") {
+					body = `{"access_token":"new","refresh_token":"renewed","expires_in":3600}`
+				}
+				return &http.Response{StatusCode: http.StatusOK, Header: make(http.Header), Body: io.NopCloser(strings.NewReader(body))}, nil
+			})}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			refresh := "refresh"
+			client.auth = &Auth{AccessToken: "token", RefreshToken: &refresh, ExpiresAt: time.Now().Add(time.Hour).Unix(), UserID: 42, CountryCode: "AU", Entitlement: "hires"}
+			done := make(chan struct{})
+			kv.during = func() {
+				go func() { test.act(client); close(done) }()
+				select {
+				case <-done:
+				case <-time.After(100 * time.Millisecond):
+				}
+			}
+			if err := client.RefreshProfile(context.Background()); err != nil {
+				t.Fatal(err)
+			}
+			<-done
+			stored, _ := kv.Get(tidalAuthKey)
+			if test.want == "" && stored != "" {
+				t.Fatal("the session came back after the sign out")
+			}
+			if !strings.Contains(stored, test.want) {
+				t.Fatal("the renewed token was written over")
+			}
+		})
+	}
+}

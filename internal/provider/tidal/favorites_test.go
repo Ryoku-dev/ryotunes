@@ -74,3 +74,31 @@ func TestTidalLikedIDs(t *testing.T) {
 		t.Fatalf("liked ids = %v", ids)
 	}
 }
+
+func TestTidalRateRefusals(t *testing.T) {
+	t.Parallel()
+	requests, code := 0, http.StatusForbidden
+	client, err := New(Options{HTTPClient: &http.Client{Transport: tidalAuthRoundTrip(func(*http.Request) (*http.Response, error) {
+		requests++
+		return &http.Response{StatusCode: code, Header: make(http.Header), Body: io.NopCloser(strings.NewReader(`{}`))}, nil
+	})}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	refresh := "refresh"
+	for _, code = range []int{http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound, http.StatusTooManyRequests, http.StatusInternalServerError} {
+		client.auth = &Auth{AccessToken: "token", RefreshToken: &refresh, ExpiresAt: time.Now().Add(time.Hour).Unix(), UserID: 42, CountryCode: "AU", Entitlement: "hires"}
+		if client.Rate(context.Background(), "tidal:track:7", model.RatingLike) == nil {
+			t.Errorf("a like TIDAL refused with %d counts as done", code)
+		}
+	}
+	requests, code = 0, http.StatusOK
+	for _, id := range []string{"spotify:track:7", "soundcloud:tracks:7", "dQw4w9WgXcQ", "7", "tidal:album:7", "tidal:track:"} {
+		if client.Rate(context.Background(), id, model.RatingLike) == nil {
+			t.Errorf("%q was accepted", id)
+		}
+	}
+	if requests != 0 {
+		t.Errorf("%d requests went out for songs that are not on TIDAL", requests)
+	}
+}
