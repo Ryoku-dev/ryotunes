@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- A long name in the side bar no longer runs into the characters beside it.
 - The new playlist window closes once the playlist is made, and a second press on Create, Save or a playlist no longer does it twice.
 - A notice leaves when its time is up. It curled away, came back for a moment and only then went.
 - A download that needed your signed-in YouTube account sometimes failed instead of trying again with it. The ask for a sign-in arrived as yt-dlp was ending and was lost, so the second try never happened.

@@ -68,6 +68,7 @@ func (sidebar *Sidebar) plainLine(gtx layout.Context, e *env.Env, row *treeRow, 
 	body := func(gtx layout.Context) layout.Dimensions {
 		return row.click.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 			row.update(gtx, th, entry.selected)
+			part(row, "row", "", image.Rectangle{Max: size})
 			mark := m.markRect(gtx, th, 0, size.Y)
 			look.FillPart(gtx, th, mark, 0, spec.Corner.Nav, row.wash.Ink(th))
 			lit := max(row.sel, boolFloat(entry.holds))
@@ -82,34 +83,51 @@ func (sidebar *Sidebar) plainLine(gtx layout.Context, e *env.Env, row *treeRow, 
 				opacity := paint.PushOpacity(gtx.Ops, m.labels)
 				inset := gtx.Dp(unit.Dp(spec.Size.NavInset))
 				glyph(gtx, th, icon, ink, iconSize, inset+iconSize/2, centre, 0, 1)
+				partAt(row, "icon", "", inset, centre, iconSize, iconSize)
 				right := size.X - inset
 				if entry.folder {
 					chevron := gtx.Dp(20)
 					glyph(gtx, th, look.Icon.ChevronDown, ink, chevron, right-chevron/2, centre, row.chevron.Angle(gtx, th, entry.open)*2, 1)
+					partAt(row, "chevron", "", right-chevron, centre, chevron, chevron)
 					right -= chevron + gtx.Dp(4)
-				}
-				if entry.trailing != "" {
-					count := line(gtx, th, th.T.Detail, ink, entry.trailing, right)
-					count.at(gtx, right-count.size.X, centre)
-					right -= count.size.X + gtx.Dp(8)
 				}
 				x := inset + iconSize + gtx.Dp(unit.Dp(spec.Size.NavGap))
 				style := navLabel(th)
 				if entry.holds {
 					style = bold(style)
 				}
-				line(gtx, th, style, ink, i18n.Word(entry.name), right-x).at(gtx, x, centre)
+				word := i18n.Word(entry.name)
+				if entry.trailing != "" {
+					count := line(gtx, th, th.T.Detail, ink, entry.trailing, right)
+					// the count gives way before the name is cut
+					if !cutLine(gtx, th, style, word, right-count.size.X-gtx.Dp(8)-x) {
+						count.at(gtx, right-count.size.X, centre)
+						count.report(row, "count", entry.trailing, right-count.size.X, centre)
+						right -= count.size.X + gtx.Dp(8)
+					}
+				}
+				words := line(gtx, th, style, ink, word, right-x)
+				words.show(gtx, e, row, &row.tip, hover(cutLine(gtx, th, style, word, right-x), word), x, centre)
+				words.report(row, "name", word, x, centre)
 				opacity.Pop()
 			}
 			if m.tiles > 0 {
 				opacity := paint.PushOpacity(gtx.Ops, m.tiles)
 				glyph(gtx, th, icon, ink, iconSize, size.X/2, (mark.Min.Y+mark.Max.Y)/2, 0, 1)
+				partAt(row, "icon", "", (size.X-iconSize)/2, (mark.Min.Y+mark.Max.Y)/2, iconSize, iconSize)
 				if spec.Size.RailMarkWidth > 0 {
 					railInk := mixInk(th.R.Paint(spec.Paint.NavInk), th.R.Fg, th.R.Paint(spec.Paint.RailOnLabel), row.hover, row.sel)
 					name := i18n.Word(entry.name)
-					if len(name) > 10 {
-						// a rail is too narrow for "New playlist"; the tip has it in full
-						name, _, _ = strings.Cut(name, " ")
+					// a rail is too narrow for "New playlist"; the tip has it in full
+					if first, _, more := strings.Cut(name, " "); more && cutLine(gtx, th, th.T.Caption, name, size.X) {
+						name = first + "…"
+					}
+					if reportPart != nil {
+						w := record(gtx, func(gtx layout.Context) layout.Dimensions {
+							gtx.Constraints.Max.X = 1 << 20
+							return kit.Label{Style: th.T.Caption, MaxLines: 1}.Layout(gtx, th.Theme, name)
+						}).size.X
+						partAt(row, "name", name, (size.X-min(w, size.X))/2, mark.Max.Y+gtx.Dp(4)+gtx.Sp(th.T.Caption.Line)/2, min(w, size.X), gtx.Sp(th.T.Caption.Line))
 					}
 					record(gtx, func(gtx layout.Context) layout.Dimensions {
 						gtx.Constraints = layout.Exact(image.Pt(size.X, gtx.Sp(th.T.Caption.Line)))

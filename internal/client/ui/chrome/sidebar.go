@@ -22,6 +22,7 @@ import (
 // sidebarCollectionRow is one collection leaf's state: its line, cover and menu.
 type sidebarCollectionRow struct {
 	row        treeRow
+	captionTip look.Tip
 	art        look.ArtView
 	contextTag struct{}
 	menu       widgets.ItemMenu
@@ -352,36 +353,61 @@ func sidebarSongs(e *env.Env, count int) []kit.Span {
 }
 
 // sidebarCaption is a leaf's second line in caption, fg3 (fg2 on the open page's line).
+// A sentence too long for its line is drawn as one, ending in an ellipsis.
 func sidebarCaption(e *env.Env, item sidebarCollection, likedCount int, selected bool) layout.Widget {
 	ink := e.Th.R.Fg3
 	if selected {
 		ink = e.Th.R.Fg2
 	}
+	spans := sidebarCaptionSpans(e, item, likedCount)
+	return func(gtx layout.Context) layout.Dimensions {
+		if len(spans) == 0 {
+			return layout.Dimensions{}
+		}
+		sentence := func(gtx layout.Context) layout.Dimensions {
+			return kit.Sentence(gtx, e.Th.Theme, e.Th.T.Caption, ink, spans)
+		}
+		if len(spans) > 1 && wide(gtx, sentence) <= gtx.Constraints.Max.X {
+			return sentence(gtx)
+		}
+		return kit.Text(e.Th.Theme, e.Th.T.Caption, ink, sidebarCaptionText(spans))(gtx)
+	}
+}
+
+// sidebarCaptionText is the caption's words as one string.
+func sidebarCaptionText(spans []kit.Span) string {
+	var words strings.Builder
+	for _, span := range spans {
+		words.WriteString(span.Text)
+	}
+	return words.String()
+}
+
+// sidebarCaptionSpans is what a leaf's second line says; a sentence with a figure is
+// more than one span.
+func sidebarCaptionSpans(e *env.Env, item sidebarCollection, likedCount int) []kit.Span {
+	one := func(words string) []kit.Span { return []kit.Span{{Text: words}} }
 	if item.liked {
 		if likedCount < 0 {
-			return func(layout.Context) layout.Dimensions { return layout.Dimensions{} }
+			return nil
 		}
 		if likedCount == 0 {
-			return kit.Text(e.Th.Theme, e.Th.T.Caption, ink, i18n.T("No songs yet"))
+			return one(i18n.T("No songs yet"))
 		}
-		return func(gtx layout.Context) layout.Dimensions {
-			return kit.Sentence(gtx, e.Th.Theme, e.Th.T.Caption, ink, sidebarSongs(e, likedCount))
-		}
+		return sidebarSongs(e, likedCount)
 	}
 	kind := sidebarCollectionKind(item.card)
 	switch kind {
 	case "Playlist":
 		if count, ok := sidebarCardCount(item.card); ok {
-			return func(gtx layout.Context) layout.Dimensions {
-				return kit.Sentence(gtx, e.Th.Theme, e.Th.T.Caption, ink, append([]kit.Span{{Text: i18n.T("Playlist · ")}}, sidebarSongs(e, count)...))
-			}
+			return append(one(i18n.T("Playlist · ")), sidebarSongs(e, count)...)
 		}
 	case "Album":
 		if artist := sidebarAlbumArtist(item.card); artist != "" {
-			return kit.Text(e.Th.Theme, e.Th.T.Caption, ink, i18n.Tf("Album · %s", artist))
+			return one(i18n.Tf("Album · %s", artist))
 		}
 	}
-	return kit.Text(e.Th.Theme, e.Th.T.Caption, ink, i18n.Word(kind))
+	return one(i18n.Word(kind))
 }
 
 // layoutCollectionArt draws a leaf's cover size pixels square; Liked songs is the

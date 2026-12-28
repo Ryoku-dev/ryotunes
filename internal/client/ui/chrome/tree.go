@@ -549,6 +549,7 @@ func (sidebar *Sidebar) layoutNumbered(gtx layout.Context, e *env.Env, row *tree
 	body := func(gtx layout.Context) layout.Dimensions {
 		return row.click.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 			row.update(gtx, th, line.selected)
+			part(row, "row", "", image.Rectangle{Max: size})
 			left, right := m.washSpan(gtx, 0)
 			row.wash.PaintOn(gtx, th, &row.click, image.Rect(left, 0, right, size.Y), gtx.Dp(treeRowCut))
 			accent := th.R.Sel
@@ -563,11 +564,13 @@ func (sidebar *Sidebar) layoutNumbered(gtx layout.Context, e *env.Env, row *tree
 					angle := row.chevron.Angle(gtx, th, line.open)
 					chevron := gtx.Dp(treeChevron)
 					glyph(gtx, e.Th, look.Icon.ChevronDown, palette.Mix(th.R.Fg3, th.R.Fg, row.hover), chevron, chevronX+chevron/2, centre, angle-90, 1)
+					partAt(row, "chevron", "", chevronX, centre, chevron, chevron)
 					x = chevronX + chevron + gtx.Dp(4)
 				}
 				x += lean
 				numeral := spaced(gtx, th, th.NumSm(), mixInk(th.R.Fg3, th.R.Fg, accent, row.hover, lit), 0, line.number)
 				numeral.at(gtx, x, centre)
+				numeral.report(row, "number", line.number, x, centre)
 				x += numeral.size.X + gtx.Dp(10)
 				style := th.T.Group
 				if line.selected || line.folder {
@@ -577,15 +580,50 @@ func (sidebar *Sidebar) layoutNumbered(gtx layout.Context, e *env.Env, row *tree
 				if line.folder || line.holds {
 					nameRest = th.R.Fg
 				}
-				name := spaced(gtx, th, style, mixInk(nameRest, th.R.Fg, th.R.Fg, row.hover, row.sel), trackTreeName, i18n.Word(line.name))
-				name.at(gtx, x, centre)
-				nameEnd := x + name.size.X
+				ink := mixInk(nameRest, th.R.Fg, th.R.Fg, row.hover, row.sel)
+				word := i18n.Word(line.name)
+				full := wide(gtx, look.CapsLabel(th, style, ink, trackTreeName, word))
 
 				tailRight := size.X - gtx.Dp(treeTail)
-				tailX := tailRight
+				var count, gloss recorded
 				if line.trailing != "" {
-					count := spaced(gtx, th, th.NumSm(), th.R.Fg3, 0, line.trailing)
+					count = spaced(gtx, th, th.NumSm(), th.R.Fg3, 0, line.trailing)
+				}
+				if line.gloss != "" {
+					gloss = spaced(gtx, th, sized(th.T.Caption, treeGlossSize), mixInk(th.R.Fg3, th.R.Fg2, accent, row.hover, lit), trackTreeGloss, line.gloss)
+				}
+				// room is the name's, up to the count and flake
+				room := func() int {
+					end := tailRight - count.size.X
+					if line.flake {
+						end -= gtx.Dp(14)
+					}
+					if end < tailRight {
+						end -= gtx.Dp(8)
+					}
+					return end - x
+				}
+				// the name claims its room first: the kanji gives way, then the count,
+				// and only then does the name end in an ellipsis, whole on hover
+				if gloss.size.X > 0 && full+gtx.Dp(8)+gloss.size.X > room() {
+					gloss = recorded{}
+				}
+				if full > room() {
+					count = recorded{}
+				}
+				shown, cut := word, full > room()
+				if cut {
+					shown = cutCaps(gtx, th, style, trackTreeName, word, room())
+				}
+				name := spaced(gtx, th, style, ink, trackTreeName, shown)
+				name.show(gtx, e, row, &row.tip, hover(cut, word), x, centre)
+				name.report(row, "name", shown, x, centre)
+				nameEnd := x + name.size.X
+
+				tailX := tailRight
+				if count.size.X > 0 {
 					tailX = tailRight - count.size.X
+					count.report(row, "count", line.trailing, tailX, centre)
 					shown := float32(1)
 					if line.folder && line.open {
 						shown = .6 * row.hover
@@ -599,6 +637,7 @@ func (sidebar *Sidebar) layoutNumbered(gtx layout.Context, e *env.Env, row *tree
 				if line.flake {
 					flakeX := tailX - gtx.Dp(14)
 					treeFlake(gtx, e, flakeX, centre)
+					partAt(row, "flake", "", flakeX-gtx.Dp(9)*7/10, centre, gtx.Dp(9)*7/5, gtx.Dp(9)*7/10)
 					tailX = flakeX
 				}
 				glossEnd := tailX
@@ -606,10 +645,10 @@ func (sidebar *Sidebar) layoutNumbered(gtx layout.Context, e *env.Env, row *tree
 					glossEnd -= gtx.Dp(8)
 				}
 				leaderEnd := glossEnd
-				if line.gloss != "" {
-					gloss := spaced(gtx, th, sized(th.T.Caption, treeGlossSize), mixInk(th.R.Fg3, th.R.Fg2, accent, row.hover, lit), trackTreeGloss, line.gloss)
+				if gloss.size.X > 0 {
 					glossX := glossEnd - gloss.size.X
 					gloss.at(gtx, glossX, centre)
+					gloss.report(row, "gloss", line.gloss, glossX, centre)
 					leaderEnd = glossX
 				}
 				leaderStart, leaderStop := nameEnd+gtx.Dp(10), leaderEnd-gtx.Dp(8)
@@ -630,6 +669,8 @@ func (sidebar *Sidebar) layoutNumbered(gtx layout.Context, e *env.Env, row *tree
 				glyph(gtx, e.Th, icon, ink, iconSize, size.X/2, centre-gtx.Dp(7), 0, row.wash.GlyphScale())
 				numeral := spaced(gtx, th, th.NumSm(), mixInk(th.R.Fg3, th.R.Fg2, accent, row.hover, lit), 0, line.number)
 				numeral.at(gtx, (size.X-numeral.size.X)/2, centre+gtx.Dp(12))
+				partAt(row, "icon", "", (size.X-iconSize)/2, centre-gtx.Dp(7), iconSize, iconSize)
+				numeral.report(row, "number", line.number, (size.X-numeral.size.X)/2, centre+gtx.Dp(12))
 				if line.flake {
 					treeFlake(gtx, e, size.X-gtx.Dp(18), gtx.Dp(10))
 				}
@@ -718,12 +759,16 @@ func (sidebar *Sidebar) layoutAddLeaf(gtx layout.Context, e *env.Env, m treeMetr
 			sidebar.leafFrame(gtx, e, &t.add, m, m.leaf, false, slide, alpha, last, holdsPage, func(gtx layout.Context, x int) {
 				centre := m.leaf / 2
 				ink := palette.Mix(th.R.Fg2, th.R.Fg, t.add.hover)
+				part(&t.add, "row", "", image.Rectangle{Max: full})
 				if m.labels > 0 {
 					fade := paint.PushOpacity(gtx.Ops, m.labels)
 					size := gtx.Dp(17)
 					glyph(gtx, e.Th, look.Icon.Add, ink, size, x+size/2, centre, 0, t.add.wash.GlyphScale())
-					words := line(gtx, th, th.T.Detail, ink, i18n.T("New playlist"), full.X-x-size-gtx.Dp(10)-gtx.Dp(treeTail))
-					words.at(gtx, x+size+gtx.Dp(10), centre)
+					partAt(&t.add, "icon", "", x, centre, size, size)
+					word, width := i18n.T("New playlist"), full.X-x-size-gtx.Dp(10)-gtx.Dp(treeTail)
+					words := line(gtx, th, th.T.Detail, ink, word, width)
+					words.show(gtx, e, &t.add, &t.add.tip, hover(cutLine(gtx, th, th.T.Detail, word, width), word), x+size+gtx.Dp(10), centre)
+					words.report(&t.add, "name", i18n.T("New playlist"), x+size+gtx.Dp(10), centre)
 					fade.Pop()
 				}
 				if m.tiles > 0 {
@@ -772,6 +817,8 @@ func (sidebar *Sidebar) layoutCollectionLeaf(gtx layout.Context, e *env.Env, m t
 				coverAt := op.Offset(image.Pt(coverX, centre-cover/2)).Push(gtx.Ops)
 				sidebar.layoutCollectionArt(gtx, e, row, item, cover)
 				coverAt.Pop()
+				part(&row.row, "row", "", image.Rect(0, 0, width, m.cover))
+				partAt(&row.row, "cover", "", coverX, centre, cover, cover)
 				if m.labels <= 0 {
 					return
 				}
@@ -794,17 +841,23 @@ func (sidebar *Sidebar) layoutCollectionLeaf(gtx layout.Context, e *env.Env, m t
 				} else if selected {
 					style = bold(style)
 				}
-				title := line(gtx, th, style, ink, i18n.Name(item.card.Title), textRight-textX)
+				word, room := i18n.Name(item.card.Title), max(0, textRight-textX)
+				title := line(gtx, th, style, ink, word, room)
+				second := sidebarCaption(e, item, sidebar.likedCount, selected)
 				caption := record(gtx, func(gtx layout.Context) layout.Dimensions {
-					gtx.Constraints.Max.X = max(0, textRight-textX)
-					return sidebarCaption(e, item, sidebar.likedCount, selected)(gtx)
+					gtx.Constraints.Max.X = room
+					return second(gtx)
 				})
+				secondWord := sidebarCaptionText(sidebarCaptionSpans(e, item, sidebar.likedCount))
 				stack := title.size.Y + caption.size.Y
-				title.at(gtx, textX, centre-stack/2+title.size.Y/2)
-				caption.at(gtx, textX, centre-stack/2+title.size.Y+caption.size.Y/2)
+				title.show(gtx, e, &row.row, &row.row.tip, hover(cutLine(gtx, th, style, word, room), word), textX, centre-stack/2+title.size.Y/2)
+				caption.show(gtx, e, &row.row, &row.captionTip, hover(wide(gtx, second) > room, secondWord), textX, centre-stack/2+title.size.Y+caption.size.Y/2)
+				title.report(&row.row, "name", word, textX, centre-stack/2+title.size.Y/2)
+				caption.report(&row.row, "caption", secondWord, textX, centre-stack/2+title.size.Y+caption.size.Y/2)
 				if playing {
 					size := gtx.Dp(16)
 					glyph(gtx, e.Th, look.Icon.VolumeUp, th.Accent.Ink, size, width-gtx.Dp(treeTail)-size/2, centre, 0, 1)
+					partAt(&row.row, "speaker", "", width-gtx.Dp(treeTail)-size, centre, size, size)
 				}
 				fade.Pop()
 			})
@@ -955,7 +1008,11 @@ func (sidebar *Sidebar) layoutFoot(gtx layout.Context, e *env.Env, m treeMetrics
 				look.FillPart(gtx, th, bounds, 0, spec.Corner.Nav, section.row.wash.Ink(th))
 				x := gtx.Dp(unit.Dp(spec.Size.NavInset + spec.Size.NavIcon + spec.Size.NavGap))
 				ink := palette.Mix(th.R.Paint(spec.Paint.NavInk), th.R.Paint(spec.Paint.NavOnInk), section.row.sel)
-				line(gtx, th, navLabel(th), ink, name, size.X-x-gtx.Dp(treeTail)).at(gtx, x, row/2)
+				width := size.X - x - gtx.Dp(treeTail)
+				words := line(gtx, th, navLabel(th), ink, name, width)
+				words.show(gtx, e, &section.row, &section.row.tip, hover(cutLine(gtx, th, navLabel(th), name, width), name), x, row/2)
+				part(&section.row, "row", "", bounds)
+				words.report(&section.row, "name", name, x, row/2)
 				shift.Pop()
 				fade.Pop()
 				return layout.Dimensions{Size: size}
@@ -980,8 +1037,11 @@ func (sidebar *Sidebar) layoutFoot(gtx layout.Context, e *env.Env, m treeMetrics
 			}
 			ink := mixInk(th.R.Fg3, th.R.Fg2, th.R.Fg, section.row.hover, section.row.sel)
 			x := gtx.Dp(treeOutlineText) + section.row.lean(gtx)
-			words := line(gtx, th, style, ink, name, m.width-x-gtx.Dp(treeTail))
-			words.at(gtx, x, row/2)
+			width := m.width - x - gtx.Dp(treeTail)
+			words := line(gtx, th, style, ink, name, width)
+			words.show(gtx, e, &section.row, &section.row.tip, hover(cutLine(gtx, th, style, name, width), name), x, row/2)
+			part(&section.row, "row", "", image.Rectangle{Max: size})
+			words.report(&section.row, "name", name, x, row/2)
 			shift.Pop()
 			fade.Pop()
 			return layout.Dimensions{Size: size}
