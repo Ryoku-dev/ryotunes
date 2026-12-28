@@ -118,9 +118,8 @@ func (p *Spotify) Restore(ctx context.Context) error {
 			if !current {
 				return nil
 			}
-			name := profile.DisplayName
 			premium := profile.Product == "premium" || profile.Product == ""
-			p.emitAuth("restored", nil, &name, &premium, nil)
+			p.emitAuth("restored", nil, knownName(profile.DisplayName), &premium, nil)
 			return nil
 		}
 		// A newer sign-in or sign-out owns the session now; stay quiet.
@@ -249,7 +248,7 @@ func (p *Spotify) SignOut() error {
 	if p.web != nil {
 		joined = p.web.Forget()
 	}
-	for _, path := range []string{p.credPath, p.legacyCredPath, p.refusedPath} {
+	for _, path := range []string{p.credPath, p.legacyCredPath, p.refusedPath, p.namePath} {
 		if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
 			joined = errors.Join(joined, err)
 		}
@@ -279,14 +278,11 @@ func (p *Spotify) signIn(ctx context.Context, generation uint64) error {
 	if err != nil {
 		return classifySignIn(err)
 	}
-	profile, err := p.premiumProfile(ctx, spclientToken(sess))
+	profile, err := p.namedProfile(ctx, sess.Username(), spclientToken(sess))
 	// A Free account keeps its session: browsing works, only playback needs Premium.
 	if err != nil && !errors.Is(err, providerapi.ErrNotPremium) {
 		sess.Close()
 		return err
-	}
-	if profile.DisplayName == "" {
-		profile.DisplayName = sess.Username()
 	}
 	p.authMu.Lock()
 	if generation != p.authGeneration || ctx.Err() != nil {
@@ -311,9 +307,8 @@ func (p *Spotify) signIn(ctx context.Context, generation uint64) error {
 		return errors.New("Spotify provider is closed")
 	}
 	p.authMu.Unlock()
-	name := profile.DisplayName
 	premium := profile.Product == "premium" || profile.Product == ""
-	p.emitAuth("signed_in", nil, &name, &premium, nil)
+	p.emitAuth("signed_in", nil, knownName(profile.DisplayName), &premium, nil)
 	return nil
 }
 
@@ -338,14 +333,11 @@ func (p *Spotify) restoreSession(ctx context.Context) (*session.Session, account
 	if err != nil {
 		return nil, accountProfile{}, classifySignIn(err)
 	}
-	profile, err := p.premiumProfile(ctx, spclientToken(sess))
+	profile, err := p.namedProfile(ctx, sess.Username(), spclientToken(sess))
 	// A Free account keeps its session: browsing works, only playback needs Premium.
 	if err != nil && !errors.Is(err, providerapi.ErrNotPremium) {
 		sess.Close()
 		return nil, accountProfile{}, err
-	}
-	if profile.DisplayName == "" {
-		profile.DisplayName = sess.Username()
 	}
 
 	p.mu.Lock()
@@ -515,9 +507,7 @@ func (p *Spotify) fetchProfile(ctx context.Context, token string) (accountProfil
 		p.log.Warn("Spotify profile check deferred", "error", err, "retry", profileRetryDefault)
 		return accountProfile{}, profileRetryDefault, nil
 	}
-	if profile.DisplayName == "" {
-		profile.DisplayName = profile.ID
-	}
+	profile.DisplayName = personName(profile)
 	return profile, 0, nil
 }
 

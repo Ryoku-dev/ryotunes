@@ -413,7 +413,7 @@ func (p *Spotify) Account(ctx context.Context) (model.Account, error) {
 	}
 	p.mu.RLock()
 	defer p.mu.RUnlock()
-	return model.Account{SignedIn: true, Name: new(p.name)}, nil
+	return model.Account{SignedIn: true, Name: knownName(p.name)}, nil
 }
 
 // Next implements provider.Provider with Spotify track radio.

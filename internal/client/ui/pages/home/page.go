@@ -2,7 +2,9 @@ package home
 
 import (
 	"image"
+	"os/user"
 	"strings"
+	"sync"
 	"time"
 
 	"gioui.org/layout"
@@ -240,10 +242,20 @@ func (p *page) headerLayout(e *env.Env, snapshot state.State) layout.Widget {
 			return dimensions
 		}
 	}
-	title := greeting(e.Now.Hour(), accountName(snapshot))
+	title := homeTitle(e.Now.Hour(), snapshot, systemLogin)
 	return func(gtx layout.Context) layout.Dimensions {
 		return p.header.Layout(gtx, e, title, proof, trailing)
 	}
+}
+
+// homeTitle greets the account by name or, signed in without one, the person at
+// this computer by login.
+func homeTitle(hour int, snapshot state.State, login func() string) string {
+	name := accountName(snapshot)
+	if providerSignedIn(snapshot) && strings.TrimSpace(stringValue(name)) == "" {
+		name = new(login())
+	}
+	return greeting(hour, name)
 }
 
 func greeting(hour int, name *string) string {
@@ -265,6 +277,15 @@ func greeting(hour int, name *string) string {
 	}
 	return text
 }
+
+// systemLogin is the login on this computer, not the full name beside it.
+var systemLogin = sync.OnceValue(func() string {
+	current, err := user.Current()
+	if err != nil {
+		return ""
+	}
+	return current.Username
+})
 
 func accountName(snapshot state.State) *string {
 	switch snapshot.Provider {

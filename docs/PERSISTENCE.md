@@ -114,6 +114,7 @@ Provider packages may add an auth/session key only through `provider.KV`; such a
 | `covers/playlists/*.{jpg,jpeg,png}` | `0600`, durable | Validated custom playlist artwork, named from a playlist-ID digest. |
 | `covers/*` | private, durable | Local scanner sidecar or extracted artwork. Cache clearing never removes it. |
 | `spotify/credentials.json` | `0600`, durable | Librespot reusable credentials. |
+| `spotify/name.json` | `0600`, durable | The account's display name and the ID it belongs to, for when Spotify does not answer at start. Sign out deletes it. |
 | `spotify/device.id` | `0600`, durable | Stable Spotify device identity, 40 hex characters; a 1.x UUID is replaced by its SHA-1. |
 | `spotify/player/` | `0700`, durable | Profile of the Chromium that runs Spotify's own player: its Spotify session, Widevine and a 32 MB cache. Sign out deletes it. |
 | `spotify/keys-refused` | `0600`, durable marker | Spotify refused this account audio keys, so its player opens with the window. Removed when a key works again, or at sign out. |
