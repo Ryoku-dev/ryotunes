@@ -209,6 +209,13 @@ func New(ctx context.Context, bootstrapLog *slog.Logger) (_ *App, err error) {
 	a.background.Add(1)
 	go func() {
 		defer a.background.Done()
+		if err := a.Tidal.RefreshProfile(appCtx); err != nil && !errors.Is(err, context.Canceled) {
+			log.Warn("TIDAL display name was not read", "error", err)
+		}
+	}()
+	a.background.Add(1)
+	go func() {
+		defer a.background.Done()
 		a.restoreBrowserSessions(appCtx)
 		a.Queue.RestoreAutoplayMetadata(a.YouTube.QueueMetadata)
 		a.followLikes(appCtx)

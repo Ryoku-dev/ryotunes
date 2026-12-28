@@ -5,9 +5,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -431,6 +433,75 @@ func TestTidalRenewedTokenRefusedIsNotRefreshedOnEveryCall(t *testing.T) {
 	}
 }
 
+func TestTidalRefreshProfileReadsTheDisplayName(t *testing.T) {
+	refresh, username := "refresh", "mirasongs@example.com"
+	for _, test := range []struct {
+		name      string
+		profile   string
+		profileOK bool
+		user      string
+		want      string
+		emitted   bool
+	}{
+		{"profile name wins", `{"userId":42,"name":"Nova"}`, true, `{"profileName":"Old"}`, "Nova", true},
+		{"v1 profile name is the fallback", `{}`, true, `{"profileName":"Mira"}`, "Mira", true},
+		{"email username when nothing is set", `{"userId":42,"name":null}`, true, `{"profileName":null}`, "mirasongs", false},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			events := make(chan model.TidalAuthEvent, 4)
+			sink := bus.SinkFunc(func(event string, data any) {
+				if event == protocol.EventTidalAuth {
+					events <- data.(model.TidalAuthEvent)
+				}
+			})
+			kv := baseprovider.MapKV{}
+			client, err := New(Options{
+				KV: kv, Bus: sink,
+				HTTPClient: &http.Client{Transport: tidalAuthRoundTrip(func(request *http.Request) (*http.Response, error) {
+					body, code := "", http.StatusNotFound
+					switch {
+					case strings.HasSuffix(request.URL.Path, "/v2/profiles/42") && test.profileOK:
+						body, code = test.profile, http.StatusOK
+					case strings.HasSuffix(request.URL.Path, "/users/42"):
+						body, code = test.user, http.StatusOK
+					}
+					return &http.Response{StatusCode: code, Header: make(http.Header), Body: io.NopCloser(strings.NewReader(body))}, nil
+				})},
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			client.auth = &Auth{AccessToken: "token", RefreshToken: &refresh, ExpiresAt: time.Now().Add(time.Hour).Unix(), UserID: 42, CountryCode: "AU", Entitlement: "hires", Username: &username}
+			if err := client.RefreshProfile(context.Background()); err != nil {
+				t.Fatal(err)
+			}
+			status := client.Status()
+			if status.Name == nil || *status.Name != test.want {
+				t.Fatalf("status name = %v, want %q", status.Name, test.want)
+			}
+			if !test.emitted {
+				select {
+				case event := <-events:
+					t.Fatalf("unexpected event = %+v", event)
+				default:
+				}
+				return
+			}
+			if want := `"profile_name":"` + test.want + `"`; !strings.Contains(kv["tidal_auth"], want) {
+				t.Fatalf("stored auth did not keep %s: %s", want, kv["tidal_auth"])
+			}
+			select {
+			case event := <-events:
+				if event.State != "signed_in" || event.Name == nil || *event.Name != test.want {
+					t.Fatalf("event = %+v, want signed_in name %q", event, test.want)
+				}
+			default:
+				t.Fatal("no signed_in event was emitted for the new name")
+			}
+		})
+	}
+}
+
 func TestHiResSignInTakesTheLastAddress(t *testing.T) {
 	refresh := "refresh"
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -467,5 +538,39 @@ func TestHiResSignInTakesTheLastAddress(t *testing.T) {
 	}
 	if status := provider.Status(); !status.SignedIn || status.Quality == nil || *status.Quality != "HI_RES_LOSSLESS" {
 		t.Fatalf("status = %+v", status)
+	}
+}
+
+func TestTidalDisplayName(t *testing.T) {
+	t.Parallel()
+	profile, email, handle := "Mira", "mirasongs@example.com", "mirasongs"
+	for _, test := range []struct {
+		name              string
+		profile, username *string
+		want              string
+	}{
+		{"profile name wins", &profile, &email, "Mira"},
+		{"email username loses its domain", nil, &email, "mirasongs"},
+		{"plain username is kept", nil, &handle, "mirasongs"},
+		{"blank profile name falls back", new(string), &email, "mirasongs"},
+		{"nothing to show", nil, nil, ""},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			got := displayName(test.profile, test.username)
+			if test.want == "" {
+				if got != nil {
+					t.Fatalf("displayName = %q, want nil", *got)
+				}
+				return
+			}
+			if got == nil || *got != test.want {
+				t.Fatalf("displayName = %v, want %q", got, test.want)
+			}
+		})
+	}
+	refresh := "refresh"
+	client := &Provider{auth: &Auth{Username: &email, RefreshToken: &refresh, ExpiresAt: time.Now().Add(time.Hour).Unix()}}
+	if status := client.Status(); !status.SignedIn || status.Name == nil || *status.Name != "mirasongs" {
+		t.Fatalf("status = %#v, want the name mirasongs", status)
 	}
 }

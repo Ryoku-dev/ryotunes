@@ -144,13 +144,30 @@ func (p *Provider) Status() model.TidalStatus {
 		return status
 	}
 	status.SignedIn = true
-	status.Name = p.auth.ProfileName
-	if status.Name == nil {
-		status.Name = p.auth.Username
-	}
+	status.Name = displayName(p.auth.ProfileName, p.auth.Username)
 	quality := ceilingForEntitlement(p.auth.Entitlement).String()
 	status.Quality = &quality
 	return status
+}
+
+// displayName is the name a client greets the account by: the profile name
+// when TIDAL has one, else the username. An account made with an email address
+// carries that address as its username, so its domain is left off.
+func displayName(profileName, username *string) *string {
+	if profileName != nil && strings.TrimSpace(*profileName) != "" {
+		return profileName
+	}
+	if username == nil {
+		return nil
+	}
+	name := strings.TrimSpace(*username)
+	if at := strings.LastIndex(name, "@"); at > 0 {
+		name = name[:at]
+	}
+	if name == "" {
+		return nil
+	}
+	return &name
 }
 
 // SetCredentials applies non-nil credential overrides and persists the resulting set.
@@ -380,12 +397,7 @@ func (p *Provider) completeSignIn(ctx context.Context, auth Auth, epoch uint64) 
 		return fmt.Errorf("TIDAL did not return a reusable session")
 	}
 	if auth.UserID != 0 {
-		var profile struct {
-			ProfileName *string `json:"profileName"`
-		}
-		if p.profile(ctx, auth, &profile) == nil {
-			auth.ProfileName = profile.ProfileName
-		}
+		auth.ProfileName = p.readProfileName(ctx, auth, nil)
 	}
 	p.mu.Lock()
 	if p.epoch != epoch {
@@ -398,10 +410,7 @@ func (p *Provider) completeSignIn(ctx context.Context, auth Auth, epoch uint64) 
 	}
 	p.auth = &auth
 	p.mu.Unlock()
-	name := auth.ProfileName
-	if name == nil {
-		name = auth.Username
-	}
+	name := displayName(auth.ProfileName, auth.Username)
 	quality := ceilingForEntitlement(auth.Entitlement).String()
 	p.bus.Emit(protocol.EventTidalAuth, model.TidalAuthEvent{State: "signed_in", Name: name, Quality: &quality})
 	return nil
@@ -424,6 +433,80 @@ func (p *Provider) profile(ctx context.Context, auth Auth, out any) error {
 		return fmt.Errorf("TIDAL answered %d for profile", resp.StatusCode)
 	}
 	return json.NewDecoder(resp.Body).Decode(out)
+}
+
+// profileV2 reads the account's TIDAL profile, where the display name its apps
+// show lives; the v1 user only carries a profile name on accounts that set
+// one.
+func (p *Provider) profileV2(ctx context.Context, auth Auth, out any) error {
+	endpoint := fmt.Sprintf("%s/v2/profiles/%d", strings.TrimSuffix(p.apiBase, "/v1"), auth.UserID)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Authorization", "Bearer "+auth.AccessToken)
+	req.Header.Set("User-Agent", p.userAgent)
+	resp, err := p.http.Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return fmt.Errorf("TIDAL answered %d for profile", resp.StatusCode)
+	}
+	return json.NewDecoder(resp.Body).Decode(out)
+}
+
+// readProfileName is the account's display name: the name on its TIDAL
+// profile, else the v1 profile name, else the name already stored.
+func (p *Provider) readProfileName(ctx context.Context, auth Auth, prior *string) *string {
+	var profile struct {
+		Name *string `json:"name"`
+	}
+	if p.profileV2(ctx, auth, &profile) == nil && profile.Name != nil && strings.TrimSpace(*profile.Name) != "" {
+		return profile.Name
+	}
+	var user struct {
+		ProfileName *string `json:"profileName"`
+	}
+	if p.profile(ctx, auth, &user) == nil && user.ProfileName != nil && strings.TrimSpace(*user.ProfileName) != "" {
+		return user.ProfileName
+	}
+	return prior
+}
+
+// RefreshProfile reads the account's display name from TIDAL and stores it, so
+// a name changed in TIDAL's apps shows without signing in again. A signed-out
+// provider does nothing.
+func (p *Provider) RefreshProfile(ctx context.Context) error {
+	auth, err := p.ensureFresh(ctx)
+	if err != nil {
+		if errors.Is(err, baseprovider.ErrSignInRequired) {
+			return nil
+		}
+		return err
+	}
+	if auth.UserID == 0 {
+		return nil
+	}
+	name := p.readProfileName(ctx, auth, auth.ProfileName)
+	if name == nil || (auth.ProfileName != nil && *auth.ProfileName == *name) {
+		return nil
+	}
+	p.mu.Lock()
+	if p.auth == nil || p.auth.UserID != auth.UserID {
+		p.mu.Unlock()
+		return nil
+	}
+	p.auth.ProfileName = name
+	updated := *p.auth
+	p.mu.Unlock()
+	if err := p.persistAuth(updated); err != nil {
+		return err
+	}
+	quality := ceilingForEntitlement(updated.Entitlement).String()
+	p.bus.Emit(protocol.EventTidalAuth, model.TidalAuthEvent{State: "signed_in", Name: displayName(updated.ProfileName, updated.Username), Quality: &quality})
+	return nil
 }
 
 func (p *Provider) signInEpoch(epoch uint64) bool {
