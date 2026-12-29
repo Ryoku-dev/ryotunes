@@ -74,18 +74,22 @@ func (sidebar *Sidebar) LibraryPlaylists(snapshot state.State) []model.BrowseIte
 	return sidebar.playlists
 }
 
+// sidebarLikedPlaylist is the provider's liked list the Liked songs leaf counts, or ""
+// for a provider that has none. A provider the snapshot has not named yet (the first
+// frame before the daemon answers) is not YouTube: asking for YouTube's VLLM then
+// fails on a signed-out account and toasts a load failure over a launch that is fine.
 func sidebarLikedPlaylist(provider model.Provider) string {
 	switch provider {
+	case model.ProviderYouTube:
+		return "VLLM"
 	case model.ProviderSpotify:
 		return "spotify:playlist:liked"
 	case model.ProviderTidal:
 		return model.TidalLikedPlaylistID
 	case model.ProviderLocal:
 		return model.LocalLikedPlaylistID
-	case model.ProviderSoundCloud, model.ProviderRadio:
-		return ""
 	default:
-		return "VLLM"
+		return ""
 	}
 }
 
@@ -101,6 +105,11 @@ func (sidebar *Sidebar) finishLoad(e *env.Env, request uint64, err error) {
 
 func (sidebar *Sidebar) refresh(e *env.Env, snapshot state.State) {
 	if sidebar.loading {
+		return
+	}
+	if snapshot.Provider == "" {
+		// no snapshot has named a provider yet: there is no library to ask for, and
+		// the layout asks again on the frame the snapshot lands
 		return
 	}
 	signedIn := providerSignedIn(snapshot, snapshot.Provider)

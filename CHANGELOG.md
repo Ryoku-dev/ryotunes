@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Starting Ryotunes no longer says your playlists did not load when they are fine.
 - TIDAL greets you by the name you set there, not by your e-mail address.
 - A heart on a TIDAL song reaches your TIDAL account, and Liked Songs follows at once.
 - TIDAL songs you liked before stay in this computer's Liked songs. Their heart is empty until you press it again, and that likes them on TIDAL too.
