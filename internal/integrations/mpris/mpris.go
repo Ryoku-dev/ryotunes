@@ -112,6 +112,10 @@ func New(ctx context.Context, controller Controller, log *slog.Logger) (*Service
 		return nil, fmt.Errorf("mpris: export properties: %w", err)
 	}
 	s.props = props
+	if err := conn.Export(&properties{Properties: props, service: s}, objectPath, "org.freedesktop.DBus.Properties"); err != nil {
+		s.Close()
+		return nil, fmt.Errorf("mpris: export properties: %w", err)
+	}
 	node := &introspect.Node{
 		Name: string(objectPath),
 		Interfaces: []introspect.Interface{
@@ -135,13 +139,51 @@ func New(ctx context.Context, controller Controller, log *slog.Logger) (*Service
 	return s, nil
 }
 
-func (s *Service) propertySpec() prop.Map {
-	failed := func(err error) *dbus.Error {
-		if err == nil {
-			return nil
-		}
-		return dbus.MakeFailedError(err)
+// properties answers Set for what the queue owns. prop holds its lock while a
+// callback runs, and the queue announces a change before its setter returns, so
+// a callback there would have Update wait for that lock for good.
+type properties struct {
+	*prop.Properties
+	service *Service
+}
+
+// Set hands the value to the player; Update then publishes what it became.
+func (p *properties) Set(iface, name string, value dbus.Variant) *dbus.Error {
+	if iface != playerInterface {
+		return p.Properties.Set(iface, name, value)
 	}
+	controller := p.service.controller
+	switch name {
+	case "LoopStatus":
+		status, ok := value.Value().(string)
+		if !ok {
+			return prop.ErrInvalidArg
+		}
+		mode, ok := loopMode(status)
+		if !ok {
+			return dbus.NewError("org.freedesktop.DBus.Error.InvalidArgs", []any{"LoopStatus must be None, Track, or Playlist"})
+		}
+		return dbusError(controller.SetLoopStatus(mode))
+	case "Shuffle":
+		shuffle, ok := value.Value().(bool)
+		if !ok {
+			return prop.ErrInvalidArg
+		}
+		return dbusError(controller.SetShuffle(shuffle))
+	case "Volume":
+		volume, ok := value.Value().(float64)
+		if !ok {
+			return prop.ErrInvalidArg
+		}
+		if volume < 0 {
+			return dbus.NewError("org.freedesktop.DBus.Error.InvalidArgs", []any{"Volume must not be negative"})
+		}
+		return dbusError(controller.SetVolume(int(volume*100 + 0.5)))
+	}
+	return p.Properties.Set(iface, name, value)
+}
+
+func (s *Service) propertySpec() prop.Map {
 	return prop.Map{
 		rootInterface: {
 			"CanQuit":             {Value: true, Emit: prop.EmitConst},
@@ -156,30 +198,16 @@ func (s *Service) propertySpec() prop.Map {
 		},
 		playerInterface: {
 			"PlaybackStatus": {Value: "Stopped", Emit: prop.EmitTrue},
-			"LoopStatus": {Value: "None", Writable: true, Emit: prop.EmitTrue, Callback: func(c *prop.Change) *dbus.Error {
-				mode, ok := loopMode(c.Value.(string))
-				if !ok {
-					return dbus.NewError("org.freedesktop.DBus.Error.InvalidArgs", []any{"LoopStatus must be None, Track, or Playlist"})
-				}
-				return failed(s.controller.SetLoopStatus(mode))
-			}},
+			"LoopStatus":     {Value: "None", Writable: true, Emit: prop.EmitTrue},
 			"Rate": {Value: float64(1), Writable: true, Emit: prop.EmitTrue, Callback: func(c *prop.Change) *dbus.Error {
 				if c.Value.(float64) != 1 {
 					return dbus.NewError("org.freedesktop.DBus.Error.InvalidArgs", []any{"Ryotunes supports only rate 1.0"})
 				}
 				return nil
 			}},
-			"Shuffle": {Value: false, Writable: true, Emit: prop.EmitTrue, Callback: func(c *prop.Change) *dbus.Error {
-				return failed(s.controller.SetShuffle(c.Value.(bool)))
-			}},
-			"Metadata": {Value: map[string]dbus.Variant{}, Emit: prop.EmitTrue},
-			"Volume": {Value: float64(1), Writable: true, Emit: prop.EmitTrue, Callback: func(c *prop.Change) *dbus.Error {
-				volume := c.Value.(float64)
-				if volume < 0 {
-					return dbus.NewError("org.freedesktop.DBus.Error.InvalidArgs", []any{"Volume must not be negative"})
-				}
-				return failed(s.controller.SetVolume(int(volume*100 + 0.5)))
-			}},
+			"Shuffle":       {Value: false, Writable: true, Emit: prop.EmitTrue},
+			"Metadata":      {Value: map[string]dbus.Variant{}, Emit: prop.EmitTrue},
+			"Volume":        {Value: float64(1), Writable: true, Emit: prop.EmitTrue},
 			"Position":      {Value: int64(0), Emit: prop.EmitFalse},
 			"MinimumRate":   {Value: float64(1), Emit: prop.EmitConst},
 			"MaximumRate":   {Value: float64(1), Emit: prop.EmitConst},

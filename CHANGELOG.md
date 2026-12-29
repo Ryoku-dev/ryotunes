@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Ryotunes no longer freezes for good when the desktop or a media key tool sets its volume, shuffle or repeat. It stopped answering, and had to be killed when it was asked to quit.
 - TIDAL greets you by the name you set there, not by your e-mail address.
 - A heart on a TIDAL song reaches your TIDAL account, and Liked Songs follows at once.
 - TIDAL songs you liked before stay in this computer's Liked songs. Their heart is empty until you press it again, and that likes them on TIDAL too.
