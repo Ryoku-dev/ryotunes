@@ -16,7 +16,13 @@ import (
 	"github.com/ryoku-dev/ryotunes/internal/model"
 )
 
-var bandLabels = []string{"Low", "Mid", "High"}
+func bandLabels() []string {
+	return []string{
+		look.SpatialBandLabel(model.BandLow),
+		look.SpatialBandLabel(model.BandMid),
+		look.SpatialBandLabel(model.BandHigh),
+	}
+}
 
 // Page is the retained 2D spatial page.
 type Page struct {
@@ -88,7 +94,7 @@ func New(route env.Route) env.Page {
 	return &Page{
 		route:   route,
 		band:    model.BandLow,
-		bandSeg: kit.Segmented{Labels: i18n.Words(bandLabels)},
+		bandSeg: kit.Segmented{Labels: bandLabels()},
 	}
 }
 

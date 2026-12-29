@@ -424,7 +424,7 @@ func (p *Page) layoutFaders(gtx layout.Context, e *env.Env) layout.Dimensions {
 			return layout.Dimensions{}
 		}
 		return layout.Inset{Top: unit.Dp(13)}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-			p.bandSeg.Labels = i18n.Words(bandLabels)
+			p.bandSeg.Labels = bandLabels()
 			p.bandSeg.Selected = int(p.rootBand()) - int(model.BandLow)
 			dimensions := centeredWidth(300, func(gtx layout.Context) layout.Dimensions {
 				return p.bandSeg.Layout(gtx, e.Th.Theme)

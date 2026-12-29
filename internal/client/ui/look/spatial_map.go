@@ -104,11 +104,11 @@ func FormatDepth(depth float64) string {
 func SpatialBandLabel(band model.SpatialBand) string {
 	switch band {
 	case model.BandLow:
-		return i18n.Word("Low")
+		return i18n.T("Low\u0004band")
 	case model.BandMid:
-		return i18n.Word("Mid")
+		return i18n.T("Mid\u0004band")
 	case model.BandHigh:
-		return i18n.Word("High")
+		return i18n.T("High\u0004band")
 	default:
 		return ""
 	}
