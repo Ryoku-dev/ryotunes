@@ -131,7 +131,7 @@ func (s *uiShell) layout(gtx layout.Context, e *env.Env, widthDP float32) layout
 		return s.layoutContent(gtx, e)
 	})
 	if panelWidth > 0 && !e.Nav.NowPlaying() {
-		opacity := paint.PushOpacity(gtx.Ops, panelProgress)
+		opacity := look.PushOpacity(gtx.Ops, panelProgress)
 		s.layoutPane(gtx, e, &s.panelLight, panelRect, paneTop, paneBottom, func(gtx layout.Context) layout.Dimensions {
 			return s.rightPanel.Layout(gtx, e)
 		})

@@ -191,7 +191,7 @@ func (a *ArtView) Layout(gtx layout.Context, th *Theme, cache *art.Cache, url st
 	var dimensions layout.Dimensions
 	if a.reveal && !th.Engraved() {
 		Art(gtx, th, cache, a.previous, size, shape)
-		incoming := paint.PushOpacity(gtx.Ops, progress)
+		incoming := PushOpacity(gtx.Ops, progress)
 		dimensions = Art(gtx, th, cache, a.current, size, shape)
 		incoming.Pop()
 	} else if a.reveal {
@@ -213,7 +213,7 @@ func (a *ArtView) Layout(gtx layout.Context, th *Theme, cache *art.Cache, url st
 		}
 	} else {
 		drawArtPlaceholder(gtx, th, size, shape)
-		incoming := paint.PushOpacity(gtx.Ops, progress)
+		incoming := PushOpacity(gtx.Ops, progress)
 		dimensions = Art(gtx, th, cache, a.current, size, shape)
 		incoming.Pop()
 	}

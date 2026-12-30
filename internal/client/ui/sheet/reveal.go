@@ -5,7 +5,6 @@ import (
 
 	"gioui.org/layout"
 	"gioui.org/op"
-	"gioui.org/op/paint"
 	"gioui.org/unit"
 
 	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/anim"
@@ -48,7 +47,7 @@ func (r *Reveal) Group(gtx layout.Context, th *look.Theme, order int, w layout.W
 	if opacity >= 1 && offset == 0 {
 		return w(gtx)
 	}
-	fade := paint.PushOpacity(gtx.Ops, opacity)
+	fade := look.PushOpacity(gtx.Ops, opacity)
 	rise := op.Offset(image.Pt(0, int(offset+.5))).Push(gtx.Ops)
 	dimensions := w(gtx)
 	rise.Pop()

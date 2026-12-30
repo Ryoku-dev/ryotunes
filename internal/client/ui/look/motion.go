@@ -12,7 +12,6 @@ import (
 	"gioui.org/layout"
 	"gioui.org/op"
 	"gioui.org/op/clip"
-	"gioui.org/op/paint"
 	"gioui.org/unit"
 	"gioui.org/widget"
 
@@ -89,7 +88,7 @@ func addFadedOffset(ops *op.Ops, call op.CallOp, alpha float32, offset image.Poi
 	if alpha <= 0 {
 		return
 	}
-	opacity := paint.PushOpacity(ops, min(alpha, 1))
+	opacity := PushOpacity(ops, min(alpha, 1))
 	move := op.Offset(offset).Push(ops)
 	call.Add(ops)
 	move.Pop()
@@ -163,7 +162,7 @@ func drawMorphIcon(gtx layout.Context, th *Theme, icon *widget.Icon, ink color.N
 	}
 	child := gtx
 	child.Constraints = layout.Exact(dimensions.Size)
-	opacity := paint.PushOpacity(gtx.Ops, min(alpha, 1))
+	opacity := PushOpacity(gtx.Ops, min(alpha, 1))
 	centre := f32.Pt(float32(size)/2, float32(size)/2)
 	transform := op.Affine(f32.AffineId().Scale(centre, f32.Pt(scale, scale))).Push(gtx.Ops)
 	kit.IconIn(th.Theme, icon).Layout(child, ink)

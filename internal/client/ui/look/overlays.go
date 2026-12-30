@@ -388,7 +388,7 @@ func (overlays *Overlays) layoutEntry(gtx layout.Context, theme *Theme, entry *o
 	}
 
 	offset := op.Offset(position).Push(gtx.Ops)
-	opacity := paint.PushOpacity(gtx.Ops, progress)
+	opacity := PushOpacity(gtx.Ops, progress)
 	bounds := image.Rectangle{Max: dimensions.Size}
 	entry.rect = image.Rectangle{Min: position, Max: position.Add(dimensions.Size)}
 	switch {

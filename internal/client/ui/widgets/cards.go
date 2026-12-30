@@ -9,7 +9,6 @@ import (
 	"gioui.org/layout"
 	"gioui.org/op"
 	"gioui.org/op/clip"
-	"gioui.org/op/paint"
 	"gioui.org/unit"
 
 	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/kit"
@@ -184,7 +183,7 @@ func (c *Card) playPlate(gtx layout.Context, e *env.Env, reveal float32) layout.
 	hover, press := c.playWash.Update(gtx, e.Th, hot, c.play.Pressed() || c.PlayPreview == kit.StatePressed)
 	pixels := gtx.Dp(40)
 	gtx.Constraints = layout.Exact(image.Pt(pixels, pixels))
-	opacity := paint.PushOpacity(gtx.Ops, reveal)
+	opacity := look.PushOpacity(gtx.Ops, reveal)
 	dims := c.play.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 		return playPlateLayout(gtx, e.Th, pixels, hover, press, 20)
 	})
@@ -518,7 +517,7 @@ func (q *QuickTile) Layout(gtx layout.Context, e *env.Env, item model.BrowseItem
 			children = append(children,
 				layout.Rigid(layout.Spacer{Width: unit.Dp(12)}.Layout),
 				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-					opacity := paint.PushOpacity(gtx.Ops, hover)
+					opacity := look.PushOpacity(gtx.Ops, hover)
 					playHover, playPress := q.playWash.Update(gtx, e.Th, q.play.Hovered(), q.play.Pressed())
 					dims := q.play.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 						pixels := gtx.Dp(32)

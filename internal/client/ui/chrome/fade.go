@@ -6,7 +6,6 @@ import (
 	"gioui.org/layout"
 	"gioui.org/op"
 	"gioui.org/op/clip"
-	"gioui.org/op/paint"
 	"gioui.org/unit"
 
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/look"
@@ -41,7 +40,7 @@ func fadeEdges(gtx layout.Context, scroll *look.Scroller, list layout.Widget) la
 		}
 		area := clip.Rect(image.Rect(-spill, top, width+spill, bottom)).Push(gtx.Ops)
 		if alpha < 1 {
-			opacity := paint.PushOpacity(gtx.Ops, alpha)
+			opacity := look.PushOpacity(gtx.Ops, alpha)
 			call.Add(gtx.Ops)
 			opacity.Pop()
 		} else {

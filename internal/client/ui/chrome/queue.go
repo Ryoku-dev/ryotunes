@@ -748,7 +748,7 @@ func (queue *Queue) layoutRow(gtx layout.Context, e *env.Env, entry queueEntry) 
 	if item.drag.active {
 		alpha = .45
 	}
-	opacity := paint.PushOpacity(gtx.Ops, alpha)
+	opacity := look.PushOpacity(gtx.Ops, alpha)
 	lean := item.wash.Lean(gtx)
 	leanOffset := op.Offset(image.Pt(lean, 0)).Push(gtx.Ops)
 	dims := item.click.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
@@ -853,7 +853,7 @@ func (queue *Queue) layoutLead(gtx layout.Context, e *env.Env, item *queueRowSta
 		grip = 1
 	}
 	if grip < 1 {
-		alpha := paint.PushOpacity(gtx.Ops, 1-grip)
+		alpha := look.PushOpacity(gtx.Ops, 1-grip)
 		numeral := gtx
 		numeral.Constraints.Min = image.Point{}
 		record := op.Record(gtx.Ops)
@@ -958,7 +958,7 @@ func (drag *queueDrag) input(gtx layout.Context, size image.Point) {
 func drawQueueDragPreview(gtx layout.Context, e *env.Env, track model.Track, size, offset image.Point) {
 	record := op.Record(gtx.Ops)
 	move := op.Offset(offset).Push(gtx.Ops)
-	opacity := paint.PushOpacity(gtx.Ops, .94)
+	opacity := look.PushOpacity(gtx.Ops, .94)
 	look.FillPart(gtx, e.Th, image.Rectangle{Max: size}, gtx.Dp(queueRowCut), e.Th.Spec().Corner.Row, e.Th.Planes().Pane)
 	gtx = gtx.Disabled()
 	gtx.Constraints = layout.Exact(size)

@@ -388,7 +388,7 @@ func (visualizer *Visualizer) drawStyle(gtx layout.Context, th *Theme, kind stat
 		return
 	}
 	style = pulsedVisualizerStyle(style, visualizer.kick)
-	opacity := paint.PushOpacity(gtx.Ops, min(alpha, 1))
+	opacity := PushOpacity(gtx.Ops, min(alpha, 1))
 	switch effectiveVisualizerStyle(kind, style) {
 	case state.VisualizerCurve:
 		visualizer.drawCurve(gtx, style)

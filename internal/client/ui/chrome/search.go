@@ -512,7 +512,7 @@ func (search *topSearch) layoutOverlay(gtx layout.Context, e *env.Env, entries [
 		target = image.Rect(gtx.Dp(4), top, width-gtx.Dp(4), top+hitHeight)
 	}
 
-	opacity := paint.PushOpacity(gtx.Ops, fade)
+	opacity := look.PushOpacity(gtx.Ops, fade)
 	search.wash.Layout(gtx, th, target, kind, cut)
 	for index, hit := range entries {
 		if index >= len(search.rows) {

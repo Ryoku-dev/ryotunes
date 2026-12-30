@@ -5,7 +5,6 @@ import (
 
 	"gioui.org/layout"
 	"gioui.org/op"
-	"gioui.org/op/paint"
 
 	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/anim"
 )
@@ -34,7 +33,7 @@ func (p *PageRise) Layout(gtx layout.Context, key string, w layout.Widget) layou
 	if opacity >= 1 && offset == 0 {
 		return w(gtx)
 	}
-	fade := paint.PushOpacity(gtx.Ops, opacity)
+	fade := PushOpacity(gtx.Ops, opacity)
 	shift := op.Offset(image.Pt(round32(offset), 0)).Push(gtx.Ops)
 	dimensions := w(gtx)
 	shift.Pop()

@@ -8,7 +8,6 @@ import (
 	"gioui.org/layout"
 	"gioui.org/op"
 	"gioui.org/op/clip"
-	"gioui.org/op/paint"
 	"gioui.org/unit"
 
 	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/anim"
@@ -263,7 +262,7 @@ func (r *settingRow) Layout(gtx layout.Context, th *look.Theme) layout.Dimension
 			resetY = gap + controlY + (controlDims.Size.Y-resetSize)/2
 		}
 		offset := op.Offset(image.Pt(controlX-resetGap-resetSize, resetY)).Push(gtx.Ops)
-		fade := paint.PushOpacity(gtx.Ops, show)
+		fade := look.PushOpacity(gtx.Ops, show)
 		resetGTX := gtx
 		resetGTX.Constraints = layout.Exact(image.Pt(resetSize, resetSize))
 		if show <= 0 {

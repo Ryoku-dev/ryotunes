@@ -333,7 +333,7 @@ func (r *reel) stack(gtx layout.Context, th *look.Theme, since time.Duration, li
 			progress := storyProgress(th, since, step)
 			rise := float32(gtx.Dp(storyRise)) * (1 - progress)
 			stack := op.Affine(f32.AffineId().Offset(f32.Pt(0, rise))).Push(gtx.Ops)
-			opacity := paint.PushOpacity(gtx.Ops, progress)
+			opacity := look.PushOpacity(gtx.Ops, progress)
 			dims := child(gtx)
 			opacity.Pop()
 			stack.Pop()

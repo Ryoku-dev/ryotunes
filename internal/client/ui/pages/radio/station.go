@@ -7,7 +7,6 @@ import (
 	"strings"
 
 	"gioui.org/layout"
-	"gioui.org/op/paint"
 	"gioui.org/unit"
 
 	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/kit"
@@ -107,7 +106,7 @@ func (t *stationTile) layout(gtx layout.Context, e *env.Env, page *Page, station
 								if favourite {
 									alpha = 1
 								}
-								opacity := paint.PushOpacity(gtx.Ops, alpha)
+								opacity := look.PushOpacity(gtx.Ops, alpha)
 								gtx.Constraints = layout.Exact(image.Pt(gtx.Dp(32), gtx.Dp(32)))
 								dims := t.favourite.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 									return layout.Center.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
