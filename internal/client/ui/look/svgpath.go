@@ -226,7 +226,7 @@ func (geometry *svgGeometry) add(operation svgOperation) {
 	}
 }
 
-func buildSVGPath(_ *op.Ops, data string, source f32.Point, size image.Point) (clip.PathSpec, svgGeometry, error) {
+func buildSVGPath(data string, source f32.Point, size image.Point) (clip.PathSpec, svgGeometry, error) {
 	geometry, err := cachedSVGPath(data)
 	if err != nil {
 		return clip.PathSpec{}, geometry, err

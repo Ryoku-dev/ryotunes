@@ -126,7 +126,6 @@ func (q *Queue) persistStateLocked() {
 	fp := fingerprint(saved)
 	writeBlob := fp != q.lastBlobFP
 	q.lastBlobFP, saved.Fingerprint = fp, fp
-	q.ratingUnsaved = false
 	index := q.savedIndexLocked()
 	q.mu.Unlock()
 	if writeBlob {
@@ -295,9 +294,6 @@ func (q *Queue) emitChanged() {
 // SetRating records a rating the account just confirmed on every queued row of
 // that track, so the queue and now playing carry it from then on. It emits
 // nothing; the daemon announces the rating itself.
-//
-// shortcut: saved with the next queue edit or on quit, not now, because that
-// rewrites every row; a crash before then restores the old rating.
 func (q *Queue) SetRating(videoID string, rating model.Rating) {
 	if videoID == "" {
 		return
@@ -305,8 +301,10 @@ func (q *Queue) SetRating(videoID string, rating model.Rating) {
 	q.mu.Lock()
 	changed := setRating(q.state.items, videoID, rating)
 	changed = setRating(q.state.shuffleOrig, videoID, rating) || changed
-	q.ratingUnsaved = q.ratingUnsaved || changed
 	q.mu.Unlock()
+	if changed {
+		q.persistState()
+	}
 }
 
 func setRating(items []model.Track, videoID string, rating model.Rating) bool {

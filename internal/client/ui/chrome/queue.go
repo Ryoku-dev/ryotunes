@@ -86,6 +86,10 @@ type queueRowState struct {
 	children    [7]layout.FlexChild
 }
 
+// removed ends a sent removal once the daemon has answered it: the row's key
+// may now name the next copy of the song.
+func (item *queueRowState) removed() { item.removing, item.removeSent = false, false }
+
 type queueDrag struct {
 	tag             struct{}
 	pressed, active bool
@@ -575,10 +579,6 @@ func (queue *Queue) buildEntries(gtx layout.Context, th *look.Theme, notch time.
 	appendGroup(nextTitle, groups.NextIn)
 	appendGroup("Recommended", groups.Recommended)
 	for key, item := range queue.items {
-		// the daemon has answered a sent removal: this key may now name another row
-		if item.removeSent {
-			item.removing, item.removeSent = false, false
-		}
 		if item.lastSeen != queue.build && !item.removing {
 			delete(queue.items, key)
 		}
@@ -702,7 +702,12 @@ func (queue *Queue) layoutRow(gtx layout.Context, e *env.Env, entry queueEntry) 
 		progress := item.removal.Value(gtx)
 		if progress <= 0.001 && !item.removeSent {
 			item.removeSent = true
-			callVoid(e, protocol.MethodRemoveFromQueue, protocol.IndexParams{Index: row.Index})
+			act.Call[protocol.Null](e, protocol.MethodRemoveFromQueue, protocol.IndexParams{Index: row.Index}, func(_ protocol.Null, err error) {
+				item.removed()
+				if err != nil && e.Toast != nil {
+					e.Toast(err.Error(), env.ToastError)
+				}
+			})
 		}
 		rowHeight = int(float32(rowHeight) * progress)
 		if rowHeight <= 0 {

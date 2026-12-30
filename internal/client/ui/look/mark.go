@@ -30,11 +30,11 @@ func RyokuMark(size unit.Dp, ink color.NRGBA) layout.Widget {
 		height := (pixels*ryokuMarkHeight + ryokuMarkWidth/2) / ryokuMarkWidth
 		offset := op.Offset(image.Pt(0, (pixels-height)/2)).Push(gtx.Ops)
 		bounds := image.Pt(pixels, height)
-		bone, _, boneErr := buildSVGPath(gtx.Ops, ryokuMarkBonePath, ryokuMarkViewBox, bounds)
+		bone, _, boneErr := buildSVGPath(ryokuMarkBonePath, ryokuMarkViewBox, bounds)
 		if boneErr == nil {
 			paint.FillShape(gtx.Ops, ink, clip.Outline{Path: bone}.Op())
 		}
-		tip, _, tipErr := buildSVGPath(gtx.Ops, ryokuMarkTipPath, ryokuMarkViewBox, bounds)
+		tip, _, tipErr := buildSVGPath(ryokuMarkTipPath, ryokuMarkViewBox, bounds)
 		if tipErr == nil {
 			paint.FillShape(gtx.Ops, RyokuOrange, clip.Outline{Path: tip}.Op())
 		}

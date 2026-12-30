@@ -351,8 +351,8 @@ func TestQueueDragScrollsToOffscreenSections(t *testing.T) {
 	}
 }
 
-// Rows are told apart by song and copy number, so once a removal is sent its
-// state must not hide the row that takes over the number.
+// Rows are told apart by song and copy number: a sent removal stays hidden until
+// the daemon answers, and must not then hide the row that takes over the number.
 func TestASentRemovalDoesNotHideTheNextCopy(t *testing.T) {
 	h := newPlayerHarness(t)
 	items := []model.QueueItem{{VideoID: "now"}, {VideoID: "a"}, {VideoID: "a"}}
@@ -366,8 +366,13 @@ func TestASentRemovalDoesNotHideTheNextCopy(t *testing.T) {
 	h.frame(draw)
 	row := queue.items[queueEntryKey{videoID: "a"}]
 	row.removing, row.removeSent = true, true
-	// the daemon's answer, as a rebuild
+	// something else changes the queue before the answer
 	queue.builtFrom, queue.builtSource = 0, ""
+	h.frame(draw)
+	if !row.removing {
+		t.Fatal("the removed row is shown again before the daemon answered")
+	}
+	row.removed()
 	h.frame(draw)
 	if row := queue.items[queueEntryKey{videoID: "a"}]; row == nil || row.removing {
 		t.Fatal("the remaining copy is still marked as removed")

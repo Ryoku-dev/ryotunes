@@ -163,24 +163,3 @@ func (p *failsSecondPage) PlaylistMore(ctx context.Context, token string) (model
 	}
 	return p.playlistPageProvider.PlaylistMore(ctx, token)
 }
-
-// A rating does not rewrite the rows at once; quitting does.
-func TestARatingIsSavedOnClose(t *testing.T) {
-	q, _ := testQueue(t, &fakeProvider{}, &fakeHooks{})
-	store := mapPersist{}
-	q.persist = store
-	q.state.items = tracks("a", "b")
-	q.persistState()
-	rows := store[queueJSONKey]
-	q.SetRating("b", model.RatingLike)
-	if store[queueJSONKey] != rows {
-		t.Fatal("the rows were written on the rating")
-	}
-	q.Close()
-	again, _ := testQueue(t, &fakeProvider{}, &fakeHooks{})
-	again.persist = store
-	again.restore()
-	if got := again.state.items[1].Rating; got == nil || *got != model.RatingLike {
-		t.Fatalf("restored rating %v, want liked", got)
-	}
-}

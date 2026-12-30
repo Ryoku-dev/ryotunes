@@ -88,6 +88,7 @@ type Page struct {
 	loaded          bool
 	loading         bool
 	likedLoading    bool
+	likedAnswered   string // the liked list last read, so a reload of an empty one stays put
 	localLoaded     bool
 	localLoading    bool
 	rescanRequested bool
@@ -133,6 +134,11 @@ func (p *Page) Masthead() (part, partGloss string, progress float32) {
 func (p *Page) FocusFilter(gtx layout.Context) {
 	p.filterOpen = true
 	p.filter.Focus(gtx)
+}
+
+// firstLikedLoad reports liked songs on their way that have not been read yet.
+func (p *Page) firstLikedLoad() bool {
+	return p.likedLoading && len(p.liked) == 0 && p.likedAnswered != p.likedID
 }
 
 // Refresh reloads all provider library collections.
@@ -192,6 +198,7 @@ func (p *Page) Refresh(e *env.Env) {
 			p.likedLoading = false
 			if err == nil {
 				p.liked, p.likedTotal = page.Items, 0
+				p.likedAnswered = p.likedID
 				if p.likedID == model.SubsonicLikedPlaylistID && page.Total != nil {
 					p.likedTotal = *page.Total
 				}
@@ -683,7 +690,7 @@ func (p *Page) layoutGridElement(gtx layout.Context, e *env.Env, grid *widgets.G
 
 func (p *Page) layoutTrackElement(gtx layout.Context, e *env.Env, items []model.Track, indices []int, sourceID, sourceName string, table *widgets.TrackTable, index int) layout.Dimensions {
 	if len(items) == 0 {
-		if p.selected == 1 && p.likedLoading && len(p.liked) == 0 {
+		if p.selected == 1 && p.firstLikedLoad() {
 			return p.inset(e, 13, 34, widgets.Skeleton(e, widgets.LoadingTable))(gtx)
 		}
 		body := i18n.T("Like a song and it will appear here.")

@@ -393,15 +393,25 @@ func AddToPlaylist(e *env.Env, playlistID string, t model.Track) {
 	})
 }
 
+// longSave is the number of songs above which saving takes long enough (some
+// seconds) to be worth a warning.
+const longSave = 100
+
 // AddAllToPlaylist adds tracks one after another, so they keep their order, and
 // reports once: the first failure, or success.
 func AddAllToPlaylist(e *env.Env, playlistID string, tracks []model.Track) {
 	if e == nil || e.Conn == nil || e.Go == nil {
 		return
 	}
+	if len(tracks) > longSave {
+		toast(e, i18n.T("Saving a long queue. Keep this window open."), env.ToastSuccess)
+	}
 	e.Go(func(ctx context.Context) {
 		var failed error
 		for _, t := range tracks {
+			if ctx.Err() != nil {
+				return
+			}
 			method, params := addToPlaylist(playlistID, t)
 			if _, err := conn.Do[any, json.RawMessage](ctx, e.Conn, method, params); err != nil && failed == nil {
 				failed = err

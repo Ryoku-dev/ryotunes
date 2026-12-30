@@ -102,7 +102,7 @@ func strokedGlyph(data string, size unit.Dp, ink color.NRGBA) layout.Widget {
 	return func(gtx layout.Context) layout.Dimensions {
 		pixels := gtx.Dp(size)
 		dimensions := image.Pt(pixels, pixels)
-		path, geometry, err := buildSVGPath(gtx.Ops, data, f32.Pt(24, 24), dimensions)
+		path, geometry, err := buildSVGPath(data, f32.Pt(24, 24), dimensions)
 		if err != nil {
 			return layout.Dimensions{Size: dimensions}
 		}

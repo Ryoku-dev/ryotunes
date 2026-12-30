@@ -39,13 +39,9 @@ func fadeEdges(gtx layout.Context, scroll *look.Scroller, list layout.Widget) la
 			return
 		}
 		area := clip.Rect(image.Rect(-spill, top, width+spill, bottom)).Push(gtx.Ops)
-		if alpha < 1 {
-			opacity := look.PushOpacity(gtx.Ops, alpha)
-			call.Add(gtx.Ops)
-			opacity.Pop()
-		} else {
-			call.Add(gtx.Ops)
-		}
+		opacity := look.PushOpacity(gtx.Ops, alpha)
+		call.Add(gtx.Ops)
+		opacity.Pop()
 		area.Pop()
 	}
 

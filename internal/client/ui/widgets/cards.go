@@ -3,6 +3,7 @@ package widgets
 import (
 	"image"
 	"image/color"
+	"time"
 
 	"gioui.org/io/event"
 	"gioui.org/io/pointer"
@@ -383,14 +384,20 @@ func (s *Shelf) Layout(gtx layout.Context, e *env.Env, title string, items []mod
 // Grid is a retained wrapping card grid virtualised one row at a time.
 type Grid struct {
 	cards, older map[string]*Card
+	frame        time.Time
 }
 
 // gridCards is how many cards a generation holds, well over what a screen shows.
 const gridCards = 256
 
-// card is the item's click, hover and art state. Only the last one or two
-// generations are kept, so a long scroll does not hold every card it passed.
-func (g *Grid) card(item model.BrowseItem) *Card {
+// card is the item's click, hover and art state. A generation ends only between
+// frames, so a card drawn in the last one is still the same however many the
+// screen shows.
+func (g *Grid) card(item model.BrowseItem, frame time.Time) *Card {
+	if g.cards == nil || frame != g.frame && len(g.cards) >= gridCards {
+		g.older, g.cards = g.cards, make(map[string]*Card, gridCards)
+	}
+	g.frame = frame
 	key := browseKey(item)
 	if card := g.cards[key]; card != nil {
 		return card
@@ -398,9 +405,6 @@ func (g *Grid) card(item model.BrowseItem) *Card {
 	card := g.older[key]
 	if card == nil {
 		card = new(Card)
-	}
-	if g.cards == nil || len(g.cards) >= gridCards {
-		g.older, g.cards = g.cards, make(map[string]*Card, gridCards)
 	}
 	g.cards[key] = card
 	return card
@@ -439,7 +443,7 @@ func (g *Grid) Row(gtx layout.Context, e *env.Env, items []model.BrowseItem, row
 	for index := start; index < end; index++ {
 		item := items[index]
 		children = append(children, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-			return g.card(item).Layout(gtx, e, item, gtx.Metric.PxToDp(width))
+			return g.card(item, gtx.Now).Layout(gtx, e, item, gtx.Metric.PxToDp(width))
 		}))
 		if index+1 < end {
 			children = append(children, layout.Rigid(cardPlateGap))
