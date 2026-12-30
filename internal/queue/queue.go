@@ -447,7 +447,7 @@ func (q *Queue) RemoveFromQueue(index int) error {
 		q.mu.Unlock()
 		return errors.New("current queue item cannot be removed")
 	}
-	q.forgetShuffledLocked(q.state.items[index : index+1])
+	q.forgetShuffledLocked(q.state.items[index:index+1], index < q.state.current)
 	q.state.items = slices.Delete(q.state.items, index, index+1)
 	if index < q.state.current {
 		q.state.current--
@@ -479,7 +479,7 @@ func (q *Queue) trimAfter(index int, videoID string, stop bool) error {
 		q.mu.Unlock()
 		return errors.New("That queue row is no longer current or upcoming")
 	}
-	q.forgetShuffledLocked(q.state.items[index+1:])
+	q.forgetShuffledLocked(q.state.items[index+1:], false)
 	q.state.items = slices.Delete(q.state.items, index+1, len(q.state.items))
 	q.state.stopAtEnd, q.state.refillPaused = stop, !stop
 	q.generation++
@@ -503,7 +503,7 @@ func (q *Queue) ClearQueued() {
 			cleared = append(cleared, item)
 		}
 	}
-	q.forgetShuffledLocked(cleared)
+	q.forgetShuffledLocked(cleared, false)
 	q.state.items = prefix
 	q.generation++
 	gen := q.generation
