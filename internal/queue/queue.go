@@ -367,8 +367,9 @@ func (q *Queue) enqueue(items []model.Track, from *model.QueueContext, next bool
 		return nil
 	}
 	at := manualBoundary(q.state.items, q.state.current, next)
-	q.state.items = slices.Insert(q.state.items, at, items...)
+	// before items grows: past the end, a new row would pass for the playing one
 	q.insertShuffleManualLocked(items, next)
+	q.state.items = slices.Insert(q.state.items, at, items...)
 	q.generation++
 	gen := q.generation
 	q.mu.Unlock()

@@ -658,8 +658,8 @@ func (q *Queue) fillContinuation(ctx context.Context, generation uint64, token s
 				}
 			}
 			at := manualBoundary(q.state.items, q.state.current, false)
-			q.state.items = slices.Insert(q.state.items, at, items...)
 			q.insertShuffleManualLocked(items, false)
+			q.state.items = slices.Insert(q.state.items, at, items...)
 		} else {
 			if q.state.shuffleOrig != nil {
 				q.state.shuffleOrig = append(q.state.shuffleOrig, cloneTracks(items)...)

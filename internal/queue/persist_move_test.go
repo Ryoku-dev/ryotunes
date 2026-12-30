@@ -250,3 +250,16 @@ func TestRemovingWithThePlayheadPastTheEndOfAShuffledQueue(t *testing.T) {
 		t.Fatalf("items = %v", q.state.items)
 	}
 }
+
+func TestQueueingPastTheEndOfAShuffledQueueLosesNothing(t *testing.T) {
+	q, _ := testQueue(t, &fakeProvider{}, &fakeHooks{})
+	q.state.items, q.state.shuffleOrig = tracks("a", "b", "c"), tracks("a", "b", "c")
+	q.state.current = 2
+	q.removeUnavailable(2)
+	if err := q.enqueue(tracks("a"), nil, true); err != nil {
+		t.Fatal(err)
+	}
+	if got := q.state.shuffleOrig; len(got) != 3 || got[1].VideoID != "b" || got[2].VideoID != "a" {
+		t.Fatalf("unshuffled order = %v", got)
+	}
+}
