@@ -45,15 +45,24 @@ func artRadius(gtx layout.Context, th *Theme, size image.Point) int {
 	return int(min(float32(gtx.Dp(unit.Dp(corner))), least*artRadiusShare) + .5)
 }
 
+func keptCut(b image.Rectangle, at [4]int) clip.PathSpec {
+	type key struct {
+		b  image.Rectangle
+		at [4]int
+	}
+	return Keep(key{b, at}, func(o *op.Ops) clip.PathSpec { return kit.CutPath(o, b, at[0], at[1], at[2], at[3]) })
+}
+
 func artPath(gtx layout.Context, th *Theme, size image.Point, shape Shape) clip.PathSpec {
 	bounds := image.Rectangle{Max: size}
 	round := !th.Engraved()
 	if shape.Octagon {
 		if round {
-			return clip.Ellipse(squareIn(bounds)).Path(gtx.Ops)
+			e := clip.Ellipse(squareIn(bounds))
+			return Keep(e, e.Path)
 		}
 		cut := int(math.Round(float64(min(size.X, size.Y)) * .293))
-		return kit.CutPath(gtx.Ops, bounds, cut, cut, cut, cut)
+		return keptCut(bounds, [4]int{cut, cut, cut, cut})
 	}
 	corners := shape.Corners
 	if corners == ([4]bool{}) {
@@ -75,9 +84,10 @@ func artPath(gtx layout.Context, th *Theme, size image.Point, shape Shape) clip.
 		}
 	}
 	if round {
-		return clip.RRect{Rect: bounds, NW: at[0], NE: at[1], SE: at[2], SW: at[3]}.Path(gtx.Ops)
+		rr := clip.RRect{Rect: bounds, NW: at[0], NE: at[1], SE: at[2], SW: at[3]}
+		return Keep(rr, rr.Path)
 	}
-	return kit.CutPath(gtx.Ops, bounds, at[0], at[1], at[2], at[3])
+	return keptCut(bounds, at)
 }
 
 // squareIn is the largest square centred in bounds.

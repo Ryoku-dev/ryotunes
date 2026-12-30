@@ -41,7 +41,7 @@ func drawPane(gtx layout.Context, th *look.Theme, bounds image.Rectangle, top, b
 	// the paper alone draws the outline's curve, so it anti-aliases the line and the body once
 	for _, corner := range corners {
 		if corner.Turned() {
-			paint.FillShape(gtx.Ops, paper, clip.Outline{Path: corner.Outside(gtx.Ops)}.Op())
+			paint.FillShape(gtx.Ops, paper, clip.Outline{Path: corner.Outside()}.Op())
 		}
 	}
 	return dimensions
@@ -66,6 +66,6 @@ func strokePane(ops *op.Ops, bounds image.Rectangle, corners [4]look.Corner, wid
 		}
 	}
 	for _, corner := range corners {
-		paint.FillShape(ops, ink, clip.Outline{Path: corner.Line(ops)}.Op())
+		paint.FillShape(ops, ink, clip.Outline{Path: corner.Line()}.Op())
 	}
 }

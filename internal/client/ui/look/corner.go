@@ -1,6 +1,7 @@
 package look
 
 import (
+	"hash/maphash"
 	"image"
 	"math"
 
@@ -78,8 +79,38 @@ func Corners(gtx layout.Context, th *Theme, bounds image.Rectangle, top, bottom,
 // Turned reports whether the corner is cut or round, so something lies outside it.
 func (c Corner) Turned() bool { return len(c.outer) > 1 }
 
+var cornerSeed = maphash.MakeSeed()
+
+// key names one of the corner's two shapes by all it is drawn from, the turns as
+// a hash: it is asked every frame, so it must not allocate its way there.
+func (c Corner) key(line bool) any {
+	type key struct {
+		line   bool
+		square image.Rectangle
+		at     f32.Point
+		width  float32
+		turns  uint64
+	}
+	var h maphash.Hash
+	h.SetSeed(cornerSeed)
+	// the lengths keep an outer segment from reading as an inner one
+	maphash.WriteComparable(&h, [2]int{len(c.outer), len(c.inner)})
+	for _, turn := range [2][]spatial.Segment{c.outer, c.inner} {
+		for _, segment := range turn {
+			maphash.WriteComparable(&h, segment)
+		}
+	}
+	return key{line, c.Square, c.at, c.width, h.Sum64()}
+}
+
 // Outside is the part of Square outside the outline.
-func (c Corner) Outside(ops *op.Ops) clip.PathSpec {
+func (c Corner) Outside() clip.PathSpec { return Keep(c.key(false), c.outside) }
+
+// Line is Square less what the line's inner turn encloses: the corner's line once
+// Outside is painted over it.
+func (c Corner) Line() clip.PathSpec { return Keep(c.key(true), c.line) }
+
+func (c Corner) outside(ops *op.Ops) clip.PathSpec {
 	var path clip.Path
 	path.Begin(ops)
 	path.MoveTo(c.at)
@@ -89,9 +120,7 @@ func (c Corner) Outside(ops *op.Ops) clip.PathSpec {
 	return path.End()
 }
 
-// Line is Square less what the line's inner turn encloses: the corner's line once
-// Outside is painted over it.
-func (c Corner) Line(ops *op.Ops) clip.PathSpec {
+func (c Corner) line(ops *op.Ops) clip.PathSpec {
 	square, at := c.Square, c.at
 	farX, farY := float32(square.Min.X+square.Max.X)-at.X, float32(square.Min.Y+square.Max.Y)-at.Y
 	// the inner corner, one line's width in from both edges

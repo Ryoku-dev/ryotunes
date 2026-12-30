@@ -128,7 +128,8 @@ func drawRoundCaps(gtx layout.Context, geometry svgGeometry, pixels int, width f
 				int(centre.X-radius), int(centre.Y-radius),
 				int(centre.X+radius+1), int(centre.Y+radius+1),
 			)
-			paint.FillShape(gtx.Ops, ink, clip.Ellipse(bounds).Op(gtx.Ops))
+			cap := clip.Ellipse(bounds)
+			paint.FillShape(gtx.Ops, ink, clip.Outline{Path: Keep(cap, cap.Path)}.Op())
 		}
 		open = false
 	}
