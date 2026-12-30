@@ -665,6 +665,12 @@ branch ticks (sel when selected); the last leaf's guide stops at its middle.
   heart in `Accent.Ink`), pins (`state.Personal.Pins`), library playlists.
   The playing collection draws its title in `Accent.Ink` with a `volume_up`
   glyph 16 at the right. Right click opens the item menu.
+- **Library folders** (Spotify, read only) are collections too, in the
+  library's order: a Folder cover, caption "Folder · <N> playlists", a chevron
+  16 at the tail, no menu. Folded until pressed; open state lives in memory and
+  is shared by the rail and the drawer. What one holds steps in 22 per level
+  (16 outside Lithic) on a guide of its own. A pinned playlist stands with the
+  pins, not in its folder.
 
 Hover and press are the row wash (a selected row does not lean); a line's ink
 turns toward the selection over `Motion.Quick`. Where you are is one select
@@ -1202,7 +1208,9 @@ on.
   the masthead's part); at the tab row's right a filter icon plaque
   (`PlaqueOn` while open) that opens a 280 `kit.Search` narrowing the current
   tab (Ctrl F), and on Playlists a quiet "Import playlist" icon plaque and a
-  line "New playlist" plaque. Playlists: grid with Liked songs first. Songs:
+  line "New playlist" plaque. Playlists: grid with Liked songs first; a folder is a card that
+  opens the Library on it (route params `folder:<id>`, no play plate, no
+  menu), and the filter searches every depth of the open folder. Songs:
   track table. Albums and Artists: grids. Local: a ruled head "Watched
   folders" with a padded count and a quiet "Add folder", hairline-separated
   folder rows (path in mono, "03 songs" in `MonoSm` caps, quiet Rescan and

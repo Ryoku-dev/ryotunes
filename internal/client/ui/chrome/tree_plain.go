@@ -24,6 +24,9 @@ import (
 // plainCoverInset is a cover's distance from its row's edges, in dp.
 const plainCoverInset unit.Dp = 8
 
+// plainIndent is a step into a library folder.
+const plainIndent unit.Dp = 16
+
 // markRect is where the selection stands in a line top pixels down and height
 // tall: the whole line, or Material's indicator round the rail's icon.
 func (m treeMetrics) markRect(gtx layout.Context, th *look.Theme, top, height int) image.Rectangle {

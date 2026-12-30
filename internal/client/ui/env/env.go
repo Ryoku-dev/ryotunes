@@ -55,6 +55,14 @@ type Route struct {
 	Title  string
 }
 
+// FolderParams opens the Library on one folder when it leads a route's Params.
+const FolderParams = "folder:"
+
+// FolderRoute is the Library showing the folder id.
+func FolderRoute(id, title string) Route {
+	return Route{Kind: RouteLibrary, Params: FolderParams + id, Title: title}
+}
+
 // ToastKind selects the placard tone.
 type ToastKind string
 

@@ -79,6 +79,10 @@ type BrowseItem struct {
 	Owned bool `json:"owned,omitempty"`
 	// Rating is a song card's rating when the daemon knows it.
 	Rating *Rating `json:"rating,omitempty"`
+
+	// Folders are the library folders around the item, outermost first. A
+	// folder holding nothing is an item of FolderKind with no path of its own.
+	Folders []FolderRef `json:"folders,omitempty"`
 }
 
 // Shelf is one titled row of browse cards.

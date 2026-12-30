@@ -225,7 +225,7 @@ type treeSelection struct {
 func treeSelected(current env.Route, collections []sidebarCollection) treeSelection {
 	selection := treeSelection{place: -1, leaf: -1}
 	for index, item := range collections {
-		if sidebarRouteMatches(current, item.route) {
+		if sidebarRouteMatches(current, item.route) || item.hides(current) {
 			selection.leaf = index
 			return selection
 		}
@@ -403,7 +403,7 @@ func (sidebar *Sidebar) layoutBody(gtx layout.Context, e *env.Env, body image.Re
 			target2 = m.markRect(gtx, e.Th, selection.place*m.line, m.line)
 		}
 	case selection.leaf >= 0 && !holds:
-		left, right := m.washSpan(gtx, 1)
+		left, right := m.washSpan(gtx, 1+collections[selection.leaf].depth())
 		top := leafTops[selection.leaf+1]
 		target2 = image.Rect(left, top, right, top+m.cover)
 		group = 1
@@ -458,7 +458,7 @@ func (sidebar *Sidebar) layoutBody(gtx layout.Context, e *env.Env, body image.Re
 			sidebar.layoutPlace(gtx, e, &t.places[index], m, index == selection.place, snapshot)
 		case index == places:
 			// the chevron, name and glyph follow the choice at once; the leaves follow the fold
-			sidebar.layoutFolder(gtx, e, m, len(collections), t.open, holds)
+			sidebar.layoutFolder(gtx, e, m, sidebar.playlistLines(collections), t.open, holds)
 		default:
 			leaf := index - places - 1
 			slide, alpha := t.leafEntry(gtx, e, leaf)
@@ -698,16 +698,18 @@ func (sidebar *Sidebar) layoutFolder(gtx layout.Context, e *env.Env, m treeMetri
 // leafFrame draws what every leaf shares: its branch from the guide (and the guide itself,
 // down to the last leaf's branch), its hover wash, and the slide it enters with. body draws
 // the leaf's own marks at x, leaning with the pointer.
-func (sidebar *Sidebar) leafFrame(gtx layout.Context, e *env.Env, row *treeRow, m treeMetrics, full int, selected bool, slide int, alpha float32, last, holdsPage bool, body func(gtx layout.Context, x int)) {
+func (sidebar *Sidebar) leafFrame(gtx layout.Context, e *env.Env, row *treeRow, m treeMetrics, full, depth int, selected bool, slide int, alpha float32, last, holdsPage bool, body func(gtx layout.Context, x int)) {
 	th := e.Th
 	size := gtx.Constraints.Max
 	row.update(gtx, th, selected)
 	if m.plain {
 		look.FillPart(gtx, th, image.Rectangle{Max: size}, 0, th.Spec().Corner.Row, row.wash.Ink(th))
-		plainEntry(gtx, slide, alpha, func(gtx layout.Context) { body(gtx, gtx.Dp(plainCoverInset)) })
+		indent := lerp(depth*gtx.Dp(plainIndent), 0, m.rail)
+		plainEntry(gtx, slide, alpha, func(gtx layout.Context) { body(gtx, gtx.Dp(plainCoverInset)+indent) })
 		return
 	}
-	left, right := m.washSpan(gtx, 1)
+	left, right := m.washSpan(gtx, 1+depth)
+	step := lerp(depth*gtx.Dp(treeIndent), 0, m.rail)
 	row.wash.PaintOn(gtx, th, &row.click, image.Rect(left, 0, right, size.Y), gtx.Dp(treeRowCut))
 	if m.labels > 0 {
 		guide := th.R.Guide()
@@ -721,6 +723,10 @@ func (sidebar *Sidebar) leafFrame(gtx layout.Context, e *env.Env, row *treeRow, 
 			bottom = min(size.Y, full/2)
 		}
 		vline(gtx, guideX, 0, bottom, guide)
+		// a thread for each library folder around the line
+		for level := 1; level <= depth; level++ {
+			vline(gtx, guideX+level*gtx.Dp(treeIndent), 0, size.Y, th.R.Guide())
+		}
 		fade.Pop()
 	}
 	opacity := paint.PushOpacity(gtx.Ops, alpha)
@@ -731,11 +737,11 @@ func (sidebar *Sidebar) leafFrame(gtx layout.Context, e *env.Env, row *treeRow, 
 		if selected {
 			tick = th.R.Sel
 		}
-		indent := gtx.Dp(treeIndent)
+		indent := gtx.Dp(treeIndent) + step
 		hline(gtx, indent-gtx.Dp(6), indent-gtx.Dp(6)+gtx.Dp(treeBranch), full/2, tick)
 		fade.Pop()
 	}
-	body(gtx, gtx.Dp(treeIndent)+gtx.Dp(6)+row.lean(gtx))
+	body(gtx, gtx.Dp(treeIndent)+gtx.Dp(6)+step+row.lean(gtx))
 	shift.Pop()
 	opacity.Pop()
 }
@@ -756,7 +762,7 @@ func (sidebar *Sidebar) layoutAddLeaf(gtx layout.Context, e *env.Env, m treeMetr
 	full := image.Pt(gtx.Constraints.Max.X, m.leaf)
 	body := func(gtx layout.Context) layout.Dimensions {
 		return t.add.click.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-			sidebar.leafFrame(gtx, e, &t.add, m, m.leaf, false, slide, alpha, last, holdsPage, func(gtx layout.Context, x int) {
+			sidebar.leafFrame(gtx, e, &t.add, m, m.leaf, 0, false, slide, alpha, last, holdsPage, func(gtx layout.Context, x int) {
 				centre := m.leaf / 2
 				ink := palette.Mix(th.R.Fg2, th.R.Fg, t.add.hover)
 				part(&t.add, "row", "", image.Rectangle{Max: full})
@@ -793,10 +799,18 @@ func (sidebar *Sidebar) layoutCollectionLeaf(gtx layout.Context, e *env.Env, m t
 	th := e.Th
 	key := sidebarItemKey(item, index)
 	row := sidebar.collectionRow(key)
+	folder := item.card.IsFolder()
 	if row.row.click.Clicked(gtx) {
-		sidebar.navigated = true
-		sidebarNavigate(e, item.route)
+		if folder {
+			// a folder line unfolds in place; it is not a destination
+			sidebar.expanded[item.card.ID] = !item.open
+			gtx.Execute(op.InvalidateCmd{})
+		} else {
+			sidebar.navigated = true
+			sidebarNavigate(e, item.route)
+		}
 	}
+	depth := item.depth()
 	for {
 		raw, ok := gtx.Event(pointer.Filter{Target: &row.contextTag, Kinds: pointer.Press})
 		if !ok {
@@ -810,7 +824,7 @@ func (sidebar *Sidebar) layoutCollectionLeaf(gtx layout.Context, e *env.Env, m t
 	width := gtx.Constraints.Max.X
 	body := func(gtx layout.Context) layout.Dimensions {
 		dimensions := row.row.click.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-			sidebar.leafFrame(gtx, e, &row.row, m, m.cover, selected, slide, alpha, last, holdsPage, func(gtx layout.Context, x int) {
+			sidebar.leafFrame(gtx, e, &row.row, m, m.cover, depth, selected, slide, alpha, last, holdsPage, func(gtx layout.Context, x int) {
 				centre := m.cover / 2
 				cover := min(m.art, m.cover-gtx.Dp(8))
 				coverX := lerp(x, (width-cover)/2, m.rail)
@@ -825,7 +839,7 @@ func (sidebar *Sidebar) layoutCollectionLeaf(gtx layout.Context, e *env.Env, m t
 				fade := paint.PushOpacity(gtx.Ops, m.labels)
 				textX := x + cover + gtx.Dp(10)
 				textRight := width - gtx.Dp(treeTail)
-				if playing {
+				if playing || folder {
 					textRight -= gtx.Dp(22)
 				}
 				ink := mixInk(th.R.Fg2, th.R.Fg, th.R.Fg, row.row.hover, row.row.sel)
@@ -858,6 +872,12 @@ func (sidebar *Sidebar) layoutCollectionLeaf(gtx layout.Context, e *env.Env, m t
 					size := gtx.Dp(16)
 					glyph(gtx, e.Th, look.Icon.VolumeUp, th.Accent.Ink, size, width-gtx.Dp(treeTail)-size/2, centre, 0, 1)
 					partAt(&row.row, "speaker", "", width-gtx.Dp(treeTail)-size, centre, size, size)
+				}
+				if folder {
+					size := gtx.Dp(treeChevron)
+					x := width - gtx.Dp(treeTail) - size
+					glyph(gtx, th, look.Icon.ChevronDown, th.R.Fg3, size, x+size/2, centre, row.row.chevron.Angle(gtx, th, item.open)-90, 1)
+					partAt(&row.row, "chevron", "", x, centre, size, size)
 				}
 				fade.Pop()
 			})

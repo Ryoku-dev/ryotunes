@@ -125,6 +125,8 @@ func newShell(runtime *clientRuntime, initial env.Route, panel env.Panel, mini b
 	shell.nav.collapsed = runtime.store.Snapshot().Client.SidebarCollapsed
 	shell.nav.onChange = shell.persistNavigation
 	shell.nav.onMini = shell.requestWindow
+	// the rail and the drawer unfold the same library folders
+	shell.sidebar.ShareFolders(&shell.sidebarSheet)
 	go shell.preferenceWriter()
 	return shell
 }

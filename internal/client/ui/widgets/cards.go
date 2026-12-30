@@ -156,7 +156,12 @@ func (c *Card) process(gtx layout.Context, e *env.Env, item model.BrowseItem) {
 	for c.click.Clicked(gtx) {
 		act.OpenCard(e, item)
 	}
-	c.context.poll(gtx, &c.contextTag, func() { c.openMenu(e, item) })
+	c.context.poll(gtx, &c.contextTag, func() {
+		// folders are read-only: nothing to offer on one
+		if !item.IsFolder() {
+			c.openMenu(e, item)
+		}
+	})
 }
 
 func cardArtShape(item model.BrowseItem) look.Shape {
@@ -236,7 +241,7 @@ func (c *Card) Layout(gtx layout.Context, e *env.Env, item model.BrowseItem, wid
 			}),
 		)
 		offset.Pop()
-		if reveal > 0 {
+		if reveal > 0 && !item.IsFolder() {
 			rise := int(float32(gtx.Dp(4)) * (1 - reveal))
 			plateOffset := op.Offset(image.Pt(padding+artSize-gtx.Dp(48), padding+artSize-gtx.Dp(48)+rise)).Push(gtx.Ops)
 			c.playPlate(gtx, e, reveal)

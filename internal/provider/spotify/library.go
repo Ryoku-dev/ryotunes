@@ -10,6 +10,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -219,6 +220,16 @@ func likedIDs(entry libraryEntry) ([]string, error) {
 	return ids, nil
 }
 
+// Folder markers in the rootlist, as go-librespot's daemon reads them:
+// spotify:start-group:<id>:<form-encoded name> and spotify:end-group:<id>.
+const (
+	startGroupPrefix = "spotify:start-group:"
+	endGroupPrefix   = "spotify:end-group:"
+	folderPrefix     = "spotify:folder:"
+)
+
+// mapRootlist lists the rootlist's playlists in order, each with the folders
+// around it; a folder holding nothing is listed itself, so it is not lost.
 func mapRootlist(root *playlist4pb.SelectedListContent, username string) []model.BrowseItem {
 	if root == nil {
 		return nil
@@ -227,8 +238,44 @@ func mapRootlist(root *playlist4pb.SelectedListContent, username string) []model
 	items := contents.GetItems()
 	meta := contents.GetMetaItems()
 	out := make([]model.BrowseItem, 0, len(items))
+	var open []model.FolderRef
+	var filled []bool // per open folder: something was listed inside it
+	list := func(item model.BrowseItem) {
+		for i := range filled {
+			filled[i] = true
+		}
+		out = append(out, item)
+	}
+	// closeTo ends the folders from depth inward.
+	closeTo := func(depth int) {
+		for len(open) > depth {
+			folder, empty := open[len(open)-1], !filled[len(filled)-1]
+			open, filled = open[:len(open)-1], filled[:len(filled)-1]
+			if empty {
+				list(model.BrowseItem{Kind: model.FolderKind, ID: folder.ID, Title: folder.Title, Folders: slices.Clone(open)})
+			}
+		}
+	}
 	for index, item := range items {
 		uri := item.GetUri()
+		if rest, ok := strings.CutPrefix(uri, startGroupPrefix); ok {
+			id, name, _ := strings.Cut(rest, ":")
+			if decoded, err := url.QueryUnescape(name); err == nil {
+				name = decoded
+			}
+			open, filled = append(open, model.FolderRef{ID: folderPrefix + id, Title: name}), append(filled, false)
+			continue
+		}
+		if id, ok := strings.CutPrefix(uri, endGroupPrefix); ok {
+			// an end with no matching start is ignored
+			for depth := len(open) - 1; depth >= 0; depth-- {
+				if open[depth].ID == folderPrefix+id {
+					closeTo(depth)
+					break
+				}
+			}
+			continue
+		}
 		if !strings.HasPrefix(uri, "spotify:playlist:") {
 			continue
 		}
@@ -252,8 +299,10 @@ func mapRootlist(root *playlist4pb.SelectedListContent, username string) []model
 			owned = username != "" && detail.GetOwnerUsername() == username
 			editable = owned || detail.GetAttributes().GetCollaborative()
 		}
-		out = append(out, model.BrowseItem{Kind: "playlist", ID: uri, Title: title, Subtitle: subtitle, Thumbnail: thumb, Editable: editable, Owned: owned})
+		list(model.BrowseItem{Kind: "playlist", ID: uri, Title: title, Subtitle: subtitle, Thumbnail: thumb, Editable: editable, Owned: owned, Folders: slices.Clone(open)})
 	}
+	// a folder never ended reaches the end of the list
+	closeTo(0)
 	return out
 }
 
