@@ -335,13 +335,15 @@ func parseProgress(line string) (int, bool) {
 	return progress, true
 }
 
-func buildYTDLPArgs(stage string, format model.DownloadFormat, embed bool, target, cookieFile string) []string {
+func buildYTDLPArgs(_ string, format model.DownloadFormat, embed bool, target, cookieFile string) []string {
 	args := []string{
 		"--ignore-config", "--no-plugin-dirs", "--no-playlist", "--no-exec", "--no-continue",
 		"--newline", "--no-color", "--progress", "--progress-delta", "0.4",
 		"--socket-timeout", "20", "--retries", "2", "--fragment-retries", "2",
 		"--concurrent-fragments", "1", "--postprocessor-args", "ffmpeg:-threads 1",
-		"-f", "bestaudio/best", "-x", "-o", filepath.Join(stage, "audio.%(ext)s"),
+		// relative to the staging folder the command runs in: a path here would
+		// have its "$" and "%" read as a template
+		"-f", "bestaudio/best", "-x", "-o", "audio.%(ext)s",
 	}
 	if proxy := netx.Proxy(); proxy != "" {
 		args = append(args, "--proxy", proxy)

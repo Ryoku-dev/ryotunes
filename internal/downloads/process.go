@@ -198,6 +198,17 @@ func createStaging(job model.DownloadEntry) (string, error) {
 	return stage, nil
 }
 
+// removeStaging removes what job left in its download folder. A staging root
+// that is not a plain folder is left alone.
+func removeStaging(job model.DownloadEntry) {
+	root := filepath.Join(job.Settings.Path, stagingName)
+	stage := sanitizeComponent(job.ID)
+	if info, err := os.Lstat(root); err != nil || !info.IsDir() || !filepath.IsAbs(root) || stage == "" {
+		return
+	}
+	_ = os.RemoveAll(filepath.Join(root, stage))
+}
+
 // downloadSigned runs yt-dlp signed out and, only when YouTube asks for a
 // sign-in, once more with the daemon's session so the account is used as little as possible.
 func (m *Manager) downloadSigned(ctx context.Context, job model.DownloadEntry, stage, target string) (string, error) {
@@ -218,6 +229,7 @@ func (m *Manager) download(ctx context.Context, job model.DownloadEntry, stage, 
 		return "", err
 	}
 	command := exec.Command(m.ytdlp, buildYTDLPArgs(stage, job.Settings.Format, job.Settings.EmbedMetadata, target, cookieFile)...)
+	command.Dir = stage
 	command.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	// Wait drains these itself: reading them while Wait runs would let it close a
 	// pipe and drop the last text, which is what hides a request for a sign-in.

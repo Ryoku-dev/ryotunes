@@ -145,6 +145,11 @@ func New(options Options) (*Manager, error) {
 			job.Warnings = []string{}
 		}
 	}
+	// nothing is running yet, so what a job staged was left by a daemon that
+	// was killed
+	for _, job := range manager.jobs {
+		removeStaging(job)
+	}
 	manager.pruneLocked()
 	if recovered {
 		if err := manager.saveLocked(); err != nil {
@@ -496,6 +501,10 @@ func (m *Manager) Retry(id string) (model.DownloadEntry, error) {
 	if old.Status != model.DownloadStatusFailed && old.Status != model.DownloadStatusCancelled {
 		m.mu.Unlock()
 		return model.DownloadEntry{}, ErrRetryState
+	}
+	if existing, ok := m.existingJobLocked(old.VideoID); ok {
+		m.mu.Unlock()
+		return existing, nil
 	}
 	fresh := old
 	fresh.ID = newJobID()
