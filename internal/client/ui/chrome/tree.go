@@ -254,7 +254,7 @@ func (sidebar *Sidebar) layoutTree(gtx layout.Context, e *env.Env, rail float32,
 	t.initialize()
 	size := gtx.Constraints.Max
 	m := treeMeasure(gtx, e.Th, size.X, rail)
-	collections := sidebar.collections(snapshot)
+	collections := sidebar.listedCollections(snapshot)
 	selection := treeSelected(e.Nav.Current(), collections)
 
 	sidebar.layoutHead(gtx, e, size.X, m)
@@ -803,6 +803,7 @@ func (sidebar *Sidebar) layoutCollectionLeaf(gtx layout.Context, e *env.Env, m t
 		if folder {
 			// a folder line unfolds in place; it is not a destination
 			sidebar.expanded[item.card.ID] = !item.open
+			sidebarFolds++
 			gtx.Execute(op.InvalidateCmd{})
 		} else {
 			sidebar.navigated = true

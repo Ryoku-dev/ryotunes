@@ -7,6 +7,7 @@ import (
 
 	"gioui.org/f32"
 
+	"github.com/ryoku-dev/ryotunes/internal/client/state"
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/env"
 	"github.com/ryoku-dev/ryotunes/internal/model"
 )
@@ -85,6 +86,7 @@ func TestSidebarFolderClick(t *testing.T) {
 	h.sidebar.ShareFolders(&drawer)
 	h.frame(0)
 	h.sidebar.playlists = []model.BrowseItem{{Kind: "playlist", ID: "one", Folders: []model.FolderRef{{ID: "spotify:folder:a", Title: "A"}}}}
+	h.sidebar.playlistsRev++ // as a library load does
 	h.frame(time.Millisecond)
 	h.settle(2 * time.Second)
 	// the last line of the body: the places, the folder, New playlist, Liked songs
@@ -96,5 +98,30 @@ func TestSidebarFolderClick(t *testing.T) {
 	}
 	if h.nav.current.Kind != env.RouteHome {
 		t.Fatalf("pressing a folder went to %+v", h.nav.current)
+	}
+}
+
+// The list is made again when a source changes, and only then.
+func TestTheListedCollectionsFollowTheirSources(t *testing.T) {
+	var sidebar Sidebar
+	sidebar.initialize()
+	sidebar.playlists = []model.BrowseItem{{Kind: "playlist", ID: "one", Title: "One"}}
+	snapshot := state.State{Provider: model.ProviderYouTube}
+	first := sidebar.listedCollections(snapshot)
+	if again := sidebar.listedCollections(snapshot); &again[0] != &first[0] {
+		t.Fatal("made again with nothing changed")
+	}
+	sidebar.playlists = append(sidebar.playlists, model.BrowseItem{Kind: "playlist", ID: "two", Title: "Two"})
+	for name, change := range map[string]func(){
+		"a reload": func() { sidebar.playlistsRev++ },
+		"a pin":    func() { snapshot.PersonalRevision++ },
+		"a folder": func() { sidebarFolds++ },
+		"a source": func() { snapshot.Provider = model.ProviderSubsonic },
+	} {
+		sidebar.listed = nil
+		change()
+		if got := sidebar.listedCollections(snapshot); len(got) != 3 {
+			t.Errorf("after %s the list has %d lines, want 3", name, len(got))
+		}
 	}
 }
