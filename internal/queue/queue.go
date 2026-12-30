@@ -447,11 +447,7 @@ func (q *Queue) RemoveFromQueue(index int) error {
 		q.mu.Unlock()
 		return errors.New("current queue item cannot be removed")
 	}
-	// or turning shuffle off would bring it back
-	removed := q.state.items[index].VideoID
-	if at := slices.IndexFunc(q.state.shuffleOrig, func(item model.Track) bool { return item.VideoID == removed }); at >= 0 {
-		q.state.shuffleOrig = slices.Delete(q.state.shuffleOrig, at, at+1)
-	}
+	q.forgetShuffledLocked(q.state.items[index : index+1])
 	q.state.items = slices.Delete(q.state.items, index, index+1)
 	if index < q.state.current {
 		q.state.current--
@@ -483,20 +479,8 @@ func (q *Queue) trimAfter(index int, videoID string, stop bool) error {
 		q.mu.Unlock()
 		return errors.New("That queue row is no longer current or upcoming")
 	}
+	q.forgetShuffledLocked(q.state.items[index+1:])
 	q.state.items = slices.Delete(q.state.items, index+1, len(q.state.items))
-	if q.state.shuffleOrig != nil {
-		kept := make(map[string]int, len(q.state.items))
-		for _, item := range q.state.items {
-			kept[item.VideoID]++
-		}
-		q.state.shuffleOrig = slices.DeleteFunc(q.state.shuffleOrig, func(item model.Track) bool {
-			if kept[item.VideoID] == 0 {
-				return true
-			}
-			kept[item.VideoID]--
-			return false
-		})
-	}
 	q.state.stopAtEnd, q.state.refillPaused = stop, !stop
 	q.generation++
 	gen := q.generation
@@ -511,11 +495,15 @@ func (q *Queue) ClearQueued() {
 	q.mu.Lock()
 	start := min(max(q.state.current+1, 0), len(q.state.items))
 	prefix := cloneTracks(q.state.items[:start])
+	var cleared []model.Track
 	for _, item := range q.state.items[start:] {
 		if !item.Queued && !item.QueuedEnd {
 			prefix = append(prefix, item)
+		} else {
+			cleared = append(cleared, item)
 		}
 	}
+	q.forgetShuffledLocked(cleared)
 	q.state.items = prefix
 	q.generation++
 	gen := q.generation

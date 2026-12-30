@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- A song removed while the queue is shuffled no longer comes back when shuffle is turned off.
+- Songs removed or cleared while the queue is shuffled no longer come back when shuffle is turned off.
 - Removing two queued songs in quick succession no longer removes the wrong one, and a removal is no longer left waiting when its row scrolls away.
 - Albums, playlists and artists in the Library, search and lists all show on scaled displays. Some were left off the end.
 - The top of a hovered album, playlist or artist card is no longer cut off.

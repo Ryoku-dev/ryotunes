@@ -144,7 +144,7 @@ func (p *Page) firstLikedLoad() bool {
 // Refresh reloads all provider library collections.
 func (p *Page) Refresh(e *env.Env) {
 	state := e.Store.Snapshot()
-	if state.ChangedLibraryID == "" {
+	if state.ChangedLibraryID == "" && state.LibraryRevision != p.libraryRev {
 		// perhaps another account or server, whose liked list has the same id
 		p.likedAnswered = ""
 	}

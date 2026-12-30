@@ -102,6 +102,45 @@ func (q *Queue) removeUpcomingDuplicatesLocked(seen map[string]bool, prevent boo
 	}
 }
 
+// forgetShuffledLocked takes rows about to leave the queue out of the unshuffled
+// order too, or turning shuffle off would bring them back. Call it while the
+// queue still holds them. The playing song's entry is never taken: a copy of it
+// is not it. Of several copies, the one of the same kind on the same side of the
+// playing song goes first.
+func (q *Queue) forgetShuffledLocked(rows []model.Track) {
+	if q.state.shuffleOrig == nil {
+		return
+	}
+	current := q.shuffleCurrentLocked()
+	for _, row := range rows {
+		same := func(item model.Track) bool {
+			return item.VideoID == row.VideoID && item.Autoplay == row.Autoplay && item.Queued == row.Queued && item.QueuedEnd == row.QueuedEnd
+		}
+		id := func(item model.Track) bool { return item.VideoID == row.VideoID }
+		at := -1
+		// a drag can change a row's kind without the unshuffled order knowing
+		for _, match := range []func(model.Track) bool{same, id} {
+			for i := current + 1; at < 0 && i < len(q.state.shuffleOrig); i++ {
+				if match(q.state.shuffleOrig[i]) {
+					at = i
+				}
+			}
+			for i := current - 1; at < 0 && i >= 0; i-- {
+				if match(q.state.shuffleOrig[i]) {
+					at = i
+				}
+			}
+		}
+		if at < 0 {
+			continue
+		}
+		q.state.shuffleOrig = slices.Delete(q.state.shuffleOrig, at, at+1)
+		if at < current {
+			current--
+		}
+	}
+}
+
 func (q *Queue) insertShuffleManualLocked(items []model.Track, next bool) {
 	if q.state.shuffleOrig != nil {
 		at := manualBoundary(q.state.shuffleOrig, q.shuffleCurrentLocked(), next)

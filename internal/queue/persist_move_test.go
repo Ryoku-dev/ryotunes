@@ -175,3 +175,46 @@ func TestARemovedSongStaysRemovedWhenShuffleIsTurnedOff(t *testing.T) {
 		t.Fatalf("unshuffled order = %v", got)
 	}
 }
+
+// Whatever leaves a shuffled queue stays gone when shuffle is turned off, and
+// no other copy of it, the playing one least of all, goes in its place.
+func TestUnshuffleKeepsExactlyWhatTheQueueKept(t *testing.T) {
+	queued := func(id string) model.Track { item := tracks(id)[0]; item.Queued = true; return item }
+	row := func(items []model.Track) string {
+		var out []string
+		for _, item := range items {
+			name := item.VideoID
+			if item.Queued {
+				name += "+"
+			}
+			out = append(out, name)
+		}
+		return strings.Join(out, " ")
+	}
+	for _, test := range []struct {
+		name, want   string
+		items, saved []model.Track
+		do           func(*Queue) error
+	}{
+		{"second copy of the playing song", "a b c", tracks("a", "c", "b", "a"), tracks("a", "b", "c", "a"),
+			func(q *Queue) error { return q.RemoveFromQueue(3) }},
+		{"playlist copy beside a queued one", "a c+ b", []model.Track{tracks("a")[0], queued("c"), tracks("b")[0], tracks("c")[0]},
+			[]model.Track{tracks("a")[0], queued("c"), tracks("b")[0], tracks("c")[0]},
+			func(q *Queue) error { return q.RemoveFromQueue(3) }},
+		{"clearing queued songs", "a b", []model.Track{tracks("a")[0], queued("x"), tracks("b")[0]},
+			[]model.Track{tracks("a")[0], queued("x"), tracks("b")[0]},
+			func(q *Queue) error { q.ClearQueued(); return nil }},
+		{"stop here, with another copy playing", "a c", tracks("a", "c", "a", "b"), tracks("a", "b", "c", "a"),
+			func(q *Queue) error { return q.StopQueueHere(1, "c") }},
+	} {
+		q, _ := testQueue(t, &fakeProvider{}, &fakeHooks{})
+		q.state.items, q.state.shuffleOrig = test.items, test.saved
+		if err := test.do(q); err != nil {
+			t.Fatal(test.name, err)
+		}
+		q.ToggleShuffle()
+		if got := row(q.state.items); got != test.want {
+			t.Errorf("%s: unshuffled %q, want %q", test.name, got, test.want)
+		}
+	}
+}
