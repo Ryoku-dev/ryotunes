@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Scrolling is smoother where the graphics are drawn by the processor, without a usable GPU.
+- Scrolling through a very large library of albums no longer keeps gaining memory.
 - Removing a song that is queued twice no longer hides the other one, and a removed song shows again when you queue it again.
 - Save queue as playlist keeps the queue's order.
 - Library Songs no longer says nothing is saved while liked songs are still loading.

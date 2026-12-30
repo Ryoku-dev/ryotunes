@@ -382,19 +382,27 @@ func (s *Shelf) Layout(gtx layout.Context, e *env.Env, title string, items []mod
 
 // Grid is a retained wrapping card grid virtualised one row at a time.
 type Grid struct {
-	cards map[string]*Card
+	cards, older map[string]*Card
 }
 
+// gridCards is how many cards a generation holds, well over what a screen shows.
+const gridCards = 256
+
+// card is the item's click, hover and art state. Only the last one or two
+// generations are kept, so a long scroll does not hold every card it passed.
 func (g *Grid) card(item model.BrowseItem) *Card {
-	if g.cards == nil {
-		g.cards = make(map[string]*Card)
-	}
 	key := browseKey(item)
-	card := g.cards[key]
+	if card := g.cards[key]; card != nil {
+		return card
+	}
+	card := g.older[key]
 	if card == nil {
 		card = new(Card)
-		g.cards[key] = card
 	}
+	if g.cards == nil || len(g.cards) >= gridCards {
+		g.older, g.cards = g.cards, make(map[string]*Card, gridCards)
+	}
+	g.cards[key] = card
 	return card
 }
 
