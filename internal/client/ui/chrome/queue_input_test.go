@@ -21,6 +21,7 @@ import (
 
 	"github.com/ryoku-dev/ryotunes/internal/client/conn"
 	"github.com/ryoku-dev/ryotunes/internal/client/state"
+	"github.com/ryoku-dev/ryotunes/internal/client/ui/act"
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/env"
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/look"
 	"github.com/ryoku-dev/ryotunes/internal/model"
@@ -365,15 +366,19 @@ func TestASentRemovalDoesNotHideTheNextCopy(t *testing.T) {
 	}
 	h.frame(draw)
 	row := queue.items[queueEntryKey{videoID: "a"}]
-	row.removing, row.removeSent = true, true
+	row.removing = true
+	h.frame(draw) // folded away, so the removal is sent
 	// something else changes the queue before the answer
 	queue.builtFrom, queue.builtSource = 0, ""
 	h.frame(draw)
 	if !row.removing {
 		t.Fatal("the removed row is shown again before the daemon answered")
 	}
-	row.removed()
-	h.frame(draw)
+	// the answer, here that there is no daemon to ask
+	h.frame(func(gtx layout.Context) {
+		act.PendingClipboard(gtx)
+		draw(gtx)
+	})
 	if row := queue.items[queueEntryKey{videoID: "a"}]; row == nil || row.removing {
 		t.Fatal("the remaining copy is still marked as removed")
 	}

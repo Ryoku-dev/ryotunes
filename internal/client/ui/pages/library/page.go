@@ -144,6 +144,10 @@ func (p *Page) firstLikedLoad() bool {
 // Refresh reloads all provider library collections.
 func (p *Page) Refresh(e *env.Env) {
 	state := e.Store.Snapshot()
+	if state.ChangedLibraryID == "" {
+		// perhaps another account or server, whose liked list has the same id
+		p.likedAnswered = ""
+	}
 	p.loaded = true
 	p.loading = true
 	p.listed = false
@@ -680,7 +684,8 @@ func (p *Page) layoutGridElement(gtx layout.Context, e *env.Env, grid *widgets.G
 		}
 		return widgets.EmptyState(e, look.Icon.Library, p.emptyTitle(e), body)(gtx)
 	}
-	bottom := unit.Dp(0)
+	// a card's click area reaches up by its lift, so rows must not touch
+	bottom := unit.Dp(e.Th.Spec().Size.Lift)
 	inner := max(1, gtx.Constraints.Max.X-2*gtx.Dp(look.ContentInset(e.Th.Class)))
 	if index+1 == grid.Rows(inner, len(items)) {
 		bottom = 34
