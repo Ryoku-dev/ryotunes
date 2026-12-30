@@ -61,6 +61,7 @@ type Queue struct {
 	lastBotBlock     time.Time
 	lastPositionSave time.Time
 	lastBlobFP       string
+	ratingUnsaved    bool // a rating changed on a row since the rows were written
 	// persistMu keeps a save's snapshot and its writes together, so a slow save
 	// of an older queue cannot land on top of a newer one.
 	persistMu    sync.Mutex
@@ -185,6 +186,12 @@ func (q *Queue) RestoreAutoplayMetadata(fetch func(context.Context, []string) ([
 
 // Close cancels and joins every queue-owned background operation.
 func (q *Queue) Close() {
+	q.mu.Lock()
+	unsaved := q.ratingUnsaved
+	q.mu.Unlock()
+	if unsaved {
+		q.persistState()
+	}
 	q.persistPosition(true)
 	q.lifecycleMu.Lock()
 	if q.closing {

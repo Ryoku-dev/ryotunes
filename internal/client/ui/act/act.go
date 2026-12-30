@@ -3,6 +3,7 @@ package act
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"io"
 	"regexp"
@@ -386,11 +387,35 @@ func OpenAlbum(e *env.Env, id, title string) {
 
 // AddToPlaylist adds a track to a provider or device playlist.
 func AddToPlaylist(e *env.Env, playlistID string, t model.Track) {
-	if strings.HasPrefix(playlistID, model.LocalPlaylistPrefix) {
-		Call[protocol.Null](e, protocol.MethodAddToLocalPlaylist, protocol.AddToLocalPlaylistParams{PlaylistID: playlistID, Item: t}, resultToast(e, i18n.T("Added to playlist")))
+	method, params := addToPlaylist(playlistID, t)
+	Call[json.RawMessage](e, method, params, func(_ json.RawMessage, err error) {
+		resultToast(e, i18n.T("Added to playlist"))(protocol.Null{}, err)
+	})
+}
+
+// AddAllToPlaylist adds tracks one after another, so they keep their order, and
+// reports once: the first failure, or success.
+func AddAllToPlaylist(e *env.Env, playlistID string, tracks []model.Track) {
+	if e == nil || e.Conn == nil || e.Go == nil {
 		return
 	}
-	Call[protocol.Null](e, protocol.MethodAddToPlaylist, protocol.PlaylistTrackParams{PlaylistID: playlistID, VideoID: t.VideoID}, resultToast(e, i18n.T("Added to playlist")))
+	e.Go(func(ctx context.Context) {
+		var failed error
+		for _, t := range tracks {
+			method, params := addToPlaylist(playlistID, t)
+			if _, err := conn.Do[any, json.RawMessage](ctx, e.Conn, method, params); err != nil && failed == nil {
+				failed = err
+			}
+		}
+		dispatch(func() { resultToast(e, i18n.T("Added to playlist"))(protocol.Null{}, failed) })
+	})
+}
+
+func addToPlaylist(playlistID string, t model.Track) (string, any) {
+	if strings.HasPrefix(playlistID, model.LocalPlaylistPrefix) {
+		return protocol.MethodAddToLocalPlaylist, protocol.AddToLocalPlaylistParams{PlaylistID: playlistID, Item: t}
+	}
+	return protocol.MethodAddToPlaylist, protocol.PlaylistTrackParams{PlaylistID: playlistID, VideoID: t.VideoID}
 }
 
 // RemoveFromPlaylist removes a track from a provider or device playlist.

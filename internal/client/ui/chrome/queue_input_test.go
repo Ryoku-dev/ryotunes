@@ -350,3 +350,26 @@ func TestQueueDragScrollsToOffscreenSections(t *testing.T) {
 		t.Fatal("cancel retained preview")
 	}
 }
+
+// Rows are told apart by song and copy number, so once a removal is sent its
+// state must not hide the row that takes over the number.
+func TestASentRemovalDoesNotHideTheNextCopy(t *testing.T) {
+	h := newPlayerHarness(t)
+	items := []model.QueueItem{{VideoID: "now"}, {VideoID: "a"}, {VideoID: "a"}}
+	store := state.New(protocol.Snapshot{Queue: model.QueueSnapshot{Items: items}})
+	e := &env.Env{Th: h.theme, Overlays: new(look.Overlays), Store: store}
+	var queue Queue
+	draw := func(gtx layout.Context) {
+		gtx.Constraints = layout.Exact(image.Pt(340, 600))
+		queue.Layout(gtx, e)
+	}
+	h.frame(draw)
+	row := queue.items[queueEntryKey{videoID: "a"}]
+	row.removing, row.removeSent = true, true
+	// the daemon's answer, as a rebuild
+	queue.builtFrom, queue.builtSource = 0, ""
+	h.frame(draw)
+	if row := queue.items[queueEntryKey{videoID: "a"}]; row == nil || row.removing {
+		t.Fatal("the remaining copy is still marked as removed")
+	}
+}

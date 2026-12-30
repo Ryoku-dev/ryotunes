@@ -575,6 +575,10 @@ func (queue *Queue) buildEntries(gtx layout.Context, th *look.Theme, notch time.
 	appendGroup(nextTitle, groups.NextIn)
 	appendGroup("Recommended", groups.Recommended)
 	for key, item := range queue.items {
+		// the daemon has answered a sent removal: this key may now name another row
+		if item.removeSent {
+			item.removing, item.removeSent = false, false
+		}
 		if item.lastSeen != queue.build && !item.removing {
 			delete(queue.items, key)
 		}
@@ -988,8 +992,6 @@ func (queue *Queue) saveAsPlaylist(e *env.Env, snapshot state.State) {
 			}
 			return
 		}
-		for _, track := range snapshot.Queue.Items {
-			act.AddToPlaylist(e, string(id), track)
-		}
+		act.AddAllToPlaylist(e, string(id), snapshot.Queue.Items)
 	})
 }

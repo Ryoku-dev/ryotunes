@@ -87,6 +87,7 @@ type Page struct {
 
 	loaded          bool
 	loading         bool
+	likedLoading    bool
 	localLoaded     bool
 	localLoading    bool
 	rescanRequested bool
@@ -178,6 +179,7 @@ func (p *Page) Refresh(e *env.Env) {
 		}
 		p.finishRequest(err)
 	})
+	p.likedLoading = p.likedID != ""
 	if p.likedID == "" {
 		p.liked, p.likedTotal = nil, 0
 		p.rebuildPlaylists()
@@ -187,6 +189,7 @@ func (p *Page) Refresh(e *env.Env) {
 			if req != p.request {
 				return
 			}
+			p.likedLoading = false
 			if err == nil {
 				p.liked, p.likedTotal = page.Items, 0
 				if p.likedID == model.SubsonicLikedPlaylistID && page.Total != nil {
@@ -680,6 +683,9 @@ func (p *Page) layoutGridElement(gtx layout.Context, e *env.Env, grid *widgets.G
 
 func (p *Page) layoutTrackElement(gtx layout.Context, e *env.Env, items []model.Track, indices []int, sourceID, sourceName string, table *widgets.TrackTable, index int) layout.Dimensions {
 	if len(items) == 0 {
+		if p.selected == 1 && p.likedLoading && len(p.liked) == 0 {
+			return p.inset(e, 13, 34, widgets.Skeleton(e, widgets.LoadingTable))(gtx)
+		}
 		body := i18n.T("Like a song and it will appear here.")
 		if strings.TrimSpace(p.filter.Text()) != "" {
 			body = i18n.T("Clear the filter to see every song.")

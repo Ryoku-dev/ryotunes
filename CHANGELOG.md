@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- The progress wave rests while the window is not focused, which saves processor time.
+- Removing a song that is queued twice no longer hides the other one, and a removed song shows again when you queue it again.
+- Save queue as playlist keeps the queue's order.
+- Library Songs no longer says nothing is saved while liked songs are still loading.
+- Liking a song with a very long queue no longer rewrites the whole saved queue.
 - Ryotunes opens with a locale named without its encoding, such as `en_IN`. It quit at start, with `xkb_compose_table_new_from_locale failed`.
 - Spatial, a new place reached from Sound, places the music around you on a circular 2D stage: left or right, in front or behind, nearer or farther. Depth lowers the level, rolls off the air and adds early reflections. Split bands places low, mid and high frequencies apart. Factory placements include behind and split ones, and you can save your own.
 - Your Spotify playlist folders show as folders, nested and in your order. They unfold in the side bar and open from the Library. Creating and moving folders still happens in Spotify.
