@@ -185,7 +185,7 @@ func (p *page) Layout(gtx layout.Context, e *env.Env) layout.Dimensions {
 		p.loadCounts(e)
 	}
 	inset := look.ContentInset(e.Th.Class)
-	width := int(gtx.Metric.PxToDp(gtx.Constraints.Max.X - 2*gtx.Dp(inset)))
+	width := gtx.Constraints.Max.X - 2*gtx.Dp(inset)
 	children := []layout.Widget{
 		func(gtx layout.Context) layout.Dimensions { return p.layoutHeader(gtx, e) },
 		p.filtersLayout(e),
@@ -195,7 +195,7 @@ func (p *page) Layout(gtx layout.Context, e *env.Env) layout.Dimensions {
 		stateIndex = len(children)
 		children = append(children, widgets.EmptyState(e, look.Icon.Person, i18n.T("Sign in to Spotify"), i18n.T("Sign in from Settings to search Spotify.")))
 	} else {
-		content, isState := p.contentWidgets(e, max(1, width))
+		content, isState := p.contentWidgets(gtx, e, max(1, width))
 		if isState {
 			stateIndex = len(children)
 		}

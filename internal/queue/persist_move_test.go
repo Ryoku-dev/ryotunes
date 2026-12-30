@@ -163,3 +163,15 @@ func (p *failsSecondPage) PlaylistMore(ctx context.Context, token string) (model
 	}
 	return p.playlistPageProvider.PlaylistMore(ctx, token)
 }
+
+func TestARemovedSongStaysRemovedWhenShuffleIsTurnedOff(t *testing.T) {
+	q, _ := testQueue(t, &fakeProvider{}, &fakeHooks{})
+	q.state.items = tracks("a", "b", "c")
+	q.state.shuffleOrig = tracks("c", "b", "a")
+	if err := q.RemoveFromQueue(1); err != nil {
+		t.Fatal(err)
+	}
+	if got := q.state.shuffleOrig; len(got) != 2 || got[0].VideoID != "c" || got[1].VideoID != "a" {
+		t.Fatalf("unshuffled order = %v", got)
+	}
+}

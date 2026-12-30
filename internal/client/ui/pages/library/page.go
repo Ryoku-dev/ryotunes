@@ -640,7 +640,7 @@ func (p *Page) elementCount(gtx layout.Context, e *env.Env) int {
 		if len(p.filteredCards) == 0 {
 			return 3
 		}
-		return 2 + p.playlistsGrid.RowsPx(gtx, inner, len(p.filteredCards))
+		return 2 + p.playlistsGrid.Rows(gtx, inner, len(p.filteredCards))
 	case 1:
 		if len(p.filteredTracks) == 0 {
 			return 3
@@ -650,12 +650,12 @@ func (p *Page) elementCount(gtx layout.Context, e *env.Env) int {
 		if len(p.filteredCards) == 0 {
 			return 3
 		}
-		return 2 + p.albumsGrid.RowsPx(gtx, inner, len(p.filteredCards))
+		return 2 + p.albumsGrid.Rows(gtx, inner, len(p.filteredCards))
 	case 3:
 		if len(p.filteredCards) == 0 {
 			return 3
 		}
-		return 2 + p.artistsGrid.RowsPx(gtx, inner, len(p.filteredCards))
+		return 2 + p.artistsGrid.Rows(gtx, inner, len(p.filteredCards))
 	default:
 		return 2 + p.localElementCount(gtx, inner)
 	}
@@ -687,7 +687,7 @@ func (p *Page) layoutGridElement(gtx layout.Context, e *env.Env, grid *widgets.G
 	// a card's click area reaches up by its lift, so rows must not touch
 	bottom := gtx.Metric.PxToDp(widgets.CardRise(gtx, e.Th))
 	inner := max(1, gtx.Constraints.Max.X-2*gtx.Dp(look.ContentInset(e.Th.Class)))
-	if index+1 == grid.RowsPx(gtx, inner, len(items)) {
+	if index+1 == grid.Rows(gtx, inner, len(items)) {
 		bottom = 34
 	}
 	return p.inset(e, 0, bottom, func(gtx layout.Context) layout.Dimensions { return grid.Row(gtx, e, items, index) })(gtx)
@@ -746,7 +746,7 @@ func (p *Page) localElementCount(gtx layout.Context, inner int) int {
 	}
 	count := 1 + folderRows + trackRows
 	if len(p.filteredCards) > 0 {
-		count += 1 + p.playlistsGrid.RowsPx(gtx, inner, len(p.filteredCards))
+		count += 1 + p.playlistsGrid.Rows(gtx, inner, len(p.filteredCards))
 	}
 	return count
 }
@@ -800,7 +800,7 @@ func (p *Page) layoutLocalElement(gtx layout.Context, e *env.Env, index int) lay
 		}
 		index--
 		inner := max(1, gtx.Constraints.Max.X-2*gtx.Dp(look.ContentInset(e.Th.Class)))
-		rows := p.playlistsGrid.RowsPx(gtx, inner, len(p.filteredCards))
+		rows := p.playlistsGrid.Rows(gtx, inner, len(p.filteredCards))
 		if index < rows {
 			return p.layoutGridElement(gtx, e, &p.playlistsGrid, p.filteredCards, index)
 		}

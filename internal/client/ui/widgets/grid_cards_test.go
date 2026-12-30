@@ -63,7 +63,7 @@ func TestGridRowsInPixelsMatchWhatRowDraws(t *testing.T) {
 		var grid Grid
 		var ops op.Ops
 		gtx := layout.Context{Ops: &ops, Metric: unit.Metric{PxPerDp: scale, PxPerSp: scale}, Constraints: layout.Constraints{Max: image.Pt(1200, 800)}}
-		rows := grid.RowsPx(gtx, 1200, len(items))
+		rows := grid.Rows(gtx, 1200, len(items))
 		if grid.Row(gtx, e, items, rows-1).Size.Y == 0 || grid.Row(gtx, e, items, rows).Size.Y != 0 {
 			t.Errorf("scale %v: %d rows counted is not what Row draws", scale, rows)
 		}

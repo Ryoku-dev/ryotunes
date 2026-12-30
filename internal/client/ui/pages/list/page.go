@@ -60,7 +60,6 @@ func (p *page) Layout(gtx layout.Context, e *env.Env) layout.Dimensions {
 		p.fetch(e)
 	}
 	inset := look.ContentInset(e.Th.Class)
-	width := int(gtx.Metric.PxToDp(gtx.Constraints.Max.X - 2*gtx.Dp(inset)))
 	children := []layout.Widget{func(gtx layout.Context) layout.Dimensions {
 		p.header.Place = sheet.Library
 		p.strip.Set(0, i18n.T("Items"), len(p.items), false)
@@ -78,7 +77,7 @@ func (p *page) Layout(gtx layout.Context, e *env.Env) layout.Dimensions {
 		stateIndex = len(children)
 		children = append(children, widgets.EmptyState(e, look.Icon.Library, i18n.T("Nothing here yet"), i18n.T("This collection is empty. Go back and open another.")))
 	default:
-		rows := p.grid.Rows(max(1, width), len(p.items))
+		rows := p.grid.Rows(gtx, max(1, gtx.Constraints.Max.X-2*gtx.Dp(inset)), len(p.items))
 		for row := range rows {
 			row := row
 			children = append(children, func(gtx layout.Context) layout.Dimensions {

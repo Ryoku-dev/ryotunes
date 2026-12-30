@@ -2,8 +2,9 @@
 
 ## Unreleased
 
+- A song removed while the queue is shuffled no longer comes back when shuffle is turned off.
 - Removing two queued songs in quick succession no longer removes the wrong one, and a removal is no longer left waiting when its row scrolls away.
-- The Library shows every album, playlist and artist on scaled displays. Some were left off the end.
+- Albums, playlists and artists in the Library, search and lists all show on scaled displays. Some were left off the end.
 - The top of a hovered album, playlist or artist card is no longer cut off.
 - Scrolling is smoother where the graphics are drawn by the processor, without a usable GPU.
 - Scrolling through a very large library of albums no longer keeps gaining memory.

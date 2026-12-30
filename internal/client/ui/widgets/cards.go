@@ -443,17 +443,9 @@ func gridColumns(width, gap, minWidth int) int {
 	return max(1, (width+gap)/(minWidth+gap))
 }
 
-// Rows returns the number of virtual rows required at the supplied logical dp width.
-func (g *Grid) Rows(width int, count int) int {
-	if count <= 0 {
-		return 0
-	}
-	columns := gridColumns(width, 21, 160)
-	return (count + columns - 1) / columns
-}
-
-// RowsPx is Rows for a width in pixels, counting columns as Row does.
-func (g *Grid) RowsPx(gtx layout.Context, width, count int) int {
+// Rows returns the number of virtual rows for a width in pixels, counting
+// columns as Row does.
+func (g *Grid) Rows(gtx layout.Context, width, count int) int {
 	if count <= 0 {
 		return 0
 	}

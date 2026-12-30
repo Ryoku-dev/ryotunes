@@ -408,3 +408,16 @@ func TestRemovalsAreSentOneAtATimeByCurrentPosition(t *testing.T) {
 		t.Fatal("a stale removal was sent")
 	}
 }
+
+// Copies of a song that were never drawn leave gaps in the row states.
+func TestSettlingARemovalMovesLaterCopiesAcrossGaps(t *testing.T) {
+	removed, waiting := &queueRowState{}, &queueRowState{removing: true}
+	queue := Queue{sent: removed, items: map[queueEntryKey]*queueRowState{
+		{videoID: "a"}:                removed,
+		{videoID: "a", occurrence: 3}: waiting,
+	}}
+	queue.settle()
+	if len(queue.items) != 1 || queue.items[queueEntryKey{videoID: "a", occurrence: 2}] != waiting {
+		t.Fatalf("items = %v", queue.items)
+	}
+}

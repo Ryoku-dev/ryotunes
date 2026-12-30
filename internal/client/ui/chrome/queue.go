@@ -147,16 +147,22 @@ func (queue *Queue) settle() {
 		if state != item {
 			continue
 		}
-		for {
-			next := queueEntryKey{videoID: key.videoID, occurrence: key.occurrence + 1}
-			later := queue.items[next]
-			if later == nil {
-				break
-			}
-			later.lastSeen = queue.build
-			queue.items[key], key = later, next
-		}
 		delete(queue.items, key)
+		// a long queue has no state for copies never drawn, so there are gaps
+		var later []int
+		for other := range queue.items {
+			if other.videoID == key.videoID && other.occurrence > key.occurrence {
+				later = append(later, other.occurrence)
+			}
+		}
+		slices.Sort(later)
+		for _, occurrence := range later {
+			from := queueEntryKey{videoID: key.videoID, occurrence: occurrence}
+			moved := queue.items[from]
+			moved.lastSeen = queue.build
+			delete(queue.items, from)
+			queue.items[queueEntryKey{videoID: key.videoID, occurrence: occurrence - 1}] = moved
+		}
 		return
 	}
 }

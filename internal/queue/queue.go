@@ -447,6 +447,11 @@ func (q *Queue) RemoveFromQueue(index int) error {
 		q.mu.Unlock()
 		return errors.New("current queue item cannot be removed")
 	}
+	// or turning shuffle off would bring it back
+	removed := q.state.items[index].VideoID
+	if at := slices.IndexFunc(q.state.shuffleOrig, func(item model.Track) bool { return item.VideoID == removed }); at >= 0 {
+		q.state.shuffleOrig = slices.Delete(q.state.shuffleOrig, at, at+1)
+	}
 	q.state.items = slices.Delete(q.state.items, index, index+1)
 	if index < q.state.current {
 		q.state.current--
