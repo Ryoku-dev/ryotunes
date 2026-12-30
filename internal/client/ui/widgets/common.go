@@ -123,6 +123,8 @@ func browseKind(item model.BrowseItem) string {
 		return i18n.T("Playlist")
 	case "station", "radio":
 		return i18n.T("Station")
+	case model.FolderKind:
+		return i18n.T("Folder")
 	default:
 		if kind == "" {
 			return ""

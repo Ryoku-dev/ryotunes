@@ -413,6 +413,23 @@ func demoProvider() model.Provider {
 	return model.ProviderYouTube
 }
 
+// demoFolders files a few of the playlists as a Spotify account with folders
+// would: one folder with another inside, and an empty one.
+func demoFolders(playlists []model.BrowseItem) []model.BrowseItem {
+	out := append([]model.BrowseItem(nil), playlists...)
+	focus := model.FolderRef{ID: "spotify:folder:focus", Title: "Focus"}
+	deep := model.FolderRef{ID: "spotify:folder:deep", Title: "Deep work"}
+	for i := range out {
+		switch i {
+		case 1:
+			out[i].Folders = []model.FolderRef{focus}
+		case 2, 3:
+			out[i].Folders = []model.FolderRef{focus, deep}
+		}
+	}
+	return append(out, model.BrowseItem{Kind: model.FolderKind, ID: "spotify:folder:archive", Title: "Archive"})
+}
+
 // spotifyFixtures turns the demo catalogue into a signed-in Spotify account:
 // liked songs carry hearts, playlists the account owns are editable and the
 // followed ones are not, and Liked Songs is the playlist page.
@@ -445,7 +462,7 @@ func spotifyFixtures(f fixtures, artwork []string) fixtures {
 	likedSubtitle := "128 songs"
 	library := []model.BrowseItem{{Kind: "playlist", ID: "spotify:playlist:liked", Title: "Liked Songs", Subtitle: &likedSubtitle, Thumbnail: &artwork[7]}}
 	playlists := cardsOfKind(f.cards, "playlist")
-	library = append(library, playlists[:min(8, len(playlists))]...)
+	library = append(library, demoFolders(playlists[:min(8, len(playlists))])...)
 	f.library = library
 
 	playlistTitle, playlistSubtitle := "Liked Songs", "12 songs · 46 min"

@@ -101,7 +101,10 @@ numeral in mono, its name in spaced capitals, a leader, its gloss while the
 gloss is on, and a count at the tail. The Playlists folder opens with a
 chevron that turns with a small overshoot, its leaves sliding in one after
 another on a guide line with branch ticks, the covers kept (a music player
-shows its covers). New playlist is the folder's first leaf. One selection
+shows its covers). New playlist is the folder's first leaf. Library folders
+(Spotify's) are leaves too, folded until pressed: a chevron at the tail, what
+they hold stepped in on a thread of its own. The Library page shows a folder as
+a card that opens it. They are read only. One selection
 wash travels between lines and lands when it changes region. While Settings
 is open its sections hang under it as an outline whose node grows for the
 section being read.

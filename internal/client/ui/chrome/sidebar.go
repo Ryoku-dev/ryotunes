@@ -3,6 +3,7 @@ package chrome
 import (
 	"fmt"
 	"image"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -32,7 +33,14 @@ type sidebarCollection struct {
 	card  model.BrowseItem
 	route env.Route
 	liked bool
+	// a folder line: unfolded or not, the playlists in it, and, folded, their ids
+	open   bool
+	size   int
+	hidden []string
 }
+
+// depth is how many folders the line sits in.
+func (item sidebarCollection) depth() int { return len(item.card.Folders) }
 
 // Sidebar is the Hub's tree for Ryotunes: the numbered places, the Playlists folder with
 // the collections, and Settings at the foot with the open page's outline. It folds to the
@@ -43,6 +51,8 @@ type Sidebar struct {
 	newPlaylistRequested bool
 	scroll               look.Scroller
 	rows                 map[string]*sidebarCollectionRow
+	// expanded is the library folders unfolded this session; folded is the rest
+	expanded map[string]bool
 
 	navigated             bool
 	playlists             []model.BrowseItem
@@ -62,6 +72,7 @@ const sidebarLoadFailed = "Your playlists did not load. Ryotunes tries again whe
 func (sidebar *Sidebar) initialize() {
 	if sidebar.rows == nil {
 		sidebar.rows = make(map[string]*sidebarCollectionRow)
+		sidebar.expanded = make(map[string]bool)
 	}
 }
 
@@ -199,6 +210,8 @@ func sidebarCollectionKind(item model.BrowseItem) string {
 		return "Album"
 	case "artist", "channel", "user":
 		return "Artist"
+	case model.FolderKind:
+		return "Folder"
 	default:
 		return "Playlist"
 	}
@@ -268,9 +281,13 @@ func (sidebar *Sidebar) collections(snapshot state.State) []sidebarCollection {
 			continue
 		}
 		seen[item.ID] = struct{}{}
+		// a pin stands at the top, outside whatever folder holds it
+		item.Folders = nil
 		items = append(items, sidebarCollection{card: item, route: sidebarCollectionRoute(item)})
 	}
-	for _, item := range sidebar.playlists {
+	tree := model.FolderTree(sidebar.playlists)
+	folded := make(map[string]int) // folded folder id -> its line
+	for _, item := range tree {
 		if item.ID == "" || widgets.IsLikedCollection(item, snapshot.Provider) {
 			continue
 		}
@@ -278,9 +295,44 @@ func (sidebar *Sidebar) collections(snapshot state.State) []sidebarCollection {
 			continue
 		}
 		seen[item.ID] = struct{}{}
-		items = append(items, sidebarCollection{card: item, route: sidebarCollectionRoute(item)})
+		if at := slices.IndexFunc(item.Folders, func(folder model.FolderRef) bool { return !sidebar.expanded[folder.ID] }); at >= 0 {
+			line := folded[item.Folders[at].ID]
+			items[line].hidden = append(items[line].hidden, item.ID)
+			continue
+		}
+		entry := sidebarCollection{card: item, route: sidebarCollectionRoute(item)}
+		if item.IsFolder() {
+			entry.route = env.FolderRoute(item.ID, item.Title)
+			entry.open = sidebar.expanded[item.ID]
+			for _, child := range tree {
+				if !child.IsFolder() && child.InFolder(item.ID) {
+					entry.size++
+				}
+			}
+			if !entry.open {
+				folded[item.ID] = len(items)
+			}
+		}
+		items = append(items, entry)
 	}
 	return items
+}
+
+// playlistLines is the collections the Playlists folder counts: every playlist,
+// folded away or not, and no folder.
+func (sidebar *Sidebar) playlistLines(collections []sidebarCollection) int {
+	count := 0
+	for _, item := range collections {
+		if !item.card.IsFolder() {
+			count++
+		}
+		for _, id := range item.hidden {
+			if !strings.HasPrefix(id, "spotify:folder:") {
+				count++
+			}
+		}
+	}
+	return count
 }
 
 func sidebarRouteMatches(current, candidate env.Route) bool {
@@ -326,7 +378,7 @@ func sidebarItemKey(item sidebarCollection, index int) string {
 }
 
 func sidebarPlaying(snapshot state.State, item sidebarCollection) bool {
-	return snapshot.Queue.SourceName != nil && strings.EqualFold(strings.TrimSpace(*snapshot.Queue.SourceName), strings.TrimSpace(item.card.Title))
+	return !item.card.IsFolder() && snapshot.Queue.SourceName != nil && strings.EqualFold(strings.TrimSpace(*snapshot.Queue.SourceName), strings.TrimSpace(item.card.Title))
 }
 
 func sidebarCardCount(item model.BrowseItem) (int, bool) {
@@ -409,6 +461,11 @@ func sidebarCaptionSpans(e *env.Env, item sidebarCollection, likedCount int) []k
 	}
 	kind := sidebarCollectionKind(item.card)
 	switch kind {
+	case "Folder":
+		if item.size == 1 {
+			return one(i18n.T("Folder · 1 playlist"))
+		}
+		return one(i18n.Tf("Folder · %d playlists", item.size))
 	case "Playlist":
 		if count, ok := sidebarCardCount(item.card); ok {
 			return append(one(i18n.T("Playlist · ")), sidebarSongs(e, count)...)
@@ -435,6 +492,9 @@ func (sidebar *Sidebar) layoutCollectionArt(gtx layout.Context, e *env.Env, row 
 	if item.card.Thumbnail != nil {
 		thumbnail = *item.card.Thumbnail
 	}
+	if item.card.IsFolder() {
+		return widgets.EmptyCover(gtx, e.Th, image.Pt(size, size), look.Shape{Cut: 3}, look.Icon.Folder)
+	}
 	if strings.TrimSpace(thumbnail) == "" {
 		// a playlist with nothing to show wears the empty plate, not the loading hatch
 		return widgets.EmptyCover(gtx, e.Th, image.Pt(size, size), look.Shape{Cut: 3}, look.Icon.Playlist)
@@ -443,7 +503,7 @@ func (sidebar *Sidebar) layoutCollectionArt(gtx layout.Context, e *env.Env, row 
 }
 
 func (sidebar *Sidebar) openCollectionMenu(e *env.Env, row *sidebarCollectionRow, item sidebarCollection) {
-	if item.liked && item.card.ID == "" {
+	if item.liked && item.card.ID == "" || item.card.IsFolder() {
 		return
 	}
 	card := item.card

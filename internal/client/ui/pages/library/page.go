@@ -39,8 +39,11 @@ type folderActions struct {
 
 // Page is the retained Library surface.
 type Page struct {
-	tabs          kit.Tabs
-	selected      int
+	tabs     kit.Tabs
+	selected int
+	// folder is the library folder the page shows, "" the top level
+	folder        string
+	folderTitle   string
 	scroll        look.Scroller
 	header        widgets.Header
 	filter        kit.Search
@@ -106,7 +109,11 @@ func New(r env.Route) env.Page {
 	case "local", "local music":
 		selected = 4
 	}
-	return &Page{selected: selected, folders: make(map[string]*folderActions)}
+	p := &Page{selected: selected, folders: make(map[string]*folderActions)}
+	if folder, ok := strings.CutPrefix(r.Params, env.FolderParams); ok {
+		p.folder, p.folderTitle = folder, r.Title
+	}
+	return p
 }
 
 // Title returns the page title.
@@ -224,13 +231,21 @@ func (p *Page) rebuildPlaylists() {
 		}
 		p.playlistItems = append(p.playlistItems, model.BrowseItem{Kind: "playlist", ID: p.likedID, Title: "Liked songs", Subtitle: &subtitle})
 	}
-	for _, item := range p.playlists {
+	for _, item := range model.FolderTree(p.playlists) {
 		if !isLiked(item) {
 			p.playlistItems = append(p.playlistItems, item)
 		}
 	}
 	for i := range p.playlistItems {
 		item := &p.playlistItems[i]
+		if item.IsFolder() {
+			if item.ID == p.folder {
+				p.folderTitle = item.Title
+			}
+			subtitle := folderPlaylists(p.playlistItems, item.ID)
+			item.Subtitle = &subtitle
+			continue
+		}
 		label := playlistOrigin(item.ID)
 		if sub := value(item.Subtitle); sub != "" {
 			label += " · " + sub
@@ -238,6 +253,43 @@ func (p *Page) rebuildPlaylists() {
 		item.Subtitle = &label
 	}
 	p.invalidateFilter()
+}
+
+// folderPlaylists is a folder card's caption: the playlists in it at any depth.
+func folderPlaylists(tree []model.BrowseItem, id string) string {
+	count := 0
+	for _, item := range tree {
+		if !item.IsFolder() && item.InFolder(id) {
+			count++
+		}
+	}
+	if count == 1 {
+		return i18n.T("Folder · 1 playlist")
+	}
+	return i18n.Tf("Folder · %d playlists", count)
+}
+
+// playlistCount is how many playlists the library holds, folders aside.
+func (p *Page) playlistCount() int {
+	count := 0
+	for _, item := range p.playlistItems {
+		if !item.IsFolder() {
+			count++
+		}
+	}
+	return count
+}
+
+// visiblePlaylists is the Playlists tab's cards: the open folder's own items,
+// or with a query every match in it at any depth.
+func (p *Page) visiblePlaylists(query string) []model.BrowseItem {
+	var out []model.BrowseItem
+	for _, item := range p.playlistItems {
+		if query == "" && item.ParentFolder() == p.folder || query != "" && (p.folder == "" || item.InFolder(p.folder)) {
+			out = append(out, item)
+		}
+	}
+	return out
 }
 
 func (p *Page) refreshLocal(e *env.Env) {
@@ -423,7 +475,7 @@ func (p *Page) layoutHeader(gtx layout.Context, e *env.Env) layout.Dimensions {
 		p.header.Specs = p.strip.Specs(e.Th, !p.localLoading)
 		return p.header.Layout(gtx, e, i18n.T("Library"), p.lead(), nil)
 	}
-	p.strip.Set(0, i18n.T("Playlists"), len(p.playlistItems), false)
+	p.strip.Set(0, i18n.T("Playlists"), p.playlistCount(), false)
 	p.strip.Set(1, i18n.T("Songs"), len(p.liked), false)
 	p.strip.Set(2, i18n.T("Albums"), len(p.albums), false)
 	p.strip.Set(3, i18n.T("Artists"), len(p.artists), false)
@@ -433,6 +485,9 @@ func (p *Page) layoutHeader(gtx layout.Context, e *env.Env) layout.Dimensions {
 }
 
 func (p *Page) lead() string {
+	if p.selected == 0 && p.folder != "" {
+		return i18n.Tf("Folder · %s", p.folderTitle)
+	}
 	if p.selected == 4 {
 		return i18n.T("Files on this computer · M3U, M3U8 and M3UP playlists in watched folders")
 	}
@@ -786,7 +841,7 @@ func (p *Page) rebuildFilter(query string) {
 	var tracks []model.Track
 	switch p.selected {
 	case 0:
-		cards = p.playlistItems
+		cards = p.visiblePlaylists(lower)
 	case 1:
 		tracks = p.liked
 	case 2:
@@ -890,6 +945,9 @@ func (p *Page) emptyTitle(e *env.Env) string {
 	}
 	if strings.TrimSpace(p.filter.Text()) != "" {
 		return i18n.T("No matches")
+	}
+	if p.selected == 0 && p.folder != "" {
+		return i18n.T("This folder is empty")
 	}
 	return i18n.T("Nothing saved yet")
 }

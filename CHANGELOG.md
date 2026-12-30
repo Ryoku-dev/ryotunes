@@ -4,6 +4,7 @@
 
 - Ryotunes opens with a locale named without its encoding, such as `en_IN`. It quit at start, with `xkb_compose_table_new_from_locale failed`.
 - Spatial, a new place reached from Sound, places the music around you on a circular 2D stage: left or right, in front or behind, nearer or farther. Depth lowers the level, rolls off the air and adds early reflections. Split bands places low, mid and high frequencies apart. Factory placements include behind and split ones, and you can save your own.
+- Your Spotify playlist folders show as folders, nested and in your order. They unfold in the side bar and open from the Library. Creating and moving folders still happens in Spotify.
 - Ryotunes no longer freezes for good when the desktop or a media key tool sets its volume, shuffle or repeat. It stopped answering, and had to be killed when it was asked to quit.
 - Starting Ryotunes no longer says your playlists did not load when they are fine.
 - TIDAL greets you by the name you set there, not by your e-mail address.

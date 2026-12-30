@@ -355,6 +355,10 @@ func OpenCard(e *env.Env, c model.BrowseItem) {
 		OpenArtist(e, c.ID, c.Title)
 	case "album", "single", "ep":
 		OpenAlbum(e, c.ID, c.Title)
+	case model.FolderKind:
+		if e.Nav != nil {
+			e.Nav.Push(env.FolderRoute(c.ID, c.Title))
+		}
 	case "playlist", "mix":
 		if e.Nav != nil {
 			e.Nav.Push(env.Route{Kind: env.RoutePlaylist, ID: c.ID, Title: c.Title})

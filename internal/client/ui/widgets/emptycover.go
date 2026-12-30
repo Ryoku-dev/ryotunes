@@ -37,6 +37,8 @@ func emptyCoverIcon(kind string, liked bool) *widget.Icon {
 		return look.Icon.Album
 	case strings.EqualFold(kind, "artist"), strings.EqualFold(kind, "channel"), strings.EqualFold(kind, "user"):
 		return look.Icon.Person
+	case strings.EqualFold(kind, "folder"):
+		return look.Icon.Folder
 	default:
 		return look.Icon.Playlist
 	}

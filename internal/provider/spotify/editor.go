@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 
@@ -238,18 +239,19 @@ func (p *Spotify) addPlaylistToRootlist(ctx context.Context, sp *spclient.Spclie
 	_, err = postProto(ctx, sp, "/playlist/v2/user/"+url.PathEscape(username)+"/rootlist/changes", playlistChanges(root.GetRevision(), username, addItemOp(uri)))
 	return mapProviderError(err)
 }
+
+// rootlistIndex is uri's place in the raw rootlist, which is what the change
+// ops count in: folder markers included. -1 when it is not there.
+func rootlistIndex(root *playlist4pb.SelectedListContent, uri string) int {
+	return slices.IndexFunc(root.GetContents().GetItems(), func(item *playlist4pb.Item) bool { return item.GetUri() == uri })
+}
+
 func (p *Spotify) removePlaylistFromRootlist(ctx context.Context, sp *spclient.Spclient, username, uri string) error {
 	root, err := sp.Rootlist(ctx, username, 0, 10000)
 	if err != nil {
 		return err
 	}
-	index := -1
-	for i, item := range root.GetContents().GetItems() {
-		if item.GetUri() == uri {
-			index = i
-			break
-		}
-	}
+	index := rootlistIndex(root, uri)
 	if index < 0 {
 		return nil
 	}
@@ -261,13 +263,7 @@ func (p *Spotify) setPlaylistVisibility(ctx context.Context, sp *spclient.Spclie
 	if err != nil {
 		return err
 	}
-	index := -1
-	for i, item := range root.GetContents().GetItems() {
-		if item.GetUri() == uri {
-			index = i
-			break
-		}
-	}
+	index := rootlistIndex(root, uri)
 	if index < 0 {
 		return fmt.Errorf("playlist is not in the library")
 	}
