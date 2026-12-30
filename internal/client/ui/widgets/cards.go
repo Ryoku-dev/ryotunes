@@ -3,6 +3,7 @@ package widgets
 import (
 	"image"
 	"image/color"
+	"math"
 	"time"
 
 	"gioui.org/io/event"
@@ -149,6 +150,15 @@ func cardSize(e *env.Env) unit.Dp {
 	}
 }
 
+// cardRise is how far a card lifts above its box under the pointer. Whatever
+// clips a card has to leave that much room over it.
+func cardRise(gtx layout.Context, th *look.Theme) int {
+	if !th.Engraved() {
+		return 0
+	}
+	return int(math.Ceil(float64(th.Spec().Size.Lift * gtx.Metric.PxPerDp)))
+}
+
 func (c *Card) process(gtx layout.Context, e *env.Env, item model.BrowseItem) {
 	if c.play.Clicked(gtx) {
 		playBrowseItem(e, item)
@@ -249,15 +259,23 @@ func (c *Card) Layout(gtx layout.Context, e *env.Env, item model.BrowseItem, wid
 		}
 		return layout.Dimensions{Size: size}
 	}
-	dims := c.click.Layout(cardGTX, func(gtx layout.Context) layout.Dimensions {
+	// the click clips what it wraps, so it reaches up by the lift
+	rise := cardRise(gtx, e.Th)
+	reach := op.Offset(image.Pt(0, -rise)).Push(gtx.Ops)
+	c.click.Layout(cardGTX, func(gtx layout.Context) layout.Dimensions {
+		defer op.Offset(image.Pt(0, rise)).Push(gtx.Ops).Pop()
 		if !e.Th.Engraved() {
-			return body(gtx)
+			body(gtx)
+		} else {
+			// Lithic's card lifts under the pointer, its edge lit where the pointer is
+			c.lift.Layout(gtx, e.Th.Theme, hot, pressed, color.NRGBA{}, func(gtx layout.Context, _ float32) layout.Dimensions {
+				return body(gtx)
+			})
 		}
-		// Lithic's card lifts under the pointer, its edge lit where the pointer is
-		return c.lift.Layout(gtx, e.Th.Theme, hot, pressed, color.NRGBA{}, func(gtx layout.Context, _ float32) layout.Dimensions {
-			return body(gtx)
-		})
+		return layout.Dimensions{Size: image.Pt(size.X, size.Y+rise)}
 	})
+	reach.Pop()
+	dims := layout.Dimensions{Size: size}
 	pass := pointer.PassOp{}.Push(gtx.Ops)
 	area := clip.Rect(image.Rectangle{Max: dims.Size}).Push(gtx.Ops)
 	event.Op(gtx.Ops, &c.contextTag)
@@ -358,7 +376,10 @@ func (s *Shelf) Layout(gtx layout.Context, e *env.Env, title string, items []mod
 	steps := footprint > viewport
 	return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions { return s.header(gtx, e, title, more, steps) }),
-		layout.Rigid(layout.Spacer{Height: unit.Dp(13)}.Layout),
+		// the scroller clips, so the room for a card's lift is inside it
+		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+			return layout.Dimensions{Size: image.Pt(0, gtx.Dp(13)-cardRise(gtx, e.Th))}
+		}),
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 			scrollGTX := gtx
 			scrollGTX.Constraints.Min.X = viewport + 2*padding
@@ -372,7 +393,12 @@ func (s *Shelf) Layout(gtx layout.Context, e *env.Env, title string, items []mod
 				if index+1 < len(items) {
 					children = append(children, layout.Rigid(cardPlateGap))
 				}
-				return layout.Flex{Axis: layout.Horizontal}.Layout(gtx, children...)
+				rise := cardRise(gtx, e.Th)
+				down := op.Offset(image.Pt(0, rise)).Push(gtx.Ops)
+				card := layout.Flex{Axis: layout.Horizontal}.Layout(gtx, children...)
+				down.Pop()
+				card.Size.Y += rise
+				return card
 			})
 			offset.Pop()
 			dims.Size.X = viewport
