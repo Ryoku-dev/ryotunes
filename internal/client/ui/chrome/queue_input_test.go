@@ -21,7 +21,6 @@ import (
 
 	"github.com/ryoku-dev/ryotunes/internal/client/conn"
 	"github.com/ryoku-dev/ryotunes/internal/client/state"
-	"github.com/ryoku-dev/ryotunes/internal/client/ui/act"
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/env"
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/look"
 	"github.com/ryoku-dev/ryotunes/internal/model"
@@ -352,34 +351,60 @@ func TestQueueDragScrollsToOffscreenSections(t *testing.T) {
 	}
 }
 
-// Rows are told apart by song and copy number: a sent removal stays hidden until
-// the daemon answers, and must not then hide the row that takes over the number.
-func TestASentRemovalDoesNotHideTheNextCopy(t *testing.T) {
+// Removals are sent one at a time, each with the position the song has by then,
+// whether or not its row is still on screen, and no removed row's state sticks
+// to the next copy of the song.
+func TestRemovalsAreSentOneAtATimeByCurrentPosition(t *testing.T) {
 	h := newPlayerHarness(t)
-	items := []model.QueueItem{{VideoID: "now"}, {VideoID: "a"}, {VideoID: "a"}}
+	items := []model.QueueItem{{VideoID: "now"}, {VideoID: "a"}, {VideoID: "b"}, {VideoID: "a"}}
 	store := state.New(protocol.Snapshot{Queue: model.QueueSnapshot{Items: items}})
 	e := &env.Env{Th: h.theme, Overlays: new(look.Overlays), Store: store}
 	var queue Queue
+	now := time.Unix(100, 0)
 	draw := func(gtx layout.Context) {
 		gtx.Constraints = layout.Exact(image.Pt(340, 600))
+		gtx.Now = now
 		queue.Layout(gtx, e)
 	}
 	h.frame(draw)
-	row := queue.items[queueEntryKey{videoID: "a"}]
-	row.removing = true
-	h.frame(draw) // folded away, so the removal is sent
-	// something else changes the queue before the answer
-	queue.builtFrom, queue.builtSource = 0, ""
-	h.frame(draw)
-	if !row.removing {
-		t.Fatal("the removed row is shown again before the daemon answered")
+	first, second := queue.items[queueEntryKey{videoID: "a"}], queue.items[queueEntryKey{videoID: "b"}]
+	for _, row := range []*queueRowState{first, second} {
+		h.frame(func(gtx layout.Context) {
+			gtx.Now = now
+			queue.doom(gtx, e, row)
+		})
 	}
-	// the answer, here that there is no daemon to ask
-	h.frame(func(gtx layout.Context) {
-		act.PendingClipboard(gtx)
-		draw(gtx)
-	})
+	now = now.Add(time.Second)
+	h.frame(draw) // folded away: the first is sent, the second waits
+	if queue.sent != first || len(queue.doomed) != 1 {
+		t.Fatalf("sent the first = %v, %d waiting", queue.sent == first, len(queue.doomed))
+	}
+	raw, _ := json.Marshal(model.QueueSnapshot{Items: []model.QueueItem{{VideoID: "now"}, {VideoID: "b"}, {VideoID: "a"}}})
+	if err := store.Apply(protocol.EventQueueChanged, raw); err != nil {
+		t.Fatal(err)
+	}
+	queue.answered = true
+	h.frame(draw)
+	if queue.sent != second {
+		t.Fatal("the second removal was not sent once the first had landed")
+	}
 	if row := queue.items[queueEntryKey{videoID: "a"}]; row == nil || row.removing {
 		t.Fatal("the remaining copy is still marked as removed")
+	}
+	// refused: the row comes back
+	queue.answered, queue.failed = true, true
+	h.frame(draw)
+	if queue.sent != nil || second.removing {
+		t.Fatal("a refused removal stayed hidden")
+	}
+	// asked while the list is then left unseen: dropped, not sent to a later queue
+	h.frame(func(gtx layout.Context) {
+		gtx.Now = now
+		queue.doom(gtx, e, second)
+	})
+	now = now.Add(time.Minute)
+	h.frame(draw)
+	if queue.sent != nil || second.removing {
+		t.Fatal("a stale removal was sent")
 	}
 }

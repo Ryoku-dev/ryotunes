@@ -150,9 +150,9 @@ func cardSize(e *env.Env) unit.Dp {
 	}
 }
 
-// cardRise is how far a card lifts above its box under the pointer. Whatever
+// CardRise is how far a card lifts above its box under the pointer. Whatever
 // clips a card has to leave that much room over it.
-func cardRise(gtx layout.Context, th *look.Theme) int {
+func CardRise(gtx layout.Context, th *look.Theme) int {
 	if !th.Engraved() {
 		return 0
 	}
@@ -260,7 +260,7 @@ func (c *Card) Layout(gtx layout.Context, e *env.Env, item model.BrowseItem, wid
 		return layout.Dimensions{Size: size}
 	}
 	// the click clips what it wraps, so it reaches up by the lift
-	rise := cardRise(gtx, e.Th)
+	rise := CardRise(gtx, e.Th)
 	reach := op.Offset(image.Pt(0, -rise)).Push(gtx.Ops)
 	c.click.Layout(cardGTX, func(gtx layout.Context) layout.Dimensions {
 		defer op.Offset(image.Pt(0, rise)).Push(gtx.Ops).Pop()
@@ -277,7 +277,7 @@ func (c *Card) Layout(gtx layout.Context, e *env.Env, item model.BrowseItem, wid
 	reach.Pop()
 	dims := layout.Dimensions{Size: size}
 	pass := pointer.PassOp{}.Push(gtx.Ops)
-	area := clip.Rect(image.Rectangle{Max: dims.Size}).Push(gtx.Ops)
+	area := clip.Rect(image.Rectangle{Min: image.Pt(0, -rise), Max: dims.Size}).Push(gtx.Ops)
 	event.Op(gtx.Ops, &c.contextTag)
 	area.Pop()
 	pass.Pop()
@@ -378,7 +378,7 @@ func (s *Shelf) Layout(gtx layout.Context, e *env.Env, title string, items []mod
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions { return s.header(gtx, e, title, more, steps) }),
 		// the scroller clips, so the room for a card's lift is inside it
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-			return layout.Dimensions{Size: image.Pt(0, gtx.Dp(13)-cardRise(gtx, e.Th))}
+			return layout.Dimensions{Size: image.Pt(0, gtx.Dp(13)-CardRise(gtx, e.Th))}
 		}),
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 			scrollGTX := gtx
@@ -393,7 +393,7 @@ func (s *Shelf) Layout(gtx layout.Context, e *env.Env, title string, items []mod
 				if index+1 < len(items) {
 					children = append(children, layout.Rigid(cardPlateGap))
 				}
-				rise := cardRise(gtx, e.Th)
+				rise := CardRise(gtx, e.Th)
 				down := op.Offset(image.Pt(0, rise)).Push(gtx.Ops)
 				card := layout.Flex{Axis: layout.Horizontal}.Layout(gtx, children...)
 				down.Pop()
@@ -449,6 +449,15 @@ func (g *Grid) Rows(width int, count int) int {
 		return 0
 	}
 	columns := gridColumns(width, 21, 160)
+	return (count + columns - 1) / columns
+}
+
+// RowsPx is Rows for a width in pixels, counting columns as Row does.
+func (g *Grid) RowsPx(gtx layout.Context, width, count int) int {
+	if count <= 0 {
+		return 0
+	}
+	columns := gridColumns(width, gtx.Dp(21), gtx.Dp(160))
 	return (count + columns - 1) / columns
 }
 

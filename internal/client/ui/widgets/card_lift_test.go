@@ -38,7 +38,7 @@ func TestAHoveredCardsLiftIsNotCutOff(t *testing.T) {
 			ops.Reset()
 			gtx := layout.Context{Ops: &ops, Now: time.Unix(100, 0).Add(time.Duration(at) * 16 * time.Millisecond),
 				Metric: unit.Metric{PxPerDp: 1, PxPerSp: 1}, Constraints: layout.Constraints{Max: size}}
-			rise = cardRise(gtx, e.Th)
+			rise = CardRise(gtx, e.Th)
 			dims = w(gtx)
 		}
 		picture := image.NewRGBA(image.Rectangle{Max: size})

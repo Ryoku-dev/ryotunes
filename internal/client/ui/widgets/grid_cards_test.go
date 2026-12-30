@@ -1,10 +1,19 @@
 package widgets
 
 import (
+	"image"
 	"strconv"
 	"testing"
 	"time"
 
+	"gioui.org/layout"
+	"gioui.org/op"
+	"gioui.org/unit"
+
+	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/palette"
+	libtheme "github.com/ryoku-dev/ryoku/docs/lithic/library/go/theme"
+	"github.com/ryoku-dev/ryotunes/internal/client/ui/env"
+	"github.com/ryoku-dev/ryotunes/internal/client/ui/look"
 	"github.com/ryoku-dev/ryotunes/internal/model"
 )
 
@@ -39,6 +48,24 @@ func TestAGridForgetsCardsLongScrolledPastAndKeepsTheRecent(t *testing.T) {
 		}
 		if grid.card(item(0), time.Unix(1<<20, 0)) == first {
 			t.Fatalf("%d shown: a card long scrolled past is still held", shown)
+		}
+	}
+}
+
+// The rows counted are the rows Row can draw, at any scale.
+func TestGridRowsInPixelsMatchWhatRowDraws(t *testing.T) {
+	e := &env.Env{Th: look.NewTheme(palette.Signature(true), libtheme.Comfortable), Overlays: new(look.Overlays)}
+	items := make([]model.BrowseItem, 100)
+	for i := range items {
+		items[i] = model.BrowseItem{Kind: "album", ID: strconv.Itoa(i)}
+	}
+	for _, scale := range []float32{0.8, 1, 1.1, 1.25, 1.5, 2} {
+		var grid Grid
+		var ops op.Ops
+		gtx := layout.Context{Ops: &ops, Metric: unit.Metric{PxPerDp: scale, PxPerSp: scale}, Constraints: layout.Constraints{Max: image.Pt(1200, 800)}}
+		rows := grid.RowsPx(gtx, 1200, len(items))
+		if grid.Row(gtx, e, items, rows-1).Size.Y == 0 || grid.Row(gtx, e, items, rows).Size.Y != 0 {
+			t.Errorf("scale %v: %d rows counted is not what Row draws", scale, rows)
 		}
 	}
 }
