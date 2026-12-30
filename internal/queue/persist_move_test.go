@@ -3,6 +3,7 @@ package queue
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -211,6 +212,14 @@ func TestUnshuffleKeepsExactlyWhatTheQueueKept(t *testing.T) {
 		{"playing a row a drag made queued", "a q+ x c", []model.Track{tracks("a")[0], queued("q"), queued("x"), tracks("b")[0], tracks("c")[0]},
 			[]model.Track{tracks("a")[0], queued("q"), tracks("b")[0], tracks("x")[0], tracks("c")[0]},
 			func(q *Queue) error { q.state.current = 2; return q.RemoveFromQueue(3) }},
+		{"play next of a row a drag made queued", "a q+ x+", []model.Track{tracks("a")[0], queued("q"), queued("x")},
+			[]model.Track{tracks("a")[0], queued("q"), tracks("x")[0]},
+			func(q *Queue) error {
+				q.removeUpcomingDuplicatesLocked(map[string]bool{"x": true}, true)
+				q.state.items = slices.Insert(q.state.items, manualBoundary(q.state.items, 0, true), queued("x"))
+				q.insertShuffleManualLocked([]model.Track{queued("x")}, true)
+				return nil
+			}},
 		{"an unavailable song dropped from a shuffled queue", "a c", tracks("a", "c", "b"), tracks("a", "b", "c"),
 			func(q *Queue) error { q.removeUnavailable(2); return nil }},
 	} {
@@ -226,14 +235,18 @@ func TestUnshuffleKeepsExactlyWhatTheQueueKept(t *testing.T) {
 	}
 }
 
-// A dropped local file can leave the playhead past the last row.
-func TestClearingAShuffledQueueWithThePlayheadPastItsEndDoesNotPanic(t *testing.T) {
+// A dropped local file can leave the playhead past the last row: nothing is
+// playing then, so no song's saved place is protected.
+func TestRemovingWithThePlayheadPastTheEndOfAShuffledQueue(t *testing.T) {
 	q, _ := testQueue(t, &fakeProvider{}, &fakeHooks{})
-	q.state.items, q.state.shuffleOrig = tracks("a"), tracks("a")
-	q.removeUnavailable(0)
-	q.ClearQueued()
+	q.state.items, q.state.shuffleOrig = tracks("a", "b", "c"), tracks("a", "b", "c")
+	q.state.current = 2
+	q.removeUnavailable(2)
+	if err := q.RemoveFromQueue(1); err != nil {
+		t.Fatal(err)
+	}
 	q.ToggleShuffle()
-	if len(q.state.items) != 0 {
+	if len(q.state.items) != 1 || q.state.items[0].VideoID != "a" {
 		t.Fatalf("items = %v", q.state.items)
 	}
 }

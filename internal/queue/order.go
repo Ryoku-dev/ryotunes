@@ -86,20 +86,17 @@ func (q *Queue) prepareManualLocked(items []model.Track, from *model.QueueContex
 
 func (q *Queue) removeUpcomingDuplicatesLocked(seen map[string]bool, prevent bool) {
 	// Radio suggestions move into the manual block even when manual repeats are allowed.
+	var removed []model.Track
 	for i := len(q.state.items) - 1; i > q.state.current; i-- {
 		item := q.state.items[i]
 		if !seen[item.VideoID] || !(item.Autoplay || prevent && (item.Queued || item.QueuedEnd)) {
 			continue
 		}
 		q.state.items = slices.Delete(q.state.items, i, i+1)
-		for j := len(q.state.shuffleOrig) - 1; j >= 0; j-- {
-			orig := q.state.shuffleOrig[j]
-			if orig.VideoID == item.VideoID && orig.Autoplay == item.Autoplay && orig.Queued == item.Queued && orig.QueuedEnd == item.QueuedEnd {
-				q.state.shuffleOrig = slices.Delete(q.state.shuffleOrig, j, j+1)
-				break
-			}
-		}
+		removed = append(removed, item)
 	}
+	// once for them all, and only rows after the playing one have left
+	q.forgetShuffledLocked(removed, false)
 }
 
 // forgetShuffledLocked takes rows about to leave the queue out of the unshuffled
@@ -113,7 +110,10 @@ func (q *Queue) forgetShuffledLocked(rows []model.Track, past bool) {
 		return
 	}
 	orig := q.state.shuffleOrig
-	current := q.shuffleCurrentLocked()
+	current := len(orig) // past the last row nothing plays, so nothing is protected
+	if q.state.current < len(q.state.items) {
+		current = q.shuffleCurrentLocked()
+	}
 	order := make([]int, 0, len(orig))
 	for i := current + 1; i < len(orig); i++ {
 		order = append(order, i)
