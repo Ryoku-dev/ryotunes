@@ -90,6 +90,11 @@ func New(ctx context.Context, bootstrapLog *slog.Logger) (_ *App, err error) {
 	if err := a.restoreEqualizer(); err != nil {
 		return nil, err
 	}
+	a.spatialPlayer = a.Player
+	a.spatialStore = kv
+	if err := a.restoreSpatial(); err != nil {
+		return nil, err
+	}
 	disabled := make([]string, len(settings.DisabledStreamClients))
 	for i, client := range settings.DisabledStreamClients {
 		disabled[i] = string(client)

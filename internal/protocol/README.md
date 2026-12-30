@@ -18,15 +18,18 @@
 - `get_equalizer`, `set_equalizer`: read or atomically replace the complete parametric equalizer. A successful set emits `equalizer` with the accepted normalized state.
 - `list_equalizer_presets`, `save_equalizer_preset`, `delete_equalizer_preset`: built-in and user preset management. Built-in names cannot be replaced or deleted. Saving names the active curve and emits `equalizer`; deleting emits it when the active preset name is cleared.
 - `import_equalizer`: apply Equalizer APO or AutoEQ text and return any clamp or compatibility warnings; a non-empty name also saves it as a user preset. Every successful import emits `equalizer`.
+- `get_spatial`, `set_spatial`: read or atomically replace the 2D stage placement (`enabled`, `x` from -1 left to 1 right, `distance` from 0 near to 1 far, `preset`). A successful set emits `spatial` with the accepted normalized state.
+- `list_spatial_presets`, `save_spatial_preset`, `delete_spatial_preset`: built-in and user placement management. Built-in names cannot be replaced or deleted. Saving names the active placement and emits `spatial`; deleting emits it when the active preset name is cleared.
 - `get_playback`, `get_queue`, `prefetch_stream`: state and stream warm-up.
 - `get_stream`: a track's resolved audio stream (a download first), for a share card video to cut its sound from. Spotify and TIDAL give none.
 - `start_radio`, `radio_stations`, `play_radio_station`, `get_waveform`: provider radio, internet radio, and SoundCloud waveform.
 
-The subscribe snapshot carries the complete `equalizer`. Its `preset` member is
-omitted when the active curve is custom. Equalizer bands are labelled in mpv's
-audio-filter chain. mpv 0.41 does not forward `af-command` through its `lavfi`
-wrapper on the shipped build, so the player uses asynchronous complete-chain
-replacement.
+The subscribe snapshot carries the complete `equalizer` and `spatial`. Their
+`preset` members are omitted when the active curve or placement is custom.
+Equalizer bands and spatial stages are labelled in mpv's audio-filter chain
+(`@rteqNN` and `@rtspNN`). mpv 0.41 does not forward `af-command` through its
+`lavfi` wrapper on the shipped build, so the player uses asynchronous
+complete-chain replacement.
 
 ## Browse, search, and library
 

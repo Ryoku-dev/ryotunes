@@ -369,7 +369,7 @@ func parseRoute(value string) env.Route {
 		if found {
 			route.Params = data
 		}
-	case env.RouteRadio, env.RouteDownloads, env.RouteDiagnostics, env.RouteEqualizer, env.RouteCollection:
+	case env.RouteRadio, env.RouteDownloads, env.RouteDiagnostics, env.RouteEqualizer, env.RouteSpatial, env.RouteCollection:
 	case env.RouteRecap:
 		if found {
 			route.Params = data

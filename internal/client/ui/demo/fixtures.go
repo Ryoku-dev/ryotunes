@@ -16,6 +16,7 @@ import (
 	"github.com/ryoku-dev/ryotunes/internal/eq"
 	"github.com/ryoku-dev/ryotunes/internal/model"
 	"github.com/ryoku-dev/ryotunes/internal/protocol"
+	"github.com/ryoku-dev/ryotunes/internal/spatial"
 )
 
 // Catalogue IDs are bare YouTube Music identifiers used by demo detail routes.
@@ -55,6 +56,7 @@ type fixtures struct {
 	recap            model.WeekRecap
 	downloadSettings model.DownloadSettings
 	equalizerPresets []model.EQPreset
+	spatialPresets   []model.SpatialPreset
 }
 
 func makeFixtures(directory string, playing, empty bool) (fixtures, error) {
@@ -335,9 +337,19 @@ func makeFixtures(directory string, playing, empty bool) (fixtures, error) {
 	equalizerPresets = append(equalizerPresets, model.EQPreset{
 		Name: "Mineral lift", Preamp: equalizer.Preamp, Bands: append([]model.EQBand(nil), equalizer.Bands...),
 	})
+	spatialStage := model.Spatial{
+		Enabled: true, X: -.35, Depth: -.3, Preset: "Mineral stage", Split: true,
+		Low:  model.SpatialPoint{X: -.35, Depth: -.3},
+		Mid:  model.SpatialPoint{X: .15, Depth: .1},
+		High: model.SpatialPoint{X: .4, Depth: .45},
+	}
+	spatialPresets := spatial.Builtins()
+	spatialPresets = append(spatialPresets, spatial.PresetFromStage("Mineral stage", spatialStage))
 	playback := model.PlaybackSnapshot{Now: &now, Paused: !playing, Position: 105, Duration: 198, Volume: 68}
 	if empty {
 		equalizer = eq.Default()
+		spatialStage = spatial.Default()
+		spatialPresets = spatial.Builtins()
 		playback = model.PlaybackSnapshot{Paused: true, Volume: 68}
 		queue = model.QueueSnapshot{CurrentIndex: -1, Repeat: model.RepeatOff}
 		downloads = model.DownloadSnapshot{}
@@ -375,7 +387,7 @@ func makeFixtures(directory string, playing, empty bool) (fixtures, error) {
 	snapshot := protocol.Snapshot{
 		Playback: playback,
 		Queue:    queue, Settings: settings, Auth: account, AudioFx: model.DefaultAudioFx(),
-		Equalizer: equalizer, Provider: provider, Downloads: downloads, Personal: personal,
+		Equalizer: equalizer, Spatial: spatialStage, Provider: provider, Downloads: downloads, Personal: personal,
 		Spotify:    spotifyStatus,
 		SoundCloud: model.SoundCloudStatus{SignedIn: true, Name: &soundcloudName},
 		Tidal:      model.TidalStatus{SignedIn: true, Name: &tidalName, Quality: &tidalQuality, HasCredentials: true},
@@ -384,7 +396,7 @@ func makeFixtures(directory string, playing, empty bool) (fixtures, error) {
 	f := fixtures{
 		snapshot: snapshot, tracks: tracks, cards: cards, library: library, feed: feed, focusFeed: focusFeed, search: search,
 		playlist: playlist, album: album, artist: artist, lyrics: lyrics, radio: radio, logs: logs, stats: stats, days: days, recap: recap,
-		equalizerPresets: equalizerPresets, downloadSettings: downloadSettings,
+		equalizerPresets: equalizerPresets, spatialPresets: spatialPresets, downloadSettings: downloadSettings,
 	}
 	if demoProvider() == model.ProviderSpotify {
 		f = spotifyFixtures(f, artwork)

@@ -115,7 +115,7 @@ type playbackControls struct {
 }
 
 type soundControls struct {
-	open, equalizer kit.Plaque
+	open, equalizer, spatial kit.Plaque
 }
 
 type lyricsControls struct {

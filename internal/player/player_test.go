@@ -43,7 +43,7 @@ func TestPrefetchKeepsOneLookaheadEntry(t *testing.T) {
 }
 
 func TestAFChain(t *testing.T) {
-	if got := afChain(nil, model.DefaultAudioFx(), model.Equalizer{}); got != "" {
+	if got := afChain(nil, model.DefaultAudioFx(), model.Equalizer{}, model.Spatial{}); got != "" {
 		t.Fatalf("neutral chain = %q", got)
 	}
 	gain := -6.0
@@ -56,10 +56,10 @@ func TestAFChain(t *testing.T) {
 		"lavfi=[aecho=0.8:0.9:40|80|120:0.4|0.3|0.2]," +
 		"lavfi=[bass=g=-6:f=110:w=0.6]," +
 		"lavfi=[stereowiden=delay=20:feedback=0.3:crossfeed=0.3:drymix=0.7]"
-	if got := afChain(&gain, fx, equalizer); got != want {
+	if got := afChain(&gain, fx, equalizer, model.Spatial{}); got != want {
 		t.Fatalf("full chain = %q, want %q", got, want)
 	}
-	oneSemitone := afChain(nil, model.AudioFx{Speed: 1, Semitones: 1}, model.Equalizer{})
+	oneSemitone := afChain(nil, model.AudioFx{Speed: 1, Semitones: 1}, model.Equalizer{}, model.Spatial{})
 	if oneSemitone != "rubberband=pitch-scale=1.0594630943592953" {
 		t.Fatalf("one-semitone chain = %q", oneSemitone)
 	}

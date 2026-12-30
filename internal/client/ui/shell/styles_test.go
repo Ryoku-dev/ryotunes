@@ -58,7 +58,7 @@ func TestPagesLayOutInEveryStyle(t *testing.T) {
 		"sound": func(s *uiShell, _ *env.Env) { s.nav.OpenSound(image.Rect(400, 700, 440, 740)) },
 		"sheet": func(s *uiShell, _ *env.Env) { s.nav.ToggleSidebar() },
 	}
-	names := []string{"home", "search", "library", "radio", "downloads", "recap", "settings", "diagnostics", "equalizer", "artist", "album", "playlist", "list",
+	names := []string{"home", "search", "library", "radio", "downloads", "recap", "settings", "diagnostics", "equalizer", "spatial", "artist", "album", "playlist", "list",
 		"menu", "cardmenu", "share", "add", "new", "confirm", "typed", "toast", "sound", "sheet"}
 	only := os.Getenv("RYOTUNES_ONLY")
 	for _, style := range []string{"lithic", "material", "adwaita", "fluent"} {
