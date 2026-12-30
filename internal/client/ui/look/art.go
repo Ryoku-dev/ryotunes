@@ -2,6 +2,7 @@ package look
 
 import (
 	"image"
+	"image/color"
 	"math"
 	"time"
 
@@ -109,7 +110,7 @@ func drawArtPlaceholder(gtx layout.Context, th *Theme, size image.Point, shape S
 	mask := clip.Outline{Path: path}.Op().Push(gtx.Ops)
 	if th.Engraved() {
 		paint.FillShape(gtx.Ops, th.R.Stone3, clip.Rect(bounds).Op())
-		kit.Hatch(gtx.Ops, path, bounds, max(1, gtx.Dp(8)), max(1, gtx.Dp(1)), palette.WithAlpha(th.R.Fg3, .45))
+		hatch(gtx.Ops, path, size, max(1, gtx.Dp(8)), max(1, gtx.Dp(1)), palette.WithAlpha(th.R.Fg3, .45))
 	} else {
 		paint.FillShape(gtx.Ops, th.R.Field, clip.Rect(bounds).Op())
 		icon, side := Icon.Album, min(size.X, size.Y)
@@ -123,6 +124,29 @@ func drawArtPlaceholder(gtx layout.Context, th *Theme, size image.Point, shape S
 	}
 	mask.Pop()
 	return layout.Dimensions{Size: size}
+}
+
+// hatch is kit.Hatch with every line in one kept path. The kit records each line
+// into the frame, so Gio outlined them all again for every uncovered plate.
+func hatch(ops *op.Ops, area clip.PathSpec, size image.Point, spacing, width int, ink color.NRGBA) {
+	if size.X <= 0 || size.Y <= 0 {
+		return
+	}
+	type key struct {
+		size    image.Point
+		spacing int
+	}
+	lines := Keep(key{size, spacing}, func(o *op.Ops) clip.PathSpec {
+		var path clip.Path
+		path.Begin(o)
+		for x := -size.Y; x <= size.X; x += spacing {
+			path.MoveTo(f32.Pt(float32(x), float32(size.Y)))
+			path.LineTo(f32.Pt(float32(x+size.Y), 0))
+		}
+		return path.End()
+	})
+	defer clip.Outline{Path: area}.Op().Push(ops).Pop()
+	paint.FillShape(ops, ink, clip.Stroke{Path: lines, Width: float32(width)}.Op())
 }
 
 // Art draws a centre-cropped cached cover, or a quiet plate while it is on its way.
