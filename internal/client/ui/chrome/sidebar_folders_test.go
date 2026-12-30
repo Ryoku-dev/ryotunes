@@ -3,7 +3,11 @@ package chrome
 import (
 	"slices"
 	"testing"
+	"time"
 
+	"gioui.org/f32"
+
+	"github.com/ryoku-dev/ryotunes/internal/client/ui/env"
 	"github.com/ryoku-dev/ryotunes/internal/model"
 )
 
@@ -48,5 +52,49 @@ func TestSidebarFoldersUnfold(t *testing.T) {
 	open := check("spotify:folder:a", "one", "spotify:folder:b", "two", "three", "spotify:folder:empty")
 	if open[4].depth() != 2 {
 		t.Fatalf("depth = %d, want 2", open[4].depth())
+	}
+}
+
+// The open page stays marked on the folded folder that holds it, and a pinned
+// playlist is not counted among a folder's lines.
+func TestSidebarFoldedFolderHoldsThePage(t *testing.T) {
+	h := newTreeHarness(t)
+	a := model.FolderRef{ID: "spotify:folder:a", Title: "A"}
+	h.sidebar.initialize()
+	h.sidebar.playlists = []model.BrowseItem{
+		{Kind: "playlist", ID: "one", Folders: []model.FolderRef{a}},
+		{Kind: "playlist", ID: "two", Folders: []model.FolderRef{a}},
+	}
+	snapshot := h.e.Store.Snapshot()
+	current := env.Route{Kind: env.RoutePlaylist, ID: "two"}
+	if got := treeSelected(current, h.sidebar.collections(snapshot)).leaf; got != 1 {
+		t.Fatalf("selected line = %d, want the folder's", got)
+	}
+	snapshot.Personal.Pins = []string{"one"}
+	lines := h.sidebar.collections(snapshot)
+	if folder := lines[len(lines)-1]; folder.card.ID != a.ID || folder.size != 1 {
+		t.Fatalf("folder = %+v, want one playlist left in it", folder)
+	}
+}
+
+// Pressing a folder line unfolds it without leaving the page, and the other
+// sidebar sharing its folders sees it.
+func TestSidebarFolderClick(t *testing.T) {
+	h := newTreeHarness(t)
+	var drawer Sidebar
+	h.sidebar.ShareFolders(&drawer)
+	h.frame(0)
+	h.sidebar.playlists = []model.BrowseItem{{Kind: "playlist", ID: "one", Folders: []model.FolderRef{{ID: "spotify:folder:a", Title: "A"}}}}
+	h.frame(time.Millisecond)
+	h.settle(2 * time.Second)
+	// the last line of the body: the places, the folder, New playlist, Liked songs
+	top := int(treeBodyTop) + (len(h.sidebar.tree.places)+1)*int(treeLine) + int(treeLeaf) + int(treeCoverLeaf)
+	h.click(f32.Pt(100, float32(top+int(treeCoverLeaf)/2)))
+	h.frame(time.Millisecond)
+	if !drawer.expanded["spotify:folder:a"] {
+		t.Fatalf("expanded = %v, want the pressed folder open in both", drawer.expanded)
+	}
+	if h.nav.current.Kind != env.RouteHome {
+		t.Fatalf("pressing a folder went to %+v", h.nav.current)
 	}
 }

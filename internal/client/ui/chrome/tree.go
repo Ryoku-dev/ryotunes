@@ -2,7 +2,6 @@ package chrome
 
 import (
 	"image"
-	"slices"
 	"time"
 
 	"gioui.org/io/event"
@@ -226,7 +225,7 @@ type treeSelection struct {
 func treeSelected(current env.Route, collections []sidebarCollection) treeSelection {
 	selection := treeSelection{place: -1, leaf: -1}
 	for index, item := range collections {
-		if sidebarRouteMatches(current, item.route) {
+		if sidebarRouteMatches(current, item.route) || item.hides(current) {
 			selection.leaf = index
 			return selection
 		}
@@ -811,9 +810,6 @@ func (sidebar *Sidebar) layoutCollectionLeaf(gtx layout.Context, e *env.Env, m t
 			sidebarNavigate(e, item.route)
 		}
 	}
-	// a folded folder lights for the open page it hides
-	current := e.Nav.Current()
-	holdsHidden := current.Kind == env.RoutePlaylist && slices.Contains(item.hidden, current.ID)
 	depth := item.depth()
 	for {
 		raw, ok := gtx.Event(pointer.Filter{Target: &row.contextTag, Kinds: pointer.Press})
@@ -849,8 +845,6 @@ func (sidebar *Sidebar) layoutCollectionLeaf(gtx layout.Context, e *env.Env, m t
 				ink := mixInk(th.R.Fg2, th.R.Fg, th.R.Fg, row.row.hover, row.row.sel)
 				if playing {
 					ink = th.Accent.Ink
-				} else if holdsHidden {
-					ink = th.R.Fg
 				}
 				style := th.T.Detail
 				if m.plain {
@@ -858,7 +852,7 @@ func (sidebar *Sidebar) layoutCollectionLeaf(gtx layout.Context, e *env.Env, m t
 					if !playing {
 						ink = mixInk(th.R.Paint(th.Spec().Paint.NavInk), th.R.Fg, th.R.Paint(th.Spec().Paint.NavOnInk), row.row.hover, row.row.sel)
 					}
-				} else if selected || holdsHidden {
+				} else if selected {
 					style = bold(style)
 				}
 				word, room := i18n.Name(item.card.Title), max(0, textRight-textX)

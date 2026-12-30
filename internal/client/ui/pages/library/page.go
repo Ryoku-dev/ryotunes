@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"image"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"gioui.org/layout"
@@ -42,8 +43,10 @@ type Page struct {
 	tabs     kit.Tabs
 	selected int
 	// folder is the library folder the page shows, "" the top level
-	folder        string
-	folderTitle   string
+	folder      string
+	folderTitle string
+	// listed reports that this request has brought the playlists
+	listed        bool
 	scroll        look.Scroller
 	header        widgets.Header
 	filter        kit.Search
@@ -135,6 +138,7 @@ func (p *Page) Refresh(e *env.Env) {
 	state := e.Store.Snapshot()
 	p.loaded = true
 	p.loading = true
+	p.listed = false
 	p.errText = ""
 	p.request++
 	p.pending = 4
@@ -149,8 +153,7 @@ func (p *Page) Refresh(e *env.Env) {
 			return
 		}
 		if err == nil {
-			p.playlists = items
-			p.rebuildPlaylists()
+			p.showPlaylists(items)
 		}
 		p.finishRequest(err)
 	})
@@ -255,6 +258,20 @@ func (p *Page) rebuildPlaylists() {
 	p.invalidateFilter()
 }
 
+// showPlaylists takes a fresh library list. A folder it no longer has (deleted
+// in Spotify, or another provider's) gives way to the top level.
+func (p *Page) showPlaylists(items []model.BrowseItem) {
+	p.playlists, p.listed = items, true
+	p.rebuildPlaylists()
+	if !slices.ContainsFunc(p.playlistItems, func(item model.BrowseItem) bool { return item.IsFolder() && item.ID == p.folder }) {
+		p.folder, p.folderTitle = "", ""
+		p.invalidateFilter()
+	}
+}
+
+// waitsForFolder reports a folder page that does not know its content yet.
+func (p *Page) waitsForFolder() bool { return p.selected == 0 && p.folder != "" && !p.listed }
+
 // folderPlaylists is a folder card's caption: the playlists in it at any depth.
 func folderPlaylists(tree []model.BrowseItem, id string) string {
 	count := 0
@@ -358,9 +375,9 @@ func (p *Page) Layout(gtx layout.Context, e *env.Env) layout.Dimensions {
 	}
 
 	var dims layout.Dimensions
-	if p.selected != 4 && p.loading && len(p.playlistItems)+len(p.liked)+len(p.albums)+len(p.artists) == 0 {
+	if p.selected != 4 && p.loading && (p.waitsForFolder() || len(p.playlistItems)+len(p.liked)+len(p.albums)+len(p.artists) == 0) {
 		dims = widgets.Loading(e, widgets.LoadingGrid)(gtx)
-	} else if p.selected != 4 && p.errText != "" && len(p.playlistItems)+len(p.liked)+len(p.albums)+len(p.artists) == 0 && !p.libraryNeedsSignIn(e) {
+	} else if p.selected != 4 && p.errText != "" && (p.waitsForFolder() || len(p.playlistItems)+len(p.liked)+len(p.albums)+len(p.artists) == 0) && !p.libraryNeedsSignIn(e) {
 		dims = widgets.Failed(e, p.errText, &p.retry)(gtx)
 	} else {
 		dims = p.layoutPage(gtx, e)
@@ -643,7 +660,11 @@ func (p *Page) layoutTabElement(gtx layout.Context, e *env.Env, index int) layou
 
 func (p *Page) layoutGridElement(gtx layout.Context, e *env.Env, grid *widgets.Grid, items []model.BrowseItem, index int) layout.Dimensions {
 	if len(items) == 0 {
-		return widgets.EmptyState(e, look.Icon.Library, p.emptyTitle(e), i18n.T("Save something and it will appear here."))(gtx)
+		body := i18n.T("Save something and it will appear here.")
+		if p.selected == 0 && p.folder != "" && strings.TrimSpace(p.filter.Text()) == "" {
+			body = i18n.T("Add playlists to it in Spotify.")
+		}
+		return widgets.EmptyState(e, look.Icon.Library, p.emptyTitle(e), body)(gtx)
 	}
 	bottom := unit.Dp(0)
 	inner := max(1, gtx.Constraints.Max.X-2*gtx.Dp(look.ContentInset(e.Th.Class)))

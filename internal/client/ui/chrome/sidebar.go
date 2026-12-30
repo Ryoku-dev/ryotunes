@@ -39,6 +39,17 @@ type sidebarCollection struct {
 	hidden []string
 }
 
+// hides reports whether the page at route is one this folded folder holds.
+func (item sidebarCollection) hides(route env.Route) bool {
+	id := route.ID
+	if route.Kind == env.RouteLibrary {
+		id = strings.TrimPrefix(route.Params, env.FolderParams)
+	} else if route.Kind != env.RoutePlaylist {
+		return false
+	}
+	return slices.Contains(item.hidden, id)
+}
+
 // depth is how many folders the line sits in.
 func (item sidebarCollection) depth() int { return len(item.card.Folders) }
 
@@ -305,7 +316,8 @@ func (sidebar *Sidebar) collections(snapshot state.State) []sidebarCollection {
 			entry.route = env.FolderRoute(item.ID, item.Title)
 			entry.open = sidebar.expanded[item.ID]
 			for _, child := range tree {
-				if !child.IsFolder() && child.InFolder(item.ID) {
+				// a pinned playlist stands at the top, not in here
+				if _, pinned := seen[child.ID]; !pinned && !child.IsFolder() && child.InFolder(item.ID) {
 					entry.size++
 				}
 			}
@@ -508,6 +520,13 @@ func (sidebar *Sidebar) openCollectionMenu(e *env.Env, row *sidebarCollectionRow
 	}
 	card := item.card
 	row.menu.OpenAt(e, env.MenuTarget{Card: &card}, e.Overlays.Press())
+}
+
+// ShareFolders makes other unfold the same library folders as sidebar.
+func (sidebar *Sidebar) ShareFolders(other *Sidebar) {
+	sidebar.initialize()
+	other.initialize()
+	other.expanded = sidebar.expanded
 }
 
 // ConsumeNavigation reports and clears a destination activation from this view.
