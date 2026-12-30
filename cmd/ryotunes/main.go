@@ -26,6 +26,7 @@ func main() {
 		}
 		return
 	}
+	composeLocale()
 	code, err := execute()
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "ryotunes:", err)
