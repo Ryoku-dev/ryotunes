@@ -854,18 +854,21 @@ func pluralSongs(n int) string {
 
 func isDevicePlaylist(id string) bool { return strings.HasPrefix(id, model.LocalPlaylistPrefix) }
 
+// likedPlaylistFor is the provider's liked list the Library page reads, or "" when the
+// provider has none or the snapshot has not named one yet (an unknown provider is not
+// YouTube, so a first frame before the daemon answers asks for nothing).
 func likedPlaylistFor(provider model.Provider) string {
 	switch provider {
+	case model.ProviderYouTube:
+		return "VLLM"
 	case model.ProviderSpotify:
 		return "spotify:playlist:liked"
 	case model.ProviderTidal:
 		return model.TidalLikedPlaylistID
 	case model.ProviderLocal:
 		return model.LocalLikedPlaylistID
-	case model.ProviderSoundCloud, model.ProviderRadio:
-		return ""
 	default:
-		return "VLLM"
+		return ""
 	}
 }
 

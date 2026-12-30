@@ -10,6 +10,7 @@ import (
 
 	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/palette"
 	libtheme "github.com/ryoku-dev/ryoku/docs/lithic/library/go/theme"
+	"github.com/ryoku-dev/ryotunes/internal/client/state"
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/env"
 	"github.com/ryoku-dev/ryotunes/internal/client/ui/look"
 	"github.com/ryoku-dev/ryotunes/internal/model"
@@ -42,6 +43,27 @@ func TestLikedLeafCountsTheProvidersList(t *testing.T) {
 func TestTidalLikedLeafOpensFavorites(t *testing.T) {
 	if got := sidebarLikedPlaylist(model.ProviderTidal); got != "tidal:playlist:liked" {
 		t.Fatalf("sidebarLikedPlaylist(tidal) = %q", got)
+	}
+}
+
+// A provider the first frame has not learned yet is not YouTube: the sidebar asks for
+// no liked list, so a signed-out YouTube cannot fail the load at launch.
+func TestSidebarAsksForNoLikedListBeforeTheProviderIsKnown(t *testing.T) {
+	if got := sidebarLikedPlaylist(""); got != "" {
+		t.Fatalf("sidebarLikedPlaylist(\"\") = %q, want none", got)
+	}
+	if got := sidebarLikedPlaylist(model.ProviderYouTube); got != "VLLM" {
+		t.Fatalf("sidebarLikedPlaylist(youtube) = %q", got)
+	}
+}
+
+// The sidebar waits for the snapshot that names the provider before it loads the
+// library, instead of guessing YouTube from an empty provider.
+func TestSidebarDoesNotLoadBeforeTheProviderIsKnown(t *testing.T) {
+	var sidebar Sidebar
+	sidebar.refresh(nil, state.State{})
+	if sidebar.loaded || sidebar.request != 0 {
+		t.Fatalf("sidebar loaded with no provider snapshot: loaded=%v request=%d", sidebar.loaded, sidebar.request)
 	}
 }
 
