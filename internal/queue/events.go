@@ -91,6 +91,7 @@ func (q *Queue) handlePlayerEvent(event player.Event) {
 		q.mu.Lock()
 		if q.state.current >= 0 && q.state.current < len(q.state.items) {
 			q.state.items[q.state.current].Title = event.Title
+			q.lastBlobFP = ""
 		}
 		now := q.nowPlayingLocked()
 		q.mu.Unlock()
@@ -250,7 +251,7 @@ func (q *Queue) adoptPrimed(index int, generation uint64) bool {
 	q.persistPosition(true)
 	q.bus.Emit(protocol.EventNowPlaying, now)
 	q.bus.Emit(protocol.EventQueueIndex, queueIndex)
-	q.persistState()
+	q.persistMove()
 	q.start(func(ctx context.Context) { q.prime(ctx, generation) })
 	q.start(func(ctx context.Context) { q.extendAutoplay(ctx) })
 	return true

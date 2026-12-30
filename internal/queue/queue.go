@@ -56,8 +56,11 @@ type Queue struct {
 	lastBotBlock     time.Time
 	lastPositionSave time.Time
 	lastBlobFP       string
-	generation       uint64
-	pendingStart     *playbackStart
+	// persistMu keeps a save's snapshot and its writes together, so a slow save
+	// of an older queue cannot land on top of a newer one.
+	persistMu    sync.Mutex
+	generation   uint64
+	pendingStart *playbackStart
 	// silent is set from the moment a song is opened until it can be heard, and
 	// loadingShown is what the last playback state said about it.
 	silent       bool
@@ -287,6 +290,7 @@ func (q *Queue) PlayPlaylist(ctx context.Context, items []model.Track, start *in
 	items = slices.Insert(items, index+1, manual...)
 	q.generation++
 	gen := q.generation
+	q.lastBlobFP = "" // saved below, but a move may get there first
 	q.state = state{items: items, current: index, playedFrom: index, repeat: q.state.repeat, sourceID: cloneString(sourceID), sourceName: cloneString(sourceName)}
 	if sourceID != nil {
 		q.state.radioSeed = *sourceID
@@ -683,6 +687,7 @@ func (q *Queue) Stop() error {
 		q.loading = nil
 	}
 	q.mu.Unlock()
+	q.persistPosition(true)
 	return q.player.Stop()
 }
 
@@ -697,6 +702,7 @@ func (q *Queue) Seek(position float64) error {
 	q.mu.Lock()
 	q.position = position
 	q.mu.Unlock()
+	q.persistPosition(true)
 	q.bus.Emit(protocol.EventPosition, protocol.PositionEvent{Position: position})
 	return nil
 }

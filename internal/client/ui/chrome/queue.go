@@ -41,6 +41,9 @@ const (
 	queueRowCut  unit.Dp = 6
 )
 
+// longQueue is how many rows still get their state up front.
+const longQueue = 1000
+
 type queueEntryKind uint8
 
 const (
@@ -114,6 +117,8 @@ type Queue struct {
 	viewY         int
 	scrollAt      time.Time
 	build         uint64
+	builtFrom     uint64 // QueueGroups.Revision
+	builtSource   string
 	initialized   bool
 	menuTag       struct{}
 	// lastQueueKey remembers the last collection the panel anchored for, so a
@@ -505,6 +510,13 @@ func (queue *Queue) buildEntries(gtx layout.Context, th *look.Theme, notch time.
 		queue.items = make(map[queueEntryKey]*queueRowState)
 		queue.seen = make(map[string]int)
 	}
+	if groups.Revision != 0 && groups.Revision == queue.builtFrom && source == queue.builtSource {
+		return
+	}
+	queue.builtFrom, queue.builtSource = groups.Revision, source
+	// A long queue gets a row's state when the row is first drawn: nobody sees
+	// the other fifty thousand arrive.
+	long := len(groups.Earlier)+len(groups.UpNextManual)+len(groups.NextIn)+len(groups.Recommended) > longQueue
 	clear(queue.seen)
 	queue.entries = queue.entries[:0]
 	queue.build++
@@ -519,7 +531,7 @@ func (queue *Queue) buildEntries(gtx layout.Context, th *look.Theme, notch time.
 			queue.seen[videoID] = occurrence + 1
 			key := queueEntryKey{videoID: videoID, occurrence: occurrence}
 			item := queue.items[key]
-			if item == nil {
+			if item == nil && !long {
 				item = new(queueRowState)
 				item.arrival.Duration = notch
 				item.arrival.Ease = th.EaseOpen
@@ -532,7 +544,9 @@ func (queue *Queue) buildEntries(gtx layout.Context, th *look.Theme, notch time.
 				}
 				queue.items[key] = item
 			}
-			item.lastSeen = queue.build
+			if item != nil {
+				item.lastSeen = queue.build
+			}
 			queue.entries = append(queue.entries, queueEntry{
 				kind: queueTrack, row: row, key: key, ordinal: row.Index + 1, last: at == len(rows)-1,
 			})
@@ -657,7 +671,10 @@ func (queue *Queue) layoutMenu(gtx layout.Context, e *env.Env) layout.Dimensions
 func (queue *Queue) layoutRow(gtx layout.Context, e *env.Env, entry queueEntry) layout.Dimensions {
 	item := queue.items[entry.key]
 	if item == nil {
-		return layout.Dimensions{}
+		item = &queueRowState{lastSeen: queue.build}
+		item.arrival.Duration, item.arrival.Ease = e.Th.Motion.Notch, e.Th.EaseOpen
+		item.arrival.Set(gtx, 1)
+		queue.items[entry.key] = item
 	}
 	row := entry.row
 	snapshot := e.Store.Snapshot()
@@ -775,7 +792,10 @@ func (queue *Queue) layoutRow(gtx layout.Context, e *env.Env, entry queueEntry) 
 			})
 			// clear the row's minimum height so the length centres on the cover
 			gtx.Constraints.Min.Y = 0
-			return layout.Flex{Axis: layout.Horizontal, Alignment: layout.Middle}.Layout(gtx, item.children[:]...)
+			dims := layout.Flex{Axis: layout.Horizontal, Alignment: layout.Middle}.Layout(gtx, item.children[:]...)
+			// these closures hold the whole snapshot, queue and all
+			clear(item.children[:])
+			return dims
 		})
 	})
 	leanOffset.Pop()

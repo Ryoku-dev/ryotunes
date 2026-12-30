@@ -99,6 +99,8 @@ func TestPositionConfirmationSuppressesInvalidationButJumpDoesNot(t *testing.T) 
 	}
 }
 
+// Queue rows are the exception: they are shared and read-only, as copying a
+// long queue on every change costs gigabytes (share_test.go).
 func TestSnapshotCallerMutationCannotCorruptStore(t *testing.T) {
 	artistID := "artist"
 	store := New(protocol.Snapshot{
@@ -113,16 +115,11 @@ func TestSnapshotCallerMutationCannotCorruptStore(t *testing.T) {
 	damaged := store.Snapshot()
 	store.SetSetting("revision", "next")
 	damaged.Settings["quality"] = "BROKEN"
-	damaged.Queue.Items[0].Title = "Changed"
-	damaged.Queue.Items[0].ArtistRuns[0].Text = "Changed"
 	damaged.AuthFlows[model.ProviderSpotify] = AuthFlow{}
 
 	next := store.Snapshot()
 	if next.Settings["quality"] != "AUTO" {
 		t.Fatalf("settings changed through snapshot: %q", next.Settings["quality"])
-	}
-	if next.Queue.Items[0].Title != "Original" || next.Queue.Items[0].ArtistRuns[0].Text != "Artist" {
-		t.Fatalf("queue changed through snapshot: %#v", next.Queue.Items[0])
 	}
 	if flow := next.AuthFlows[model.ProviderSpotify]; flow.URL != "https://example.invalid/auth" {
 		t.Fatalf("auth flow changed through snapshot: %#v", flow)

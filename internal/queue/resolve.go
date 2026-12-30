@@ -235,7 +235,7 @@ func (q *Queue) playIndexAt(ctx context.Context, index int, paused bool, positio
 		q.bus.Emit(protocol.EventNowPlaying, now)
 		q.bus.Emit(protocol.EventQueueIndex, queueIndex)
 		q.updatePlaying()
-		q.persistState()
+		q.persistMove()
 		q.start(func(ctx context.Context) { q.prime(ctx, gen) })
 		q.start(func(ctx context.Context) { q.extendAutoplayFrom(ctx, autoplayNearTail, &gen) })
 		return nil
@@ -624,6 +624,7 @@ func (q *Queue) fillContinuation(ctx context.Context, generation uint64, token s
 		for _, item := range items {
 			incoming[item.VideoID] = true
 		}
+		q.lastBlobFP = "" // rows not yet saved: the next save must be a full one
 		q.removeUpcomingDuplicatesLocked(incoming, false)
 		if queued {
 			for i := range items {
