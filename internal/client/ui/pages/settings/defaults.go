@@ -23,6 +23,12 @@ var settingDefaults = map[model.SettingKey]string{
 	model.SettingLyricsPrefetch:        "false",
 	model.SettingLyricsRomanize:        "false",
 	model.SettingLowResourceMode:       "false",
+	model.SettingSubsonicAllowHTTP:     "false",
+	model.SettingSubsonicAltURL:        "",
+	model.SettingSubsonicFormat:        "raw",
+	model.SettingSubsonicBitrate:       "0",
+	model.SettingSubsonicAltFormat:     "raw",
+	model.SettingSubsonicAltBitrate:    "0",
 	model.SettingDiscordRPC:            "false",
 	model.SettingUIScale:               "100",
 	model.SettingDisabledStreamClients: "",
@@ -33,7 +39,9 @@ var settingDefaultKeys = []model.SettingKey{
 	model.SettingQuality, model.SettingAutoplay, model.SettingPreventDuplicates, model.SettingEnableHistory,
 	model.SettingCloseToTray, model.SettingAutostart, model.SettingLyricsBoidu, model.SettingLyricsPrefetch,
 	model.SettingLyricsRomanize, model.SettingLowResourceMode, model.SettingDiscordRPC, model.SettingUIScale,
-	model.SettingDisabledStreamClients,
+	model.SettingDisabledStreamClients, model.SettingSubsonicAllowHTTP,
+	model.SettingSubsonicAltURL, model.SettingSubsonicFormat, model.SettingSubsonicBitrate,
+	model.SettingSubsonicAltFormat, model.SettingSubsonicAltBitrate,
 }
 
 // value is a daemon setting as the page shows it: a write still on its way,

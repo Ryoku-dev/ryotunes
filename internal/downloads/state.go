@@ -7,8 +7,10 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/url"
 	"os"
 	"os/exec"
+	"path"
 	"path/filepath"
 	"regexp"
 	"strconv"
@@ -36,8 +38,9 @@ var (
 	youtubeIDPattern   = regexp.MustCompile(`^[A-Za-z0-9_-]{11}$`)
 	soundCloudPattern  = regexp.MustCompile(`^sc:track:[0-9]+$`)
 	spotifyPattern     = regexp.MustCompile(`^spotify:track:[A-Za-z0-9]+$`)
+	subsonicPattern    = regexp.MustCompile(`^subsonic:track:[0-9a-f]{12}:.+$`)
 	progressPattern    = regexp.MustCompile(`(?:^|\s)([0-9]+(?:\.[0-9]+)?)%(?:\s|$)`)
-	downloadExtensions = map[string]bool{"mp3": true, "m4a": true, "opus": true, "ogg": true, "aac": true, "flac": true, "wav": true, "webm": true, "mp4": true}
+	downloadExtensions = map[string]bool{"mp3": true, "m4a": true, "opus": true, "ogg": true, "aac": true, "flac": true, "wav": true, "webm": true, "mp4": true, "aiff": true, "wma": true}
 )
 
 var (
@@ -345,7 +348,14 @@ func buildYTDLPArgs(_ string, format model.DownloadFormat, embed bool, target, c
 		// have its "$" and "%" read as a template
 		"-f", "bestaudio/best", "-x", "-o", "audio.%(ext)s",
 	}
-	if proxy := netx.Proxy(); proxy != "" {
+	// A Subsonic track is read from the daemon on this computer: no proxy
+	// reaches it, and yt-dlp must not write that address into the file's tags.
+	// The server's own tags are already in the file.
+	local := loopbackTarget(target)
+	if local {
+		args = append(args, "--proxy", "")
+		embed = false
+	} else if proxy := netx.Proxy(); proxy != "" {
 		args = append(args, "--proxy", proxy)
 	}
 	switch format {
@@ -354,9 +364,21 @@ func buildYTDLPArgs(_ string, format model.DownloadFormat, embed bool, target, c
 	case model.DownloadOpus:
 		args = append(args, "--audio-format", "opus", "--audio-quality", "160K")
 	case model.DownloadFLAC:
-		args = append(args, "--audio-format", "flac", "--postprocessor-args", "ExtractAudio:-sample_fmt s16")
+		args = append(args, "--audio-format", "flac")
 	default:
 		args = append(args, "--audio-format", "best")
+	}
+	var convert []string
+	if format == model.DownloadFLAC {
+		convert = append(convert, "-sample_fmt s16")
+	}
+	// An Ogg file keeps its tags on the audio stream, which a conversion to
+	// another format drops unless they are copied up.
+	if local && format != model.DownloadOriginal && oggTarget(target) {
+		convert = append(convert, "-map_metadata 0:s:a:0")
+	}
+	if len(convert) > 0 {
+		args = append(args, "--postprocessor-args", "ExtractAudio:"+strings.Join(convert, " "))
 	}
 	if embed {
 		args = append(args, "--embed-metadata")
@@ -364,5 +386,23 @@ func buildYTDLPArgs(_ string, format model.DownloadFormat, embed bool, target, c
 	if cookieFile != "" {
 		args = append(args, "--cookies", cookieFile)
 	}
+	// The address of a local track holds a secret, and every user of the
+	// computer can read a command line: it goes in on standard input.
+	if local {
+		return append(args, "--batch-file", "-")
+	}
 	return append(args, "--", target)
+}
+
+// oggTarget reports an address of an Ogg Vorbis or Opus file.
+func oggTarget(target string) bool {
+	parsed, err := url.Parse(target)
+	if err != nil {
+		return false
+	}
+	switch path.Ext(parsed.Path) {
+	case ".ogg", ".oga", ".opus":
+		return true
+	}
+	return false
 }

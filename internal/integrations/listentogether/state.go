@@ -30,6 +30,10 @@ type Host interface {
 }
 
 func roomTrack(track model.Track) ltproto.Track {
+	// A Subsonic cover is an address on this computer, holding its secret.
+	if model.ProviderOf(track.VideoID) == model.ProviderSubsonic {
+		track.Thumbnail = nil
+	}
 	return ltproto.Track{
 		ID:         track.VideoID,
 		Title:      track.Title,

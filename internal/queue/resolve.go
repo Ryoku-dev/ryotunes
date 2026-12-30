@@ -220,6 +220,7 @@ func (q *Queue) playIndexAt(ctx context.Context, index int, paused bool, positio
 		q.state.playedFrom = min(q.state.playedFrom, index)
 		q.position = startAt
 		q.duration = 0
+		q.ending = false
 		q.playedRecorded = false
 		q.retriedTrackID = ""
 		q.primed = nil
@@ -244,7 +245,7 @@ func (q *Queue) playIndexAt(ctx context.Context, index int, paused bool, positio
 
 func (q *Queue) resolve(ctx context.Context, track model.Track, allowCache bool) (model.Stream, bool, error) {
 	kind := model.ProviderOf(track.VideoID)
-	downloaded := kind == model.ProviderYouTube || kind == model.ProviderSoundCloud
+	downloaded := kind == model.ProviderYouTube || kind == model.ProviderSoundCloud || kind == model.ProviderSubsonic
 	if allowCache && q.hooks != nil && downloaded {
 		if stream, ok := q.hooks.DownloadedStream(track.VideoID); ok {
 			if cached, found := q.hooks.StreamCacheGet(track.VideoID); found {
@@ -253,7 +254,7 @@ func (q *Queue) resolve(ctx context.Context, track model.Track, allowCache bool)
 			return stream, true, nil
 		}
 	}
-	if allowCache && q.hooks != nil && kind != model.ProviderSpotify && kind != model.ProviderTidal && kind != model.ProviderLocal {
+	if allowCache && q.hooks != nil && kind != model.ProviderSpotify && kind != model.ProviderTidal && kind != model.ProviderSubsonic && kind != model.ProviderLocal {
 		if stream, ok := q.hooks.StreamCacheGet(track.VideoID); ok && cacheAlive(stream, q.now()) {
 			return stream, true, nil
 		}
@@ -279,7 +280,7 @@ func (q *Queue) resolveFresh(ctx context.Context, track model.Track) (model.Stre
 	}
 	kind := model.ProviderOf(track.VideoID)
 	// a cancelled resolve may return a link nobody checked
-	if ctx.Err() == nil && q.hooks != nil && kind != model.ProviderSpotify && kind != model.ProviderTidal && kind != model.ProviderLocal && cacheAlive(stream, q.now()) {
+	if ctx.Err() == nil && q.hooks != nil && kind != model.ProviderSpotify && kind != model.ProviderTidal && kind != model.ProviderSubsonic && kind != model.ProviderLocal && cacheAlive(stream, q.now()) {
 		q.hooks.StreamCachePut(track.VideoID, stream)
 	}
 	return stream, false, nil
@@ -342,6 +343,8 @@ func signInMessage(kind model.Provider) string {
 		return "Sign in to Spotify to play this"
 	case model.ProviderTidal:
 		return "Sign in to TIDAL to play this"
+	case model.ProviderSubsonic:
+		return "Sign in to Subsonic to play this"
 	case model.ProviderSoundCloud:
 		return "Sign in to SoundCloud to play this"
 	default:
@@ -418,15 +421,26 @@ func (q *Queue) prime(ctx context.Context, generation uint64) {
 			valid := generation == q.generation && epoch == q.primeEpoch
 			q.mu.Unlock()
 			if valid {
+				// The player opens the next song straight away unless the current
+				// one is a long one that is still held back, see CacheAll. Then it
+				// is fetched as the end comes near.
+				if q.fetchNow() {
+					q.fetchAhead(item.VideoID, stream)
+				}
 				// a song for the other player is loaded once this one ends
 				if q.player.Prefetch(stream) {
 					q.mu.Lock()
-					q.primed = &primedLookahead{index: index, generation: generation, videoID: item.VideoID, loudness: stream.LoudnessDB}
+					q.primed = &primedLookahead{index: index, generation: generation, videoID: item.VideoID, loudness: stream.LoudnessDB, stream: stream}
 					q.mu.Unlock()
 				}
 			}
 			q.primeMu.Unlock()
 			return
+		}
+		// An earlier failure of this song is reported once, and asking has now
+		// taken it: the server may well be back.
+		if errors.Is(err, provider.ErrOffline) && attempts == 0 {
+			continue
 		}
 		// Only an unplayable row leaves the queue; a bot block or a network drop is not the track's fault.
 		if _, hold := errors.AsType[*provider.HoldError](err); hold || errors.Is(err, provider.ErrSignInRequired) || errors.Is(err, provider.ErrNotPremium) || errors.Is(err, provider.ErrBotGated) || transientNetwork(err) {
@@ -685,4 +699,17 @@ func (q *Queue) continuationProvider() provider.Provider {
 	}
 	p, _ := q.registry.Get(model.ProviderYouTube)
 	return p
+}
+
+// fetchNow reports that the next song is wanted whole already: the current one
+// is ending or short, or is read by the player without holding back.
+func (q *Queue) fetchNow() bool {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	if q.ending || q.state.current < 0 || q.state.current >= len(q.state.items) {
+		return true
+	}
+	current := q.state.items[q.state.current]
+	length := seconds(current.Duration)
+	return model.ProviderOf(current.VideoID) != model.ProviderSubsonic || length > 0 && length <= endingWithin
 }

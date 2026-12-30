@@ -401,10 +401,12 @@ func (lyrics *Lyrics) layoutLines(gtx layout.Context, e *env.Env, size LyricsSiz
 }
 
 func (lyrics *Lyrics) layoutPlain(gtx layout.Context, e *env.Env, size LyricsSize) layout.Dimensions {
-	return lyrics.scroll.Layout(gtx, e.Th, len(lyrics.lyrics.Lines), func(gtx layout.Context, index int) layout.Dimensions {
-		line := lyrics.lyrics.Lines[index]
-		return layout.Inset{Top: 8, Bottom: 13}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-			return lyrics.layoutLine(gtx, e, line, index, false, size)
+	return fadeEdges(gtx, &lyrics.scroll, func(gtx layout.Context) layout.Dimensions {
+		return lyrics.scroll.Layout(gtx, e.Th, len(lyrics.lyrics.Lines), func(gtx layout.Context, index int) layout.Dimensions {
+			line := lyrics.lyrics.Lines[index]
+			return layout.Inset{Top: 8, Bottom: 13}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+				return lyrics.layoutLine(gtx, e, line, index, false, size)
+			})
 		})
 	})
 }
@@ -451,30 +453,32 @@ func (lyrics *Lyrics) layoutSynced(gtx layout.Context, e *env.Env, size LyricsSi
 	generation := lyrics.generation
 	lyrics.laidRows = lyrics.laidRows[:0]
 	count := len(lyrics.lyrics.Lines) + 2
-	dims := lyrics.scroll.Layout(gtx, e.Th, count, func(gtx layout.Context, index int) layout.Dimensions {
-		if index == 0 {
-			return layout.Dimensions{Size: image.Pt(gtx.Constraints.Max.X, topPad)}
-		}
-		if index == count-1 {
-			return layout.Dimensions{Size: image.Pt(gtx.Constraints.Max.X, bottomPad)}
-		}
-		lineIndex := index - 1
-		rowGTX := gtx
-		rowGTX.Constraints.Min.Y = rowHeight
-		rowGTX.Constraints.Max.Y = rowHeight
-		lyrics.rowSeen[lineIndex] = generation
-		lyrics.laidRows = append(lyrics.laidRows, lineIndex)
-		line := lyrics.lyrics.Lines[lineIndex]
-		click := lyrics.lineClick(line, lineIndex, size)
-		dims := click.Layout(rowGTX, func(gtx layout.Context) layout.Dimensions {
-			return lyrics.layoutLine(gtx, e, line, lineIndex, true, size)
+	dims := fadeEdges(gtx, &lyrics.scroll, func(gtx layout.Context) layout.Dimensions {
+		return lyrics.scroll.Layout(gtx, e.Th, count, func(gtx layout.Context, index int) layout.Dimensions {
+			if index == 0 {
+				return layout.Dimensions{Size: image.Pt(gtx.Constraints.Max.X, topPad)}
+			}
+			if index == count-1 {
+				return layout.Dimensions{Size: image.Pt(gtx.Constraints.Max.X, bottomPad)}
+			}
+			lineIndex := index - 1
+			rowGTX := gtx
+			rowGTX.Constraints.Min.Y = rowHeight
+			rowGTX.Constraints.Max.Y = rowHeight
+			lyrics.rowSeen[lineIndex] = generation
+			lyrics.laidRows = append(lyrics.laidRows, lineIndex)
+			line := lyrics.lyrics.Lines[lineIndex]
+			click := lyrics.lineClick(line, lineIndex, size)
+			dims := click.Layout(rowGTX, func(gtx layout.Context) layout.Dimensions {
+				return lyrics.layoutLine(gtx, e, line, lineIndex, true, size)
+			})
+			if click.Clicked(gtx) && line.TimeMS != nil {
+				lyrics.seek(e, float64(int64(*line.TimeMS)+lyrics.offsetMS)/1000)
+				lyrics.manualUntil = time.Time{}
+				lyrics.forceAnchor = true
+			}
+			return dims
 		})
-		if click.Clicked(gtx) && line.TimeMS != nil {
-			lyrics.seek(e, float64(int64(*line.TimeMS)+lyrics.offsetMS)/1000)
-			lyrics.manualUntil = time.Time{}
-			lyrics.forceAnchor = true
-		}
-		return dims
 	})
 	first, offset := lyrics.scroll.Offset()
 	absolute := lyricsAbsolute(first, offset, topPad, rowHeight)

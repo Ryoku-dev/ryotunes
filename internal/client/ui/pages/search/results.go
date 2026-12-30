@@ -50,6 +50,14 @@ func (p *page) mixedLayout(e *env.Env) layout.Widget {
 				layout.Rigid(func(gtx layout.Context) layout.Dimensions { return p.topAndSongs(gtx, e, top, songs) }),
 				layout.Rigid(layout.Spacer{Height: unit.Dp(34)}.Layout),
 			)
+		} else if songs := mixedSongs(p.mixed.result.Songs, 4); len(songs) != 0 {
+			// a server that names no best match still shows its songs
+			children = append(children,
+				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+					return groupHead(gtx, e, i18n.T("Songs"), func(gtx layout.Context) layout.Dimensions { return p.songPreview(gtx, e, songs) })
+				}),
+				layout.Rigid(layout.Spacer{Height: unit.Dp(34)}.Layout),
+			)
 		}
 		artists, albums, playlists := limitCards(p.mixed.result.Artists, 8), limitCards(p.mixed.result.Albums, 8), limitCards(p.mixed.result.Playlists, 8)
 		of := 0

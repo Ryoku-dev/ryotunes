@@ -216,10 +216,10 @@ func PlayNext(e *env.Env, items []model.Track, from string) {
 }
 
 // CanStartRadio reports whether the daemon has a radio for this seed: YouTube Music for any
-// seed, Spotify for a track or artist, SoundCloud and TIDAL none at all.
+// seed and Subsonic too, Spotify for a track or artist, SoundCloud and TIDAL none at all.
 func CanStartRadio(provider model.Provider, kind string) bool {
 	switch provider {
-	case model.ProviderYouTube:
+	case model.ProviderYouTube, model.ProviderSubsonic:
 		return true
 	case model.ProviderSpotify:
 		return kind == "song" || kind == "track" || kind == "artist"

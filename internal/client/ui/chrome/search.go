@@ -251,7 +251,7 @@ func topSearchCrumb(item model.BrowseItem, kind string) string {
 	return i18n.Word(kind) + " › " + strings.Join(names, ", ")
 }
 
-// topSearchHits picks the first six distinct titles of a mixed search, grouped by kind in
+// topSearchHits picks the first six distinct results of a mixed search, grouped by kind in
 // the order the groups first appear (the top results lead).
 func topSearchHits(result model.SearchAll) []topSearchHit {
 	sources := [][]model.BrowseItem{result.Top, result.Songs, result.Albums, result.Artists, result.Playlists}
@@ -261,7 +261,12 @@ func topSearchHits(result model.SearchAll) []topSearchHit {
 	for _, source := range sources {
 		for _, item := range source {
 			title := topSearchQuery(item.Title)
+			group, kind := topSearchKind(item)
 			key := strings.ToLower(title)
+			// a band and the album or song named after it are two results
+			if group == "Artists" {
+				key = group + "\x00" + key
+			}
 			if title == "" {
 				continue
 			}
@@ -269,7 +274,6 @@ func topSearchHits(result model.SearchAll) []topSearchHit {
 				continue
 			}
 			seen[key] = struct{}{}
-			group, kind := topSearchKind(item)
 			picked = append(picked, topSearchHit{text: title, group: group, crumb: topSearchCrumb(item, kind), item: topSearchItem(item)})
 			known := false
 			for _, name := range order {

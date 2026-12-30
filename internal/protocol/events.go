@@ -45,6 +45,8 @@ const (
 	EventSpotifyAuth = "spotify-auth"
 	// EventSoundCloudAuth reports SoundCloud authorization progress.
 	EventSoundCloudAuth = "soundcloud-auth"
+	// EventSubsonicAuth reports a Subsonic sign in or out.
+	EventSubsonicAuth = "subsonic-auth"
 	// EventTidalAuth reports TIDAL authorization progress.
 	EventTidalAuth = "tidal-auth"
 	// EventProviderChanged reports provider selection.
@@ -133,6 +135,7 @@ var Events = []EventDef{
 	eventDef[model.Account](EventAuthChanged),
 	eventDef[model.SpotifyAuthEvent](EventSpotifyAuth),
 	eventDef[model.SoundCloudAuthEvent](EventSoundCloudAuth),
+	eventDef[model.SubsonicAuthEvent](EventSubsonicAuth),
 	eventDef[model.TidalAuthEvent](EventTidalAuth),
 	eventDef[ProviderResult](EventProviderChanged),
 	eventDef[LibraryChangedEvent](EventLibraryChanged),

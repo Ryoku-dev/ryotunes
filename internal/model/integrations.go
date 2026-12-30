@@ -24,6 +24,20 @@ type TidalStatus struct {
 	HasCredentials bool    `json:"hasCredentials"`
 }
 
+// SubsonicStatus is the Subsonic account snapshot.
+type SubsonicStatus struct {
+	SignedIn bool    `json:"signedIn"`
+	Name     *string `json:"name"`
+	Server   *string `json:"server"`
+}
+
+// SubsonicAuthEvent is a state-tagged Subsonic sign-in change.
+type SubsonicAuthEvent struct {
+	State  string  `json:"state"`
+	Name   *string `json:"name,omitempty"`
+	Server *string `json:"server,omitempty"`
+}
+
 // SpotifyAuthEvent is a state-tagged Spotify authorization event.
 type SpotifyAuthEvent struct {
 	State   string  `json:"state"`

@@ -54,6 +54,11 @@ type Player struct {
 	equalizer model.Equalizer
 	spatial   model.Spatial
 	loudness  *float64
+	holding   bool // the lookahead is not fetched yet, see CacheAll
+	// mpv fetches ahead with the demuxer options of the file playing, not of
+	// the one fetched, so an AudioOnly song behind any other waits its turn.
+	audioOnlyURLs map[string]bool
+	unrestricted  bool // the lookahead would be fetched without its limits
 }
 
 type request struct {
@@ -137,11 +142,12 @@ func (p *Player) Load(ctx context.Context, s model.Stream, startAt float64, paus
 		// Async commands are copied by libmpv before returning. This keeps the
 		// request/event loop responsive while the core opens a remote stream.
 		effectiveStart := 0.0
-		args := []string{"loadfile", s.URL, "replace", "-1"}
+		var options []string
 		if startAt > 0 && !math.IsNaN(startAt) && !math.IsInf(startAt, 0) {
 			effectiveStart = startAt
-			args = append(args, "start="+formatFloat(startAt))
+			options = append(options, "start="+formatFloat(startAt))
 		}
+		args := loadCommand(s, "replace", options...)
 		if err := m.CommandAsync(p.nextAsyncID(), args); err != nil {
 			p.loudness = previousLoudness
 			return friendlyError(err)
@@ -151,6 +157,11 @@ func (p *Player) Load(ctx context.Context, s model.Stream, startAt float64, paus
 		p.duration.Store(0)
 		p.idle.Store(false)
 		p.live.Store(s.IsLive)
+		p.holding, p.unrestricted = false, false
+		p.audioOnlyURLs = map[string]bool{}
+		if s.AudioOnly {
+			p.audioOnlyURLs[s.URL] = true
+		}
 		return nil
 	})
 }
@@ -160,10 +171,17 @@ func (p *Player) Load(ctx context.Context, s model.Stream, startAt float64, paus
 // It reports whether mpv took it.
 func (p *Player) Prefetch(s model.Stream) bool {
 	err := p.call(context.Background(), func(m *mpv.Mpv) error {
-		if err := p.setPropertyAsync(m, "prefetch-playlist", mpv.FormatString, "yes"); err != nil {
+		p.unrestricted = s.AudioOnly && !p.audioOnlyURLs[m.GetPropertyString("path")]
+		if s.AudioOnly {
+			if p.audioOnlyURLs == nil {
+				p.audioOnlyURLs = map[string]bool{}
+			}
+			p.audioOnlyURLs[s.URL] = true
+		}
+		if err := p.setPropertyAsync(m, "prefetch-playlist", mpv.FormatString, p.prefetchSetting()); err != nil {
 			return err
 		}
-		for _, args := range prefetchCommands(s.URL) {
+		for _, args := range prefetchCommands(s) {
 			if err := m.CommandAsync(p.nextAsyncID(), args); err != nil {
 				return err
 			}
@@ -174,6 +192,13 @@ func (p *Player) Prefetch(s model.Stream) bool {
 		p.log.Debug("mpv lookahead prefetch failed", "error", err)
 	}
 	return err == nil
+}
+
+func (p *Player) prefetchSetting() string {
+	if p.holding || p.unrestricted {
+		return "no"
+	}
+	return "yes"
 }
 
 // ClearLookahead drops every lookahead entry, keeping the one playing.
@@ -188,8 +213,67 @@ func (p *Player) ClearLookahead() {
 
 // prefetchCommands keeps at most one lookahead entry: playlist-clear drops
 // older appends, so a reorder or removal cannot leave a stale song next.
-func prefetchCommands(url string) [][]string {
-	return [][]string{{"playlist-clear"}, {"loadfile", url, "append", "-1"}}
+func prefetchCommands(s model.Stream) [][]string {
+	return [][]string{{"playlist-clear"}, loadCommand(s, "append")}
+}
+
+// audioOnly lets ffmpeg open audio files over HTTP and nothing else: no
+// playlist or session description that names further addresses or ports.
+const audioOnly = "protocol_whitelist=[http,tcp],format_whitelist=[aac,ac3,aiff,amr,amrnb,amrwb,ape,asf,au,caf,dsf,dts,eac3,flac,flv,iff,matroska,mov,mp3,mpc,mpc8,mpeg,mpegts,ogg,shn,tak,tta,voc,w64,wav,wv]"
+
+// loadCommand is mpv's loadfile with the options that hold for this file only.
+func loadCommand(s model.Stream, mode string, options ...string) []string {
+	if s.ForceSeekable {
+		options = append(options, "force-seekable=yes")
+	}
+	if s.CacheWhenHeard {
+		options = append(options, "cache-secs=20")
+	}
+	if s.AudioOnly {
+		// ffmpeg alone reads it, so mpv's own playlist reader never does.
+		// %n% keeps the commas out of loadfile's option list.
+		options = append(options, "demuxer=lavf", "demuxer-lavf-o=%"+strconv.Itoa(len(audioOnly))+"%"+audioOnly)
+	}
+	args := []string{"loadfile", s.URL, mode, "-1"}
+	if len(options) != 0 {
+		args = append(args, strings.Join(options, ","))
+	}
+	return args
+}
+
+// CacheAll lets the file that is playing be buffered to its end. The option is
+// file-local, so the next file starts small again. mpv would fetch the next
+// file to the same depth as soon as this one is in, so that waits for
+// ResumePrefetch.
+func (p *Player) CacheAll() {
+	err := p.call(context.Background(), func(m *mpv.Mpv) error {
+		p.holding = true
+		if err := p.setPropertyAsync(m, "prefetch-playlist", mpv.FormatString, "no"); err != nil {
+			return err
+		}
+		return p.setPropertyAsync(m, "file-local-options/cache-secs", mpv.FormatString, "36000")
+	})
+	if err != nil {
+		p.log.Debug("mpv could not cache the whole file", "error", err)
+	}
+}
+
+// ResumePrefetch fetches the lookahead again after CacheAll. What is already
+// buffered stays.
+func (p *Player) ResumePrefetch() {
+	err := p.call(context.Background(), func(m *mpv.Mpv) error {
+		if !p.holding {
+			return nil
+		}
+		p.holding = false
+		if err := p.setPropertyAsync(m, "file-local-options/cache-secs", mpv.FormatString, "20"); err != nil {
+			return err
+		}
+		return p.setPropertyAsync(m, "prefetch-playlist", mpv.FormatString, p.prefetchSetting())
+	})
+	if err != nil {
+		p.log.Debug("mpv could not resume the lookahead", "error", err)
+	}
 }
 
 // Play resumes playback.

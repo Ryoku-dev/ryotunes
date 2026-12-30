@@ -247,29 +247,31 @@ func (queue *Queue) layoutEntries(gtx layout.Context, e *env.Env, snapshot model
 	if paused || allowMore || queue.retryMore || queue.fetchingMore {
 		count++
 	}
-	dims := queue.scroll.Layout(gtx, e.Th, count, func(gtx layout.Context, index int) layout.Dimensions {
-		if index == len(entries) {
-			if offerPull && !queue.fetchingMore {
-				if len(queue.preview) > 0 {
-					gtx = gtx.Disabled()
+	dims := fadeEdges(gtx, &queue.scroll, func(gtx layout.Context) layout.Dimensions {
+		return queue.scroll.Layout(gtx, e.Th, count, func(gtx layout.Context, index int) layout.Dimensions {
+			if index == len(entries) {
+				if offerPull && !queue.fetchingMore {
+					if len(queue.preview) > 0 {
+						gtx = gtx.Disabled()
+					}
+					return queue.layoutResume(gtx, e, queue.retryMore)
 				}
-				return queue.layoutResume(gtx, e, queue.retryMore)
+				return queue.loadingMore.Layout(gtx, e.Th, queue.fetchingMore, i18n.T("Loading more songs…"))
 			}
-			return queue.loadingMore.Layout(gtx, e.Th, queue.fetchingMore, i18n.T("Loading more songs…"))
-		}
-		entry := entries[index]
-		if entry.gap {
-			size := image.Pt(gtx.Constraints.Max.X, rowHeight)
-			look.FillPart(gtx, e.Th, image.Rectangle{Max: size}, gtx.Dp(queueRowCut), e.Th.Spec().Corner.Row, palette.WithAlpha(e.Th.Accent.Ink, .16))
-			return layout.Dimensions{Size: size}
-		}
-		if len(queue.preview) > 0 {
-			gtx = gtx.Disabled()
-		}
-		if entry.kind == queueSection {
-			return queue.layoutSection(gtx, e, entry)
-		}
-		return queue.layoutRow(gtx, e, entry)
+			entry := entries[index]
+			if entry.gap {
+				size := image.Pt(gtx.Constraints.Max.X, rowHeight)
+				look.FillPart(gtx, e.Th, image.Rectangle{Max: size}, gtx.Dp(queueRowCut), e.Th.Spec().Corner.Row, palette.WithAlpha(e.Th.Accent.Ink, .16))
+				return layout.Dimensions{Size: size}
+			}
+			if len(queue.preview) > 0 {
+				gtx = gtx.Disabled()
+			}
+			if entry.kind == queueSection {
+				return queue.layoutSection(gtx, e, entry)
+			}
+			return queue.layoutRow(gtx, e, entry)
+		})
 	})
 	previousY := queue.viewY
 	queue.viewY = queueEntryTop(entries, queue.scroll.Position.First, rowHeight, headHeight) + queue.scroll.Position.Offset
@@ -481,8 +483,13 @@ func queueEntryHeight(entry queueEntry, rowHeight, headHeight int) int {
 
 func queueEntryTop(entries []queueEntry, index, rowHeight, headHeight int) int {
 	y := 0
-	for _, entry := range entries[:min(index, len(entries))] {
-		y += queueEntryHeight(entry, rowHeight, headHeight)
+	for i := range min(index, len(entries)) {
+		// by index: an entry holds a whole track, too big to copy every frame
+		if entries[i].kind == queueSection {
+			y += headHeight
+		} else {
+			y += rowHeight
+		}
 	}
 	return y
 }

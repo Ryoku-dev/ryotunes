@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"math"
+	"strconv"
+	"strings"
 
 	"github.com/ryoku-dev/ryotunes/internal/model"
 	"github.com/ryoku-dev/ryotunes/internal/player"
@@ -29,6 +31,7 @@ func (q *Queue) handlePlayerEvent(event player.Event) {
 	switch event.Kind {
 	case player.FileLoaded:
 		q.mu.Lock()
+		q.heard, q.heardAt, q.caching = 0, -1, false
 		if q.pendingStart != nil {
 			q.pendingStart.loaded = true
 		}
@@ -47,6 +50,20 @@ func (q *Queue) handlePlayerEvent(event player.Event) {
 			position = 0
 		}
 		q.mu.Lock()
+		length := q.duration
+		if length == 0 && q.state.current >= 0 && q.state.current < len(q.state.items) {
+			length = seconds(q.state.items[q.state.current].Duration)
+		}
+		ending := length > 0 && length-position <= endingWithin
+		var next *primedLookahead
+		if ending {
+			next = q.primed
+		}
+		q.ending = ending
+		// asked again after a visit to the end, which calls the caching off
+		listened := q.listenedLocked(position)
+		cache := listened && !ending && !q.caching
+		q.caching = !ending && (q.caching || cache)
 		q.position = position
 		duration := q.duration
 		callPlayed := !q.playedRecorded && position >= playedThreshold(duration) && q.state.current >= 0 && q.state.current < len(q.state.items)
@@ -56,6 +73,16 @@ func (q *Queue) handlePlayerEvent(event player.Event) {
 			track = q.state.items[q.state.current]
 		}
 		q.mu.Unlock()
+		if next != nil {
+			q.fetchAhead(next.videoID, next.stream)
+		}
+		if c, ok := q.player.(cacher); ok {
+			if cache {
+				c.CacheAll()
+			} else if ending {
+				c.ResumePrefetch() // for a gapless change
+			}
+		}
 		q.bus.Emit(protocol.EventPosition, protocol.PositionEvent{Position: position})
 		q.persistPosition(false)
 		if callPlayed && q.hooks != nil {
@@ -67,6 +94,14 @@ func (q *Queue) handlePlayerEvent(event player.Event) {
 			duration = 0
 		}
 		q.mu.Lock()
+		// mpv guesses the length of a transcode that declares none, and the
+		// Subsonic server has told the real one
+		if q.state.current >= 0 && q.state.current < len(q.state.items) {
+			item := q.state.items[q.state.current]
+			if length := seconds(item.Duration); model.ProviderOf(item.VideoID) == model.ProviderSubsonic && length > 0 && math.Abs(duration-length) > 2 {
+				duration = length
+			}
+		}
 		q.duration = duration
 		q.mu.Unlock()
 		q.bus.Emit(protocol.EventDuration, protocol.DurationEvent{Duration: duration})
@@ -150,6 +185,22 @@ func (q *Queue) updatePlaying() {
 	q.bus.Emit(protocol.EventPlaybackState, state)
 }
 
+// seconds reads a track's "m:ss" or "h:mm:ss" length, 0 when it has none.
+func seconds(length *string) float64 {
+	if length == nil {
+		return 0
+	}
+	total := 0
+	for _, part := range strings.Split(*length, ":") {
+		n, err := strconv.Atoi(part)
+		if err != nil {
+			return 0
+		}
+		total = total*60 + n
+	}
+	return float64(total)
+}
+
 func (q *Queue) handleEOF(event player.Event) {
 	q.mu.Lock()
 	if q.loading != nil {
@@ -162,16 +213,6 @@ func (q *Queue) handleEOF(event player.Event) {
 		}
 		return
 	}
-	if q.stopAfterCurrent {
-		q.stopAfterCurrent = false
-		q.playing = false
-		q.mu.Unlock()
-		_ = q.player.Stop()
-		q.bus.Emit(protocol.EventStopAfterCurrent, false)
-		q.bus.Emit(protocol.EventPlaybackState, protocol.PlaybackStatePaused)
-		q.persistState()
-		return
-	}
 	// A Spotify body that ends early is a broken stream, not the end of the
 	// song: the loopback server can only truncate, which mpv reads as a
 	// normal EOF. Retry once per track; a spent retry falls through to the
@@ -182,12 +223,34 @@ func (q *Queue) handleEOF(event player.Event) {
 	if event.Position > 0 {
 		position = event.Position
 	}
-	if q.state.current >= 0 && q.state.current < len(q.state.items) &&
-		model.ProviderOf(q.state.items[q.state.current].VideoID) == model.ProviderSpotify &&
-		q.retriedTrackID != q.state.items[q.state.current].VideoID &&
-		q.duration > 0 && position < q.duration-2 {
+	if q.state.current >= 0 && q.state.current < len(q.state.items) && q.retriedTrackID != q.state.items[q.state.current].VideoID {
+		var message string
+		switch item := q.state.items[q.state.current]; model.ProviderOf(item.VideoID) {
+		case model.ProviderSpotify:
+			if q.duration > 0 && position < q.duration-2 {
+				message = spotifyInterruptedMessage
+			}
+		case model.ProviderSubsonic:
+			// mpv reads a cut stream as its end too, and its duration comes from
+			// what arrived, so the server's own length is what counts.
+			if length := seconds(item.Duration); length > 0 && position < length-5 {
+				message = offlineMessage
+			}
+		}
+		if message != "" {
+			q.mu.Unlock()
+			q.start(func(ctx context.Context) { q.recoverPlayerFailure(ctx, message) })
+			return
+		}
+	}
+	if q.stopAfterCurrent {
+		q.stopAfterCurrent = false
+		q.playing = false
 		q.mu.Unlock()
-		q.start(func(ctx context.Context) { q.recoverPlayerFailure(ctx, spotifyInterruptedMessage) })
+		_ = q.player.Stop()
+		q.bus.Emit(protocol.EventStopAfterCurrent, false)
+		q.bus.Emit(protocol.EventPlaybackState, protocol.PlaybackStatePaused)
+		q.persistState()
 		return
 	}
 	index, ok := q.nextIndexLocked(false)
@@ -238,7 +301,11 @@ func (q *Queue) adoptPrimed(index int, generation uint64) bool {
 	q.state.current = index
 	q.state.playedFrom = min(q.state.playedFrom, index)
 	q.position = 0
-	q.duration = 0
+	// mpv reports a duration only when it changes, which it does not between
+	// two songs of one length
+	duration := seconds(item.Duration)
+	q.duration = duration
+	q.ending = false
 	q.playedRecorded = false
 	q.retriedTrackID = ""
 	q.primed = nil
@@ -251,10 +318,31 @@ func (q *Queue) adoptPrimed(index int, generation uint64) bool {
 	q.persistPosition(true)
 	q.bus.Emit(protocol.EventNowPlaying, now)
 	q.bus.Emit(protocol.EventQueueIndex, queueIndex)
+	q.bus.Emit(protocol.EventDuration, protocol.DurationEvent{Duration: duration})
 	q.persistMove()
 	q.start(func(ctx context.Context) { q.prime(ctx, generation) })
 	q.start(func(ctx context.Context) { q.extendAutoplay(ctx) })
 	return true
+}
+
+// cacheAfter is how many seconds a song is listened to before all of it is
+// fetched.
+const cacheAfter = 10
+
+// endingWithin is how close to the end of a song the next one is fetched.
+const endingWithin = 20
+
+// listenedLocked adds up time actually heard, which a seek is not, and reports
+// whether a Subsonic song has had enough of it.
+func (q *Queue) listenedLocked(position float64) bool {
+	step := position - q.heardAt
+	if q.heardAt < 0 || step <= 0 || step > 5 {
+		step = 0
+	}
+	q.heardAt = position
+	q.heard += step
+	return q.heard >= cacheAfter && q.state.current >= 0 && q.state.current < len(q.state.items) &&
+		model.ProviderOf(q.state.items[q.state.current].VideoID) == model.ProviderSubsonic
 }
 
 func playedThreshold(duration float64) float64 {
@@ -353,4 +441,13 @@ func (q *Queue) recoverPlayerFailure(ctx context.Context, message string) {
 		return
 	}
 	_ = q.player.Stop()
+}
+
+// fetchAhead has the next song's source hold the whole of it, if it can.
+func (q *Queue) fetchAhead(videoID string, stream model.Stream) {
+	if p, ok := q.registry.ForTrack(videoID); ok {
+		if p, ok := p.(provider.Fetcher); ok {
+			p.Fetch(stream)
+		}
+	}
 }

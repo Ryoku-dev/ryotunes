@@ -8,14 +8,19 @@ import (
 	"image/png"
 	"io"
 	"log/slog"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 	"testing"
 
 	"github.com/ryoku-dev/ryotunes/internal/bus"
 	"github.com/ryoku-dev/ryotunes/internal/model"
 	"github.com/ryoku-dev/ryotunes/internal/protocol"
 	"github.com/ryoku-dev/ryotunes/internal/provider"
+	"github.com/ryoku-dev/ryotunes/internal/provider/subsonic"
 	"github.com/ryoku-dev/ryotunes/internal/store"
 )
 
@@ -209,5 +214,50 @@ func TestSpotifyLibrarySaveGoesToTheAccount(t *testing.T) {
 	}
 	if len(changed) != 3 {
 		t.Fatalf("library-changed events = %v, want three", changed)
+	}
+}
+
+// The side bar asks Subsonic for its playlists alone and for how many songs are
+// liked, so neither needs the albums or the songs themselves.
+func TestSubsonicSideBarAsksForLittle(t *testing.T) {
+	var asked []string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		method := strings.TrimSuffix(strings.TrimPrefix(r.URL.Path, "/rest/"), ".view")
+		asked = append(asked, method)
+		body := map[string]string{
+			"getStarred2":  `,"starred2":{"song":[{"id":"1"},{"id":"2"}]}`,
+			"getPlaylists": `,"playlists":{"playlist":[{"id":"p","name":"Mine"}]}`,
+		}[method]
+		io.WriteString(w, `{"subsonic-response":{"status":"ok"`+body+`}}`)
+	}))
+	defer server.Close()
+	root := t.TempDir()
+	st, err := store.Open(store.Dirs{Data: root, Cache: root, Config: root, State: root, Runtime: root}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	sub, err := subsonic.New(subsonic.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer sub.Close()
+	if err := sub.SignIn(context.Background(), protocol.SubsonicSignInParams{URL: server.URL, Username: "tester", Password: "made-up"}); err != nil {
+		t.Fatal(err)
+	}
+	app := &App{
+		Store: st, Bus: &bus.Fanout{}, Log: slog.New(slog.NewTextHandler(io.Discard, nil)), Subsonic: sub,
+		Providers: provider.NewRegistry(sub), provider: string(model.ProviderSubsonic), ctx: context.Background(),
+	}
+	asked = nil
+	page := call[model.PlaylistPage](t, app, protocol.MethodGetPlaylist, protocol.PlaylistParams{ID: model.SubsonicLikedPlaylistID, CountOnly: true})
+	if page.Total == nil || *page.Total != 2 || len(page.Items) != 0 {
+		t.Fatalf("count = %v with %d songs, want 2 and none", page.Total, len(page.Items))
+	}
+	if cards := call[[]model.BrowseItem](t, app, protocol.MethodGetLibrary, protocol.Null{}); len(cards) != 1 {
+		t.Fatalf("library = %+v", cards)
+	}
+	if want := []string{"getStarred2", "getPlaylists"}; !slices.Equal(asked, want) {
+		t.Fatalf("the server was asked %v, want %v", asked, want)
 	}
 }

@@ -76,6 +76,11 @@ func (index folderIndex) find(settings model.DownloadSettings, entry model.Downl
 			return path, true
 		}
 	}
+	// A server library often holds a live and a studio take under one name, and
+	// its downloads always carry the id: the name alone proves nothing.
+	if model.ProviderOf(entry.VideoID) == model.ProviderSubsonic {
+		return "", false
+	}
 	key := normalizeFileKey(stripIDTag(stem))
 	if key == "" {
 		return "", false

@@ -239,7 +239,8 @@ func (top *TopBar) Layout(gtx layout.Context, e *env.Env, frame Frame) layout.Di
 	if !frame.Decorated {
 		trailingRight = controlsX - gtx.Dp(13)
 	}
-	providerWidth := gtx.Dp(180)
+	snapshot := e.Store.Snapshot()
+	providerWidth := gtx.Dp(switcherWidth(len(shownProviders(snapshot, top.providers.active(gtx, e, snapshot)))))
 	if frame.Class == look.Compact {
 		providerWidth = gtx.Dp(40)
 	}

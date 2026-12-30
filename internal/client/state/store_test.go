@@ -269,6 +269,7 @@ func TestEveryProtocolEventHasReducer(t *testing.T) {
 		protocol.EventSpatial:   `{"enabled":true,"x":0,"distance":0,"preset":""}`,
 		protocol.EventShow:      `null`, protocol.EventAuthChanged: `{"signedIn":false}`,
 		protocol.EventSpotifyAuth: `{}`, protocol.EventSoundCloudAuth: `{}`, protocol.EventTidalAuth: `{}`,
+		protocol.EventSubsonicAuth:    `{}`,
 		protocol.EventProviderChanged: `{"provider":"youtube"}`, protocol.EventLibraryChanged: `{"id":"x"}`,
 		protocol.EventLocalChanged: `{"removed":[]}`, protocol.EventPersonalChanged: `{}`,
 		protocol.EventLyricsChanged: `null`, protocol.EventCoverError: `{"message":"x"}`,

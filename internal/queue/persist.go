@@ -38,7 +38,10 @@ func (q *Queue) restore() {
 		repeat: saved.Repeat, radioSeed: saved.RadioSeed, sourceID: cloneString(saved.SourceID),
 		sourceName: cloneString(saved.SourceName), radio: saved.Radio, stopAtEnd: saved.StopAtEnd, refillPaused: saved.RefillPaused,
 	}
-	fp := fingerprint(saved)
+	fp := saved.Fingerprint
+	if fp == "" {
+		fp = fingerprint(saved)
+	}
 	q.lastBlobFP = fp
 	if rawIndex, ok := q.persist.Get(queueIndexKey); ok {
 		var index savedIndex
@@ -122,7 +125,7 @@ func (q *Queue) persistStateLocked() {
 	}
 	fp := fingerprint(saved)
 	writeBlob := fp != q.lastBlobFP
-	q.lastBlobFP = fp
+	q.lastBlobFP, saved.Fingerprint = fp, fp
 	index := q.savedIndexLocked()
 	q.mu.Unlock()
 	if writeBlob {
@@ -216,9 +219,15 @@ func (q *Queue) snapshotLocked() model.QueueSnapshot {
 // ratedLocked fills in the rating of a track whose provider sent none (YouTube's
 // queue and radio answers never say whether a song is liked) from what the daemon
 // knows of the account's likes. It stays nil while that isn't known.
+//
+// A Subsonic row's own rating is only as good as the account that listed it, and
+// the same server's songs keep their ids for another account, so what is known
+// now wins.
 func (q *Queue) ratedLocked(track model.Track) model.Track {
-	if track.Rating == nil && q.ratings != nil {
-		track.Rating = q.ratings.Rating(track.VideoID)
+	if q.ratings != nil && (track.Rating == nil || model.ProviderOf(track.VideoID) == model.ProviderSubsonic) {
+		if known := q.ratings.Rating(track.VideoID); known != nil {
+			track.Rating = known
+		}
 	}
 	return track
 }

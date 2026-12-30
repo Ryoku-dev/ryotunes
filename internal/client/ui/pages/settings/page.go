@@ -141,10 +141,27 @@ type accountControls struct {
 	tidalSave, tidalSignIn        kit.Plaque
 	tidalSignOut                  kit.Plaque
 	tidalFlow                     authFlowControls
-	tidalHiResAddress             fieldValue
-	tidalHiResOpen                kit.Plaque
-	tidalHiResFinish              kit.Plaque
-	more                          disclosure
+	subsonicURL, subsonicUser     fieldValue
+	subsonicPassword              fieldValue
+	subsonicSignIn                kit.Plaque
+	subsonicSignOut               kit.Plaque
+	subsonicPending               bool
+	subsonicOpen                  bool
+	subsonicExpand                kit.Plaque
+	subsonicCancel                kit.Plaque
+	subsonicAllowHTTP             kit.Toggle
+	subsonicAlt                   fieldValue
+	subsonicSaveAlt               kit.Plaque
+	subsonicFormat                look.Choice
+	subsonicBitrate               look.Choice
+	subsonicAltFormat             look.Choice
+	subsonicAltBitrate            look.Choice
+	// formatsFor is the account the server was last asked about.
+	formatsFor        string
+	tidalHiResAddress fieldValue
+	tidalHiResOpen    kit.Plaque
+	tidalHiResFinish  kit.Plaque
+	more              disclosure
 }
 
 type downloadControls struct {

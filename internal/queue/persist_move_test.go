@@ -135,6 +135,26 @@ func (s *slowPersist) Set(key, value string) error {
 	return s.mapPersist.Set(key, value)
 }
 
+// A new media port rewrites cover addresses inside the saved rows; the saved
+// place must still be read.
+func TestThePlaceSurvivesARewriteOfTheRows(t *testing.T) {
+	q, _ := testQueue(t, &fakeProvider{}, &fakeHooks{})
+	store := mapPersist{}
+	q.persist = store
+	q.state.items = tracks("a", "b", "c")
+	q.state.items[0].Thumbnail = new("http://127.0.0.1:1111/cover")
+	q.persistState()
+	q.state.current = 2
+	q.persistMove()
+	store[queueJSONKey] = strings.ReplaceAll(store[queueJSONKey], "1111", "2222")
+	again, _ := testQueue(t, &fakeProvider{}, &fakeHooks{})
+	again.persist = store
+	again.restore()
+	if again.state.current != 2 {
+		t.Fatalf("restored at %d, want 2", again.state.current)
+	}
+}
+
 type failsSecondPage struct{ *playlistPageProvider }
 
 func (p *failsSecondPage) PlaylistMore(ctx context.Context, token string) (model.PlaylistTracksPage, error) {

@@ -30,6 +30,7 @@ import (
 	"github.com/ryoku-dev/ryotunes/internal/provider/radio"
 	"github.com/ryoku-dev/ryotunes/internal/provider/soundcloud"
 	"github.com/ryoku-dev/ryotunes/internal/provider/spotify"
+	"github.com/ryoku-dev/ryotunes/internal/provider/subsonic"
 	"github.com/ryoku-dev/ryotunes/internal/provider/tidal"
 	"github.com/ryoku-dev/ryotunes/internal/provider/youtube"
 	"github.com/ryoku-dev/ryotunes/internal/queue"
@@ -127,12 +128,20 @@ func New(ctx context.Context, bootstrapLog *slog.Logger) (_ *App, err error) {
 	if err != nil {
 		return nil, err
 	}
+	a.Subsonic, err = subsonic.New(subsonic.Options{KV: kv, Bus: a.Bus, Log: log, UserAgent: "Ryotunes/" + version.Version,
+		Settings:          a.Store.Settings,
+		Moved:             a.Store.ReplaceText,
+		ForgetAlternative: a.forgetSubsonicAlternative,
+		CacheDir:          dirs.Cache})
+	if err != nil {
+		return nil, err
+	}
 	a.Local, err = local.New(local.Options{Index: a.Store, CacheDir: filepath.Join(dirs.Cache, "local"), Log: log})
 	if err != nil {
 		return nil, err
 	}
 	a.Radio = radio.New(radio.Options{Cache: a.Store, Log: log})
-	a.Providers = provider.NewRegistry(a.YouTube, a.Spotify, a.SoundCloud, a.Tidal, a.Local, a.Radio)
+	a.Providers = provider.NewRegistry(a.YouTube, a.Spotify, a.SoundCloud, a.Tidal, a.Subsonic, a.Local, a.Radio)
 
 	a.Queue, err = queue.New(queue.Options{
 		Player: a.Output, Registry: a.Providers, Persist: queuePersist{kv: kv},
@@ -150,6 +159,7 @@ func New(ctx context.Context, bootstrapLog *slog.Logger) (_ *App, err error) {
 	a.Downloads, err = downloads.New(downloads.Options{
 		DataDir: dirs.Data, Cookies: a.YouTube.DownloadCookieFile, Sink: a.Bus, Searcher: youtubeDownloadSearcher{youtube: a.YouTube, spotify: a.Spotify},
 		SoundCloud: soundCloudDownloadResolver{soundcloud: a.SoundCloud},
+		Subsonic:   a.Subsonic,
 		Lyrics:     downloadLyricsSource{lyrics: a.Lyrics}, Log: log,
 	})
 	if err != nil {
@@ -197,6 +207,9 @@ func New(ctx context.Context, bootstrapLog *slog.Logger) (_ *App, err error) {
 			a.wakeLikes()
 		case protocol.EventSoundCloudAuth:
 			a.ratings.forget(string(model.ProviderSoundCloud))
+		case protocol.EventSubsonicAuth:
+			a.ratings.forget(string(model.ProviderSubsonic))
+			a.wakeLikes()
 		case protocol.EventTidalAuth:
 			a.ratings.forget(string(model.ProviderTidal))
 			a.wakeLikes()
@@ -496,6 +509,12 @@ func (a *App) Close(ctx context.Context) error {
 	}
 	if a.Player != nil {
 		a.Player.Close()
+	}
+	// after the player, which reads from it
+	if a.Subsonic != nil {
+		if err := a.Subsonic.Close(); err != nil {
+			errs = append(errs, err)
+		}
 	}
 	if a.Store != nil {
 		if err := a.Store.Close(); err != nil {

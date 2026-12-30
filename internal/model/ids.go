@@ -14,6 +14,8 @@ const (
 	ProviderSoundCloud Provider = "soundcloud"
 	// ProviderTidal identifies TIDAL.
 	ProviderTidal Provider = "tidal"
+	// ProviderSubsonic identifies a Navidrome or other Subsonic-compatible server.
+	ProviderSubsonic Provider = "subsonic"
 	// ProviderLocal identifies local files and their library entities.
 	ProviderLocal Provider = "local"
 	// ProviderRadio identifies live internet radio.
@@ -30,6 +32,8 @@ const (
 	// TidalLikedPlaylistID is the TIDAL account's Loved tracks, which TIDAL
 	// serves as a collection of tracks rather than a playlist.
 	TidalLikedPlaylistID = "tidal:playlist:liked"
+	// SubsonicLikedPlaylistID is the songs starred on a Subsonic server.
+	SubsonicLikedPlaylistID = "subsonic:playlist:liked"
 	// OnRepeatPlaylistID identifies the On Repeat smart playlist.
 	OnRepeatPlaylistID = "RYOTUNES_ON_REPEAT"
 	// RecentlyPlayedPlaylistID identifies the Recently Played smart playlist.
@@ -37,6 +41,25 @@ const (
 	// RediscoverPlaylistID identifies the Rediscover smart playlist.
 	RediscoverPlaylistID = "RYOTUNES_REDISCOVER"
 )
+
+// LikedPlaylistID is the Liked songs playlist of provider, "" where there is none.
+func LikedPlaylistID(provider Provider) string {
+	switch provider {
+	case ProviderSpotify:
+		return "spotify:playlist:liked"
+	case ProviderTidal:
+		return TidalLikedPlaylistID
+	case ProviderLocal:
+		return LocalLikedPlaylistID
+	case ProviderSubsonic:
+		return SubsonicLikedPlaylistID
+	case ProviderYouTube:
+		return "VLLM"
+	default:
+		// also a provider the first snapshot has not named yet: it is not YouTube
+		return ""
+	}
+}
 
 // ProviderOf derives a provider from a wire ID and returns an empty provider for Ryotunes-owned collections or an empty ID.
 func ProviderOf(id string) Provider {
@@ -50,6 +73,8 @@ func ProviderOf(id string) Provider {
 		return ProviderSoundCloud
 	case strings.HasPrefix(id, "tidal:"):
 		return ProviderTidal
+	case strings.HasPrefix(id, "subsonic:"):
+		return ProviderSubsonic
 	case strings.HasPrefix(id, "LOCAL"):
 		return ProviderLocal
 	case strings.HasPrefix(id, "RYOTUNES_RADIO:"):

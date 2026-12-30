@@ -27,6 +27,7 @@ import (
 	"github.com/ryoku-dev/ryotunes/internal/provider/radio"
 	"github.com/ryoku-dev/ryotunes/internal/provider/soundcloud"
 	"github.com/ryoku-dev/ryotunes/internal/provider/spotify"
+	"github.com/ryoku-dev/ryotunes/internal/provider/subsonic"
 	"github.com/ryoku-dev/ryotunes/internal/provider/tidal"
 	"github.com/ryoku-dev/ryotunes/internal/provider/youtube"
 	"github.com/ryoku-dev/ryotunes/internal/queue"
@@ -56,6 +57,7 @@ type App struct {
 	Spotify    *spotify.Spotify
 	SoundCloud *soundcloud.Provider
 	Tidal      *tidal.Provider
+	Subsonic   *subsonic.Provider
 	Local      *local.Provider
 	Radio      *radio.Provider
 

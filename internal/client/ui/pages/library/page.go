@@ -74,6 +74,7 @@ type Page struct {
 	playlists       []model.BrowseItem
 	playlistItems   []model.BrowseItem
 	liked           []model.Track
+	likedTotal      int // how many there are, where the list shows only the first
 	likedID         string
 	albums          []model.BrowseItem
 	artists         []model.BrowseItem
@@ -143,7 +144,7 @@ func (p *Page) Refresh(e *env.Env) {
 	p.request++
 	p.pending = 4
 	p.provider = state.Provider
-	p.likedID = likedPlaylistFor(state.Provider)
+	p.likedID = model.LikedPlaylistID(state.Provider)
 	p.libraryRev = state.LibraryRevision
 	p.invalidateFilter()
 	req := p.request
@@ -178,7 +179,7 @@ func (p *Page) Refresh(e *env.Env) {
 		p.finishRequest(err)
 	})
 	if p.likedID == "" {
-		p.liked = nil
+		p.liked, p.likedTotal = nil, 0
 		p.rebuildPlaylists()
 		p.finishRequest(nil)
 	} else {
@@ -187,7 +188,10 @@ func (p *Page) Refresh(e *env.Env) {
 				return
 			}
 			if err == nil {
-				p.liked = page.Items
+				p.liked, p.likedTotal = page.Items, 0
+				if p.likedID == model.SubsonicLikedPlaylistID && page.Total != nil {
+					p.likedTotal = *page.Total
+				}
 				p.rebuildPlaylists()
 			}
 			p.finishRequest(err)
@@ -222,7 +226,7 @@ func (p *Page) rebuildPlaylists() {
 	}
 	p.playlistItems = p.playlistItems[:0]
 	if p.likedID != "" {
-		subtitle := pluralSongs(len(p.liked))
+		subtitle := pluralSongs(max(p.likedTotal, len(p.liked)))
 		for _, item := range p.playlists {
 			if !isLiked(item) {
 				continue
@@ -493,7 +497,7 @@ func (p *Page) layoutHeader(gtx layout.Context, e *env.Env) layout.Dimensions {
 		return p.header.Layout(gtx, e, i18n.T("Library"), p.lead(), nil)
 	}
 	p.strip.Set(0, i18n.T("Playlists"), p.playlistCount(), false)
-	p.strip.Set(1, i18n.T("Songs"), len(p.liked), false)
+	p.strip.Set(1, i18n.T("Songs"), max(p.likedTotal, len(p.liked)), false)
 	p.strip.Set(2, i18n.T("Albums"), len(p.albums), false)
 	p.strip.Set(3, i18n.T("Artists"), len(p.artists), false)
 	p.strip.Len(4)
@@ -930,24 +934,6 @@ func pluralSongs(n int) string {
 
 func isDevicePlaylist(id string) bool { return strings.HasPrefix(id, model.LocalPlaylistPrefix) }
 
-// likedPlaylistFor is the provider's liked list the Library page reads, or "" when the
-// provider has none or the snapshot has not named one yet (an unknown provider is not
-// YouTube, so a first frame before the daemon answers asks for nothing).
-func likedPlaylistFor(provider model.Provider) string {
-	switch provider {
-	case model.ProviderYouTube:
-		return "VLLM"
-	case model.ProviderSpotify:
-		return "spotify:playlist:liked"
-	case model.ProviderTidal:
-		return model.TidalLikedPlaylistID
-	case model.ProviderLocal:
-		return model.LocalLikedPlaylistID
-	default:
-		return ""
-	}
-}
-
 func (p *Page) libraryNeedsSignIn(e *env.Env) bool {
 	state := e.Store.Snapshot()
 	switch p.provider {
@@ -955,6 +941,8 @@ func (p *Page) libraryNeedsSignIn(e *env.Env) bool {
 		return !state.Spotify.SignedIn
 	case model.ProviderYouTube:
 		return !state.Auth.SignedIn
+	case model.ProviderSubsonic:
+		return !state.Subsonic.SignedIn
 	default:
 		return false
 	}

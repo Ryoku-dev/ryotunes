@@ -46,6 +46,9 @@ type likedSet struct {
 	account string
 	loaded  bool
 	liked   map[string]struct{}
+	// only, when set, starts the ids this set can speak for: a Subsonic song
+	// of another server is neither liked nor not.
+	only string
 	// rated holds ratings confirmed since the load running at epoch began; a
 	// finished load drops the ones older than it.
 	rated map[string]ratedSong
@@ -71,6 +74,15 @@ func (b *ratingBook) setLocked(key, account string) *likedSet {
 	return set
 }
 
+// speakOnlyFor limits the set at key to ids that start with prefix.
+func (b *ratingBook) speakOnlyFor(key, prefix string) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if set := b.sets[key]; set != nil {
+		set.only = prefix
+	}
+}
+
 // homeLocked names the set that holds the rating of the song with id.
 func (b *ratingBook) homeLocked(id string) string {
 	switch model.ProviderOf(id) {
@@ -79,7 +91,7 @@ func (b *ratingBook) homeLocked(id string) string {
 			return string(model.ProviderYouTube)
 		}
 		return likesDevice
-	case model.ProviderSpotify, model.ProviderSoundCloud, model.ProviderTidal:
+	case model.ProviderSpotify, model.ProviderSoundCloud, model.ProviderTidal, model.ProviderSubsonic:
 		return string(model.ProviderOf(id))
 	case model.ProviderRadio, "":
 		return ""
@@ -101,7 +113,7 @@ func (b *ratingBook) ratingLocked(id string) *model.Rating {
 		return nil
 	}
 	set := b.sets[b.homeLocked(id)]
-	if set == nil {
+	if set == nil || !strings.HasPrefix(id, set.only) {
 		return nil
 	}
 	rating := model.RatingIndifferent
@@ -228,6 +240,7 @@ func (a *App) followLikes(ctx context.Context) {
 	wait, failures, loadedAt := time.Duration(0), 0, time.Time{}
 	spWait, spFailures, spLoadedAt := time.Duration(0), 0, time.Time{}
 	tdWait, tdFailures, tdLoadedAt := time.Duration(0), 0, time.Time{}
+	subFailures, subLoadedAt := 0, time.Time{}
 	for {
 		if wait > 0 {
 			timer := time.NewTimer(wait)
@@ -298,7 +311,27 @@ func (a *App) followLikes(ctx context.Context) {
 			a.ratings.forget(string(model.ProviderTidal))
 			tdLoadedAt = time.Time{}
 		}
-		wait = min(wait, spWait, tdWait)
+		subWait := likesRefresh
+		if a.Subsonic != nil && a.Subsonic.Status().SignedIn {
+			if !a.ratings.isLoaded(string(model.ProviderSubsonic)) || time.Since(subLoadedAt) >= likesRefresh {
+				if err := a.loadSubsonicLikes(ctx); err != nil {
+					if ctx.Err() != nil {
+						return
+					}
+					a.Log.Info("Subsonic favourites were not read", "error", err)
+					subWait = min(likesRetry<<min(subFailures, 5), likesRefresh)
+					subFailures++
+				} else {
+					subFailures, subLoadedAt = 0, time.Now()
+				}
+			} else {
+				subWait = likesRefresh - time.Since(subLoadedAt)
+			}
+		} else {
+			a.ratings.forget(string(model.ProviderSubsonic))
+			subLoadedAt = time.Time{}
+		}
+		wait = min(wait, spWait, tdWait, subWait)
 	}
 }
 
@@ -382,6 +415,23 @@ func (a *App) loadTidalLikes(ctx context.Context) error {
 		return err
 	}
 	if a.ratings.finishLoad(string(model.ProviderTidal), "", epoch, ids) {
+		a.ratingsChanged()
+	}
+	return nil
+}
+
+// loadSubsonicLikes reads the server's starred songs into the rating book. The
+// account key is "" to match the one rate() records Subsonic ratings under.
+func (a *App) loadSubsonicLikes(ctx context.Context) error {
+	ctx, cancel := context.WithTimeout(ctx, likesFetch)
+	defer cancel()
+	epoch := a.ratings.beginLoad(string(model.ProviderSubsonic), "")
+	a.ratings.speakOnlyFor(string(model.ProviderSubsonic), a.Subsonic.TrackPrefix())
+	ids, err := a.Subsonic.LikedIDs(ctx)
+	if err != nil {
+		return err
+	}
+	if a.ratings.finishLoad(string(model.ProviderSubsonic), "", epoch, ids) {
 		a.ratingsChanged()
 	}
 	return nil

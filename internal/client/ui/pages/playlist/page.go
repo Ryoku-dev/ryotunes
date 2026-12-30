@@ -91,6 +91,7 @@ const revisitGap = 2 * time.Second
 // comes back empty, so the page asks again once the session it was read with changes.
 type playlistSession struct {
 	youtube, spotify, soundcloud, tidal bool
+	subsonic                            bool
 	channel                             string
 }
 
@@ -98,7 +99,8 @@ func sessionOf(snapshot state.State) playlistSession {
 	return playlistSession{
 		youtube: snapshot.Auth.SignedIn, spotify: snapshot.Spotify.SignedIn,
 		soundcloud: snapshot.SoundCloud.SignedIn, tidal: snapshot.Tidal.SignedIn,
-		channel: value(snapshot.Auth.ChannelID),
+		subsonic: snapshot.Subsonic.SignedIn,
+		channel:  value(snapshot.Auth.ChannelID),
 	}
 }
 
@@ -135,7 +137,7 @@ func (p *Page) Title() string {
 }
 
 func isLiked(id string) bool {
-	return id == "VLLM" || id == "spotify:playlist:liked" || id == "liked" || id == model.LocalLikedPlaylistID
+	return id == "VLLM" || id == "spotify:playlist:liked" || id == "liked" || id == model.LocalLikedPlaylistID || id == model.SubsonicLikedPlaylistID
 }
 
 // Masthead leaves the part to the route (the frame reads "Playlist") and says how far the
@@ -669,7 +671,7 @@ func playlistKind(id string) string {
 
 func playlistEditable(id string, owned bool) bool {
 	switch id {
-	case "VLLM", "spotify:playlist:liked", "liked", model.LocalLikedPlaylistID,
+	case "VLLM", "spotify:playlist:liked", "liked", model.LocalLikedPlaylistID, model.SubsonicLikedPlaylistID,
 		model.OnRepeatPlaylistID, model.RecentlyPlayedPlaylistID, model.RediscoverPlaylistID:
 		return false
 	default:

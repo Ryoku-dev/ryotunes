@@ -1691,3 +1691,87 @@ func TestASongIsLoadingUntilItIsHeard(t *testing.T) {
 		t.Fatalf("states %v, want %v", states, want)
 	}
 }
+
+// A cut transcode ends early with a duration as short as what arrived.
+func TestSubsonicEarlyEOFReloadsOnce(t *testing.T) {
+	p := &fakeProvider{}
+	q, transport := testQueue(t, p, &fakeHooks{})
+	q.registry = provider.NewRegistry(p, &fakeProvider{id: model.ProviderSubsonic})
+	q.state.items = tracks("subsonic:track:k:a", "b")
+	length := "2:00"
+	q.state.items[0].Duration = &length
+	q.state.current = 0
+	q.position, q.duration = 10, 11
+	q.handlePlayerEvent(player.Event{Kind: player.EndOfFile})
+	q.wg.Wait()
+	if q.state.current != 0 || len(transport.loaded) != 1 || transport.startAt != 10 {
+		t.Fatalf("current=%d loads=%v startAt=%v", q.state.current, transport.loaded, transport.startAt)
+	}
+	q.handlePlayerEvent(player.Event{Kind: player.EndOfFile})
+	q.wg.Wait()
+	if q.state.current != 1 {
+		t.Fatalf("current=%d, want the second early end to move on", q.state.current)
+	}
+}
+
+func TestACutSongIsReloadedDespiteStopAfterCurrent(t *testing.T) {
+	p := &fakeProvider{}
+	q, transport := testQueue(t, p, &fakeHooks{})
+	q.registry = provider.NewRegistry(p, &fakeProvider{id: model.ProviderSubsonic})
+	q.state.items = tracks("subsonic:track:k:a", "b")
+	length := "2:00"
+	q.state.items[0].Duration = &length
+	q.state.current = 0
+	q.stopAfterCurrent = true
+	q.position, q.duration = 10, 11
+	q.handlePlayerEvent(player.Event{Kind: player.EndOfFile})
+	q.wg.Wait()
+	if len(transport.loaded) != 1 || !q.stopAfterCurrent {
+		t.Fatalf("loads=%v stopAfterCurrent=%v", transport.loaded, q.stopAfterCurrent)
+	}
+}
+
+type cachingTransport struct {
+	*fakeTransport
+	cached, resumed int
+}
+
+func (c *cachingTransport) CacheAll()       { c.cached++ }
+func (c *cachingTransport) ResumePrefetch() { c.resumed++ }
+
+func TestASubsonicSongIsCachedOnlyOnceHeard(t *testing.T) {
+	q, transport := testQueue(t, &fakeProvider{}, &fakeHooks{})
+	caching := &cachingTransport{fakeTransport: transport}
+	q.player = caching
+	q.state.items = tracks("subsonic:track:k:a")
+	q.state.current = 0
+	at := func(position float64) {
+		q.handlePlayerEvent(player.Event{Kind: player.Position, Position: position})
+	}
+	fileLoaded(q)
+	// a seek far ahead is not time listened to
+	for _, position := range []float64{0, 1, 2, 3, 60, 61, 62, 63, 64, 65} {
+		at(position)
+	}
+	if caching.cached != 0 {
+		t.Fatalf("cached after %v seconds", q.heard)
+	}
+	at(66)
+	at(67)
+	at(68)
+	if caching.cached != 1 || caching.resumed != 0 {
+		t.Fatalf("cached %d times after %v seconds, resumed %d", caching.cached, q.heard, caching.resumed)
+	}
+	q.duration = 200
+	at(190)
+	if caching.resumed != 1 {
+		t.Fatal("the next song was not fetched near the end")
+	}
+	// back from the end, the rest of the song is still wanted
+	at(40)
+	at(41)
+	if caching.cached != 2 {
+		t.Fatalf("cached %d times after leaving the end", caching.cached)
+	}
+	q.wg.Wait()
+}

@@ -226,6 +226,8 @@ const (
 	MethodSearchCardsMore = "search_cards_more"
 	// MethodSearchCardsPage starts a card search page.
 	MethodSearchCardsPage = "search_cards_page"
+	// MethodSearchCounts counts what a search matches.
+	MethodSearchCounts = "search_counts"
 	// MethodSearchPage starts a provider track search page.
 	MethodSearchPage = "search_page"
 	// MethodSearchPageMore continues a track search page.
@@ -290,6 +292,14 @@ const (
 	MethodSwitchAccount = "switch_account"
 	// MethodSyncPlaylistIndex refreshes playlist memberships.
 	MethodSyncPlaylistIndex = "sync_playlist_index"
+	// MethodSubsonicSignIn signs in to a Subsonic-compatible server.
+	MethodSubsonicSignIn = "subsonic_sign_in"
+	// MethodSubsonicSignOut forgets the Subsonic session.
+	MethodSubsonicSignOut = "subsonic_sign_out"
+	// MethodSubsonicFormats lists the formats the server does not transcode to.
+	MethodSubsonicFormats = "subsonic_formats"
+	// MethodSubsonicStatus returns Subsonic account state.
+	MethodSubsonicStatus = "subsonic_status"
 	// MethodTidalSetCredentials updates TIDAL flow credentials.
 	MethodTidalSetCredentials = "tidal_set_credentials"
 	// MethodTidalSignIn begins TIDAL authorization.
@@ -427,6 +437,7 @@ var Methods = []Method{
 	def[SearchCardsParams, []model.BrowseItem](MethodSearchCards, "Search one card category."),
 	def[TokenParams, model.CardsPage](MethodSearchCardsMore, "Continue a card search."),
 	def[SearchCardsParams, model.CardsPage](MethodSearchCardsPage, "Start a card search page."),
+	def[QueryParams, model.SearchCounts](MethodSearchCounts, "Count what a search matches."),
 	def[QueryParams, model.SearchPage](MethodSearchPage, "Start a provider track search page."),
 	def[TokenParams, model.SearchPage](MethodSearchPageMore, "Continue a track search page."),
 	def[SeekParams, Null](MethodSeek, "Change playback position."),
@@ -460,6 +471,10 @@ var Methods = []Method{
 	def[SubscribeParams, Snapshot](MethodSubscribe, "Register for events and return a snapshot."),
 	def[SwitchAccountParams, model.Account](MethodSwitchAccount, "Switch YouTube identity."),
 	def[Null, model.PlaylistIndex](MethodSyncPlaylistIndex, "Refresh playlist memberships."),
+	def[SubsonicSignInParams, model.SubsonicStatus](MethodSubsonicSignIn, "Sign in to a Subsonic-compatible server."),
+	def[Null, SignedOutResult](MethodSubsonicSignOut, "Forget the Subsonic session."),
+	def[Null, model.SubsonicStatus](MethodSubsonicStatus, "Return Subsonic account state."),
+	def[Null, []string](MethodSubsonicFormats, "List the formats the Subsonic server does not transcode to."),
 	def[TidalCredentialsParams, model.TidalStatus](MethodTidalSetCredentials, "Update TIDAL flow credentials."),
 	def[Null, StartedResult](MethodTidalSignIn, "Begin TIDAL authorization."),
 	def[Null, AuthFlowResult](MethodTidalHiResSignIn, "Begin TIDAL hi-res authorization."),

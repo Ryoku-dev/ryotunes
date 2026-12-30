@@ -1,6 +1,6 @@
 # Ryotunes
 
-Ryotunes is Ryoku's music player for YouTube Music, Spotify, SoundCloud, Tidal, internet radio and local files. Playback is audio only. The interface comes in the four Ryoku styles ([Lithic](https://github.com/ryoku-dev/ryoku/tree/main/docs/lithic), Material, Adwaita and Fluent) and follows the Style page of Ryoku Settings, so its style, colours, light or dark, contrast and motion change with the rest of the desktop.
+Ryotunes is Ryoku's music player for YouTube Music, Spotify, SoundCloud, Tidal, Navidrome and other Subsonic servers, internet radio and local files. Playback is audio only. The interface comes in the four Ryoku styles ([Lithic](https://github.com/ryoku-dev/ryoku/tree/main/docs/lithic), Material, Adwaita and Fluent) and follows the Style page of Ryoku Settings, so its style, colours, light or dark, contrast and motion change with the rest of the desktop.
 
 Ryotunes 2.0 is a rewrite in Go of the 1.x Rust and Quickshell app; settings, library data and sign-ins carry over.
 
@@ -68,7 +68,7 @@ The installer verifies the release package, repacks it as an xbps package and in
 ```mermaid
 flowchart LR
     C["ryotunes client"] <-->|"Unix socket requests and events"| D["ryotunesd daemon"]
-    D --> P["Providers: YouTube Music, Spotify, SoundCloud, Tidal, radio, local"]
+    D --> P["Providers: YouTube Music, Spotify, SoundCloud, Tidal, Subsonic, radio, local"]
     D --> M["mpv: audio playback"]
     D --> I["Integrations: MPRIS, tray, Last.fm, Discord, Listen Together"]
     K["ryotunes-cli"] --> D
@@ -88,7 +88,7 @@ cmd/
 internal/
   client/            Lithic kit, connection, state, artwork and UI
   daemon/            protocol handlers and lifecycle wiring
-  provider/          YouTube, Spotify, SoundCloud, Tidal, radio and local sources
+  provider/          YouTube, Spotify, SoundCloud, Tidal, Subsonic, radio and local sources
   player/            mpv playback
   queue/             queue order, continuation and restore
   store/             SQLite and private files

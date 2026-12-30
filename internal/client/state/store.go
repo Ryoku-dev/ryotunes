@@ -78,6 +78,7 @@ type State struct {
 	Spotify    SpotifyState
 	SoundCloud SoundCloudState
 	Tidal      TidalState
+	Subsonic   model.SubsonicStatus
 	AuthFlows  map[model.Provider]AuthFlow
 	Downloads  model.DownloadSnapshot
 	Personal   Personal
@@ -150,6 +151,7 @@ type Store struct {
 	spotifyEventSeen     bool
 	soundCloudEventSeen  bool
 	tidalEventSeen       bool
+	subsonicEventSeen    bool
 	lastNowID            string
 	pendingPersonal      []json.RawMessage
 	lastOpenedAuthURL    map[model.Provider]string
@@ -587,6 +589,9 @@ func (s *Store) applySnapshotLocked(snapshot protocol.Snapshot, now time.Time) {
 	if !s.soundCloudEventSeen {
 		s.state.SoundCloud = SoundCloudState{SoundCloudStatus: snapshot.SoundCloud}
 	}
+	if !s.subsonicEventSeen {
+		s.state.Subsonic = snapshot.Subsonic
+	}
 	if !s.tidalEventSeen {
 		s.state.Tidal = TidalState{TidalStatus: snapshot.Tidal}
 	}
@@ -606,6 +611,7 @@ func (s *Store) applySnapshotLocked(snapshot protocol.Snapshot, now time.Time) {
 	s.spotifyEventSeen = false
 	s.soundCloudEventSeen = false
 	s.tidalEventSeen = false
+	s.subsonicEventSeen = false
 }
 
 func (s *Store) applyLocked(name string, data json.RawMessage, now time.Time) error {
@@ -764,6 +770,27 @@ func (s *Store) applyLocked(name string, data json.RawMessage, now time.Time) er
 		}
 		s.reduceSoundCloudLocked(event)
 		s.soundCloudEventSeen = true
+	case protocol.EventSubsonicAuth:
+		var event model.SubsonicAuthEvent
+		if err := decode(data, &event); err != nil {
+			return err
+		}
+		before := s.state.Subsonic
+		s.state.Subsonic = model.SubsonicStatus{SignedIn: event.State == "signed_in", Name: event.Name, Server: event.Server}
+		// the likes recorded so far were another account's
+		s.ratings = make(map[string]model.Rating)
+		// and pages showing its library reload
+		s.state.LibraryRevision++
+		s.state.ChangedLibraryID = ""
+		// as the daemon does: the second address belongs to the server it was typed for
+		if event.State != "signed_in" || before.Server != nil && event.Server != nil && *before.Server != *event.Server {
+			settings := cloneSettings(s.state.Settings)
+			delete(settings, string(model.SettingSubsonicAltURL))
+			delete(settings, string(model.SettingSubsonicAltFormat))
+			delete(settings, string(model.SettingSubsonicAltBitrate))
+			s.state.Settings = settings
+		}
+		s.subsonicEventSeen = true
 	case protocol.EventTidalAuth:
 		var event model.TidalAuthEvent
 		if err := decode(data, &event); err != nil {
@@ -1083,6 +1110,8 @@ func cloneState(state State) State {
 	state.Spotify = cloneSpotifyState(state.Spotify)
 	state.SoundCloud = cloneSoundCloudState(state.SoundCloud)
 	state.Tidal = cloneTidalState(state.Tidal)
+	state.Subsonic.Name = clonePtr(state.Subsonic.Name)
+	state.Subsonic.Server = clonePtr(state.Subsonic.Server)
 	state.AuthFlows = cloneAuthFlows(state.AuthFlows)
 	state.Downloads = cloneDownloads(state.Downloads)
 	state.Personal = clonePersonal(state.Personal)

@@ -295,6 +295,8 @@ func accountName(snapshot state.State) *string {
 		return snapshot.SoundCloud.Name
 	case model.ProviderTidal:
 		return snapshot.Tidal.Name
+	case model.ProviderSubsonic:
+		return snapshot.Subsonic.Name
 	default:
 		return snapshot.Auth.Name
 	}
@@ -310,6 +312,8 @@ func providerSignedIn(snapshot state.State) bool {
 		return snapshot.SoundCloud.SignedIn
 	case model.ProviderTidal:
 		return snapshot.Tidal.SignedIn
+	case model.ProviderSubsonic:
+		return snapshot.Subsonic.SignedIn
 	default:
 		return true
 	}
@@ -318,10 +322,18 @@ func providerSignedIn(snapshot state.State) bool {
 type homeSessionKey struct {
 	provider model.Provider
 	signedIn bool
+	server   string // Subsonic's: another server is another feed
 }
 
 func homeSession(snapshot state.State) homeSessionKey {
-	return homeSessionKey{provider: snapshot.Provider, signedIn: providerSignedIn(snapshot)}
+	key := homeSessionKey{provider: snapshot.Provider, signedIn: providerSignedIn(snapshot)}
+	if server := snapshot.Subsonic.Server; key.provider == model.ProviderSubsonic && server != nil {
+		key.server = *server
+		if name := snapshot.Subsonic.Name; name != nil {
+			key.server += " " + *name // another user's feed
+		}
+	}
+	return key
 }
 
 func (p *page) feedFiltersLayout(e *env.Env) layout.Widget {

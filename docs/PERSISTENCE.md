@@ -46,6 +46,10 @@ Every value is a string, even when its logical type is boolean, integer, JSON, o
 |---|---|---|---|
 | `volume` | integer string `0..100` | `100` | Player and volume controls. |
 | `proxy` | empty or unauthenticated `http://`/`https://` scheme, host, and optional port; at most 2048 bytes | empty | Provider and update HTTP clients. |
+| `subsonic_allow_http` | `true` or `false` | `false` | Permits a Subsonic server over plain HTTP. |
+| `subsonic_alt_url` | server address or empty | empty | Second address for the same Subsonic server, used while the main one refuses a connection. |
+| `subsonic_format`, `subsonic_alt_format` | `raw`, `mp3`, `opus` or `aac` | `raw` | Stream format asked of the main and alternative address. |
+| `subsonic_bitrate`, `subsonic_alt_bitrate` | `0`, `320`, `256`, `192`, `128` or `96` | `0` | Bit rate ceiling in kbit/s for a transcoded stream; `0` is none. |
 | `quality` | `LOW`, `AUTO`, or `HIGH` | `HIGH` | Stream selection. |
 | `enable_history` | `true` or `false` | `true` | YouTube remote watch-history registration; does not gate local `plays`. |
 | `discord_rpc` | `true` or `false` | `false` | Discord RPC lifecycle. |
@@ -67,8 +71,8 @@ Every value is a string, even when its logical type is boolean, integer, JSON, o
 
 | Key or pattern | Logical type / default | Consumer |
 |---|---|---|
-| `provider` | `youtube`, `spotify`, `soundcloud`, or `tidal`; YouTube when absent | Active catalogue provider. |
-| `queue_json` | queue-state JSON; absent means empty queue | Queue restore. |
+| `provider` | `youtube`, `spotify`, `soundcloud`, `tidal`, or `subsonic`; YouTube when absent | Active catalogue provider. |
+| `queue_json` | queue-state JSON with its own fingerprint; absent means empty queue | Queue restore. |
 | `queue_index` | queue fingerprint/index JSON; absent means no projection | Queue restore validation. |
 | `queue_position` | non-negative seconds string; absent means zero | One-shot paused position restore. |
 | `personal_json` | JSON object, at most 1 MiB; canonical empty personal object when absent/invalid | Personal picks, saved items, pins, recents, artists, dismissed seeds, and home layout. |
@@ -91,6 +95,9 @@ Every value is a string, even when its logical type is boolean, integer, JSON, o
 | `playlist_index_synced_at` | Unix-seconds string; absent means never | Six-hour YouTube playlist-index TTL. |
 | `potoken_session` | JSON `{session_id,token,expires_at}`; absent means mint on demand | YouTube BotGuard session. |
 | `soundcloud_auth` | SoundCloud auth/session JSON with its remembered browser store; absent means signed out | SoundCloud provider and its re-adoption from the browser. |
+| `subsonic_auth` | server address, username, salt and token JSON; absent means signed out. The password is not stored | Subsonic provider. |
+| `subsonic_media_key` | random hex, created at first start | Path secret of the local Subsonic audio and cover addresses. |
+| `subsonic_port` | TCP port on `127.0.0.1`; chosen again when taken, and saved cover addresses are rewritten | Subsonic audio and cover addresses. |
 | `tidal_auth` | rotating TIDAL token JSON; absent means signed out | TIDAL provider. |
 | `tidal_credentials` | TIDAL device/PKCE override JSON; shipped defaults when absent | TIDAL sign-in. |
 | `tidal_quality` | TIDAL quality name; `LOSSLESS` when absent | TIDAL playback ceiling below the account entitlement. |

@@ -22,6 +22,25 @@ func (p *page) loadSelected(e *env.Env) {
 	}
 }
 
+// loadCounts asks a Subsonic server, once a search, how much it matches.
+func (p *page) loadCounts(e *env.Env) {
+	if p.provider != model.ProviderSubsonic || p.query == "" || p.counts.asked {
+		return
+	}
+	p.counts.asked, p.counts.loading = true, true
+	request := p.counts.request
+	act.Call[model.SearchCounts](e, protocol.MethodSearchCounts, protocol.QueryParams{Query: p.query}, func(result model.SearchCounts, err error) {
+		if request != p.counts.request {
+			return
+		}
+		p.counts.loading = false
+		// without totals the tabs keep counting what has loaded
+		if err == nil {
+			p.counts.totals, p.counts.loaded = result, true
+		}
+	})
+}
+
 func (p *page) loadMixed(e *env.Env) {
 	if p.mixed.loading || p.mixed.loaded {
 		return

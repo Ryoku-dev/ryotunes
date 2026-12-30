@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/ryoku-dev/ryotunes/internal/model"
 	"github.com/ryoku-dev/ryotunes/internal/protocol"
@@ -25,6 +26,7 @@ func init() {
 	register(protocol.MethodSearchCards, typed(searchCards))
 	register(protocol.MethodSearchCardsPage, typed(searchCardsPage))
 	register(protocol.MethodSearchCardsMore, typed(searchCardsMore))
+	register(protocol.MethodSearchCounts, typed(searchCounts))
 	register(protocol.MethodGetAlbum, typed(getAlbum))
 	register(protocol.MethodGetArtist, typed(getArtist))
 	register(protocol.MethodSetArtistSubscribed, typed(setArtistSubscribed))
@@ -57,7 +59,7 @@ func (a *App) warmSpotify() {
 
 func getHome(ctx context.Context, a *App, p protocol.HomeParams) (model.Feed, error) {
 	selected := selectedProvider(a)
-	if selected.ID() == model.ProviderTidal {
+	if selected.ID() == model.ProviderTidal || selected.ID() == model.ProviderSubsonic {
 		feed, err := selected.Home(ctx, "")
 		return feed, providerError(selected.ID(), err)
 	}
@@ -83,6 +85,13 @@ func getHome(ctx context.Context, a *App, p protocol.HomeParams) (model.Feed, er
 	if a.Tidal.Status().SignedIn {
 		feed, err := a.Tidal.Home(ctx, "")
 		extras = append(extras, homeContribution{model.ProviderTidal, feed, err})
+	}
+	if a.Subsonic.Status().SignedIn {
+		// A home server may be out of reach; do not hold Home up for it.
+		within, cancel := context.WithTimeout(ctx, 5*time.Second)
+		feed, err := a.Subsonic.Home(within, "")
+		cancel()
+		extras = append(extras, homeContribution{model.ProviderSubsonic, feed, err})
 	}
 	for _, extra := range extras {
 		if extra.err != nil {
@@ -153,10 +162,11 @@ func searchPage(ctx context.Context, a *App, p protocol.QueryParams) (model.Sear
 }
 func searchPageMore(ctx context.Context, a *App, p protocol.TokenParams) (model.SearchPage, error) {
 	pr := selectedProvider(a)
-	if pr.ID() != model.ProviderYouTube {
+	if pr.ID() != model.ProviderYouTube && pr.ID() != model.ProviderSubsonic {
 		return model.SearchPage{Items: []model.Track{}}, nil
 	}
-	return pr.SearchMore(ctx, p.Token)
+	page, err := pr.SearchMore(ctx, p.Token)
+	return page, providerError(pr.ID(), err)
 }
 func searchAll(ctx context.Context, a *App, p protocol.QueryParams) (model.SearchAll, error) {
 	pr := selectedProvider(a)
@@ -182,10 +192,20 @@ func searchCardsPage(ctx context.Context, a *App, p protocol.SearchCardsParams) 
 }
 func searchCardsMore(ctx context.Context, a *App, p protocol.TokenParams) (model.CardsPage, error) {
 	pr := selectedProvider(a)
-	if pr.ID() != model.ProviderYouTube {
+	if pr.ID() != model.ProviderYouTube && pr.ID() != model.ProviderSubsonic {
 		return model.CardsPage{Items: []model.BrowseItem{}}, nil
 	}
-	return pr.SearchCardsMore(ctx, p.Token)
+	page, err := pr.SearchCardsMore(ctx, p.Token)
+	return page, providerError(pr.ID(), err)
+}
+func searchCounts(ctx context.Context, a *App, p protocol.QueryParams) (model.SearchCounts, error) {
+	pr := selectedProvider(a)
+	counter, ok := pr.(provider.SearchCounter)
+	if !ok {
+		return model.SearchCounts{}, provider.ErrUnsupported
+	}
+	counts, err := counter.SearchCounts(ctx, p.Query)
+	return counts, providerError(pr.ID(), err)
 }
 func getAlbum(ctx context.Context, a *App, p protocol.IDParams) (model.AlbumPage, error) {
 	pr := providerForID(a, p.ID)
@@ -222,6 +242,11 @@ func getPlaylist(ctx context.Context, a *App, p protocol.PlaylistParams) (model.
 		return smartPlaylist(ctx, a, p.ID)
 	}
 	pr := providerForID(a, p.ID)
+	if p.CountOnly && p.ID == model.SubsonicLikedPlaylistID {
+		ids, err := a.Subsonic.LikedIDs(ctx)
+		total := len(ids)
+		return model.PlaylistPage{Items: []model.Track{}, Total: &total}, providerError(pr.ID(), err)
+	}
 	sort, desc := model.PlaylistSortDefault, false
 	if p.Sort != nil {
 		sort = *p.Sort

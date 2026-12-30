@@ -80,6 +80,15 @@ type Provider interface {
 // first song. The queue calls it one song ahead.
 type Warmer interface{ Warm() }
 
+// Fetcher holds the whole of a song ahead of time, so losing the source cannot
+// cut it. The queue calls Fetch for the next song, again and again while the
+// current one ends, so a failed try is repeated; neither method may block.
+// Forget lets go of what is held.
+type Fetcher interface {
+	Fetch(stream model.Stream)
+	Forget()
+}
+
 // Rater likes, dislikes or clears a rating.
 type Rater interface {
 	Rate(ctx context.Context, trackID string, rating model.Rating) error
@@ -107,6 +116,11 @@ type PlaylistEditor interface {
 // Lyricist fetches provider lyrics for one of its tracks.
 type Lyricist interface {
 	Lyrics(ctx context.Context, track model.Track) (*model.Lyrics, error)
+}
+
+// SearchCounter counts a search's matches without loading them.
+type SearchCounter interface {
+	SearchCounts(ctx context.Context, q string) (model.SearchCounts, error)
 }
 
 // Radio starts a station from a seed.

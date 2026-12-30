@@ -24,6 +24,15 @@ type Stream struct {
 	Bitrate    int               `json:"bitrate,omitempty"`
 	LoudnessDB *float64          `json:"loudnessDb,omitempty"`
 	IsLive     bool              `json:"isLive"`
+	// ForceSeekable lets the player seek a stream that declares no length or
+	// ranges, as a transcode in progress does.
+	ForceSeekable bool `json:"forceSeekable,omitempty"`
+	// CacheWhenHeard buffers only a little until the song has been listened
+	// to for a while, then all of it, so a dropped connection is not heard.
+	CacheWhenHeard bool `json:"cacheWhenHeard,omitempty"`
+	// AudioOnly marks a stream from a server that is not trusted to choose
+	// what else the player opens.
+	AudioOnly bool `json:"audioOnly,omitempty"`
 }
 
 // SpotifyWebScheme starts the URL of a stream that Spotify's own player plays.

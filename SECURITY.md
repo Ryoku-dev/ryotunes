@@ -21,6 +21,7 @@ Provider credentials include:
 - `spotify/credentials.json` and `spotify/device.id` under the data directory;
 - YouTube session cookies and delegated identity values in private SQLite settings rows;
 - SoundCloud and Tidal session data in private SQLite settings rows;
+- the Subsonic server address, username, salt and token in a private SQLite settings row;
 - the Last.fm session key in a private SQLite settings row.
 
 Sign out of an affected provider and revoke its session before sharing a report about credential exposure.
@@ -30,6 +31,33 @@ Sign out of an affected provider and revoke its session before sharing a report 
 YouTube Music and SoundCloud sign-in can read eligible Firefox-family and Chromium-family cookie stores. Ryotunes does not open the browser's live SQLite database for queries. It copies the database and its SQLite sidecars into a temporary `0700` directory, creates the copies with mode `0600`, opens the copy in read-only mode and removes the temporary directory when the read ends.
 
 The import selects only cookies for the requested service. It does not write to a browser profile.
+
+## Subsonic servers
+
+The Subsonic API signs requests with `MD5(password + salt)`. Ryotunes does not
+store the password, but the stored salt and token together still sign in to that
+server, and MD5 does not protect a weak password from someone who obtains them.
+Use a password unique to that server.
+
+The server address must be HTTPS with a certificate the system trusts, or be on
+this computer. Settings has Allow HTTP for Subsonic, off by default, for a
+server without HTTPS. With it on, anyone who can read the network sees what is
+played and can reuse the sign-in token. Redirects are not followed.
+
+An alternative address receives the same sign-in, under the same HTTPS rule. The
+main address is tried first, so away from home a plain-HTTP main address sends
+the sign-in to whatever answers there; use HTTPS for both where you can.
+
+Watch history controls whether plays are reported to the server.
+
+mpv and the interface fetch audio and covers from `ryotunesd` on `127.0.0.1`,
+behind a random path, so the server's token-bearing addresses are not saved with
+tracks or shared.
+
+Where the server offers the OpenSubsonic `formPost` extension, the token is sent
+in the request body, which access logs do not record. Without it, audio and
+cover requests carry the token in the address, so protect that server's and its
+proxy's logs.
 
 ## Spotify's own player
 

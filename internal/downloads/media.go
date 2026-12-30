@@ -116,7 +116,7 @@ func (m *Manager) enrich(parent context.Context, audio string, job model.Downloa
 	if job.CollectionKind != nil && *job.CollectionKind == "album" && job.Collection != nil {
 		album = *job.Collection
 	}
-	if err := m.embedMetadata(parent, audio, artPath, job.Title, job.Artists, album, plainLyrics); err != nil {
+	if err := m.embedMetadata(parent, audio, artPath, job.Title, job.Artists, album, plainLyrics, job.Source == subsonicSource); err != nil {
 		warnings = append(warnings, truncateError(fmt.Sprintf("Could not embed metadata into the audio file: %v", err)))
 	}
 	return sidecars, warnings
@@ -125,6 +125,21 @@ func (m *Manager) enrich(parent context.Context, audio string, job model.Downloa
 func (m *Manager) resolveArtwork(parent context.Context, job model.DownloadEntry, duration *float64) artworkResult {
 	ctx, cancel := context.WithTimeout(parent, 30*time.Second)
 	defer cancel()
+	// A private library's cover comes from its server, never from a search
+	// elsewhere.
+	if job.Source == subsonicSource {
+		if job.Thumbnail == "" {
+			return artworkResult{}
+		}
+		art, err := m.fetchLocalArtwork(ctx, job.Thumbnail)
+		if err == nil {
+			return artworkResult{art: art}
+		}
+		if errors.Is(err, errArtworkType) {
+			return artworkResult{}
+		}
+		return artworkResult{warning: "Cover art could not be downloaded."}
+	}
 	if trustedArtworkURL(job.Thumbnail, []string{".ytimg.com", ".ggpht.com", ".googleusercontent.com", ".sndcdn.com", ".scdn.co"}) {
 		if art, err := m.fetchArtwork(ctx, job.Thumbnail); err == nil {
 			return artworkResult{art: art}
@@ -177,6 +192,38 @@ func (m *Manager) fetchArtwork(ctx context.Context, raw string) (*artwork, error
 		return nil, err
 	}
 	defer response.Body.Close()
+	return readArtwork(response)
+}
+
+// fetchLocalArtwork reads a cover the daemon serves on this computer.
+func (m *Manager) fetchLocalArtwork(ctx context.Context, raw string) (*artwork, error) {
+	if !loopbackTarget(raw) {
+		return nil, errors.New("not a local cover")
+	}
+	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
+	defer cancel()
+	request, err := http.NewRequestWithContext(ctx, http.MethodGet, raw, nil)
+	if err != nil {
+		return nil, err
+	}
+	// Never through a proxy, and no redirect leaves this computer.
+	client := &http.Client{
+		Transport:     &http.Transport{DisableKeepAlives: true},
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+	}
+	response, err := client.Do(request)
+	if err != nil {
+		return nil, err
+	}
+	defer response.Body.Close()
+	return readArtwork(response)
+}
+
+// errArtworkType is a picture that cannot be embedded, such as the placeholder
+// Navidrome sends for an album without a cover.
+var errArtworkType = errors.New("cover art is not JPEG or PNG")
+
+func readArtwork(response *http.Response) (*artwork, error) {
 	if response.StatusCode < 200 || response.StatusCode >= 300 {
 		return nil, fmt.Errorf("HTTP %d", response.StatusCode)
 	}
@@ -191,7 +238,7 @@ func (m *Manager) fetchArtwork(ctx context.Context, raw string) (*artwork, error
 		extension = "png"
 	}
 	if extension == "" {
-		return nil, errors.New("cover art is not JPEG or PNG")
+		return nil, errArtworkType
 	}
 	return &artwork{bytes: data, extension: extension}, nil
 }
@@ -353,7 +400,8 @@ func probeDuration(parent context.Context, audio string) *float64 {
 	return &value
 }
 
-func (m *Manager) embedMetadata(parent context.Context, audio, artPath, title, artist, album, lyrics string) error {
+// keep leaves the tags the file came with and sets only what is known.
+func (m *Manager) embedMetadata(parent context.Context, audio, artPath, title, artist, album, lyrics string, keep bool) error {
 	extension := strings.ToLower(strings.TrimPrefix(filepath.Ext(audio), "."))
 	if extension != "mp3" && extension != "flac" && extension != "m4a" && extension != "opus" && extension != "ogg" {
 		return nil
@@ -365,8 +413,14 @@ func (m *Manager) embedMetadata(parent context.Context, audio, artPath, title, a
 	defer cancel()
 	args := []string{"-v", "error", "-nostdin", "-i", audio}
 	if extension == "opus" || extension == "ogg" {
-		args = append(args, "-map", "0:a:0", "-c:a", "copy", "-map_metadata", "-1",
-			"-metadata", "title="+title, "-metadata", "artist="+artist, "-metadata", "album="+album)
+		args = append(args, "-map", "0:a:0", "-c:a", "copy")
+		if !keep {
+			args = append(args, "-map_metadata", "-1")
+		}
+		args = append(args, "-metadata", "title="+title, "-metadata", "artist="+artist)
+		if !keep || album != "" {
+			args = append(args, "-metadata", "album="+album)
+		}
 		if lyrics != "" {
 			args = append(args, "-metadata", "LYRICS="+lyrics)
 		}

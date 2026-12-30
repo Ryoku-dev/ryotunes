@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"sync"
 	"syscall"
@@ -119,6 +120,10 @@ func (m *Manager) run(job model.DownloadEntry, running *attempt) {
 		if errors.Is(downloadErr, context.DeadlineExceeded) {
 			err = errors.New("The download exceeded 30 minutes. Retry when the connection improves.")
 		} else if message := processError(stderr, err); message != "" {
+			if job.Source == subsonicSource {
+				m.log.Info("subsonic download failed", "error", message)
+				message = subsonicFailure(message)
+			}
 			err = errors.New(message)
 		}
 		m.finish(job.ID, err)
@@ -131,6 +136,11 @@ func (m *Manager) run(job model.DownloadEntry, running *attempt) {
 	audio, err := findOutput(stage)
 	if err != nil {
 		m.finish(job.ID, err)
+		return
+	}
+	// A broken server can answer with something that only claims to be audio.
+	if job.Source == subsonicSource && probeDuration(base, audio) == nil {
+		m.finish(job.ID, errors.New("The Subsonic server did not send a playable file."))
 		return
 	}
 	warnings := []string{}
@@ -174,9 +184,30 @@ func (m *Manager) resolveTarget(ctx context.Context, job model.DownloadEntry) (s
 			return "", err
 		}
 		return link, nil
+	case subsonicSource:
+		if m.subsonic == nil {
+			return "", errors.New("Could not look up the Subsonic track: provider unavailable")
+		}
+		address, err := m.subsonic.DownloadURL(ctx, job.VideoID)
+		if err != nil {
+			return "", fmt.Errorf("Could not look up the Subsonic track: %v", err)
+		}
+		if !loopbackTarget(address) {
+			return "", errors.New("Subsonic returned an unsupported track link.")
+		}
+		return address, nil
 	default:
 		return "", errors.New("This track can't be downloaded.")
 	}
+}
+
+// subsonicSource labels a download from a Subsonic server.
+const subsonicSource = "Subsonic"
+
+// loopbackTarget reports an address the daemon itself serves.
+func loopbackTarget(target string) bool {
+	parsed, err := url.Parse(target)
+	return err == nil && parsed.Scheme == "http" && parsed.Hostname() == "127.0.0.1"
 }
 
 func createStaging(job model.DownloadEntry) (string, error) {
@@ -241,6 +272,9 @@ func (m *Manager) download(ctx context.Context, job model.DownloadEntry, stage, 
 	}
 	defer devNull.Close()
 	command.Stdin = devNull
+	if loopbackTarget(target) {
+		command.Stdin = strings.NewReader(target + "\n")
+	}
 	stdout := &processStream{lineFn: func(line string) { m.progress(job.ID, line) }}
 	stderr := &processStream{}
 	command.Stdout = stdout
@@ -339,7 +373,28 @@ func (s *processStream) text() string {
 	return string(s.tail)
 }
 
+// relayAddress is an address on this computer that may hold the media secret.
+var relayAddress = regexp.MustCompile(`http://127\.0\.0\.1:\d+/\S*`)
+
+// subsonicFailure words a downloader message for a Subsonic song. The
+// downloader only sees this computer, so a failed fetch says nothing of the
+// server and carries a local address. Anything else, such as a full disk, is
+// the listener's to read.
+func subsonicFailure(message string) string {
+	// WavPack, for one: the downloader saves it only after converting it.
+	if strings.Contains(message, "is unusual and will be skipped") {
+		return "This file type can't be saved as it is. Set the download format to FLAC or MP3, then retry."
+	}
+	for _, sign := range []string{"the local relay", "HTTP Error", "bytes read", "data blocks", "Read timed out", "TransportError"} {
+		if strings.Contains(message, sign) {
+			return "The Subsonic server did not send this song. Retry when it can be reached."
+		}
+	}
+	return message
+}
+
 func processError(stderr string, waitErr error) string {
+	stderr = relayAddress.ReplaceAllString(stderr, "the local relay")
 	lines := strings.FieldsFunc(stderr, func(r rune) bool { return r == '\n' || r == '\r' })
 	last := ""
 	for _, line := range lines {
@@ -350,7 +405,11 @@ func processError(stderr string, waitErr error) string {
 	}
 	for index := len(lines) - 1; index >= 0; index-- {
 		if strings.Contains(lines[index], "ERROR") {
-			return strings.TrimSpace(lines[index])
+			// yt-dlp can print the word alone when a transfer is cut
+			if line := strings.TrimSpace(lines[index]); line != "ERROR:" {
+				return line
+			}
+			return "The download failed before it finished."
 		}
 	}
 	if last != "" {

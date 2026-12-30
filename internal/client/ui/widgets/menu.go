@@ -493,7 +493,8 @@ func collectionEntries(m *ItemMenu, e *env.Env, card model.BrowseItem) []menuEnt
 // go to the account, everything else to the device's personal library.
 func saveCollection(e *env.Env, card model.BrowseItem, kind string, saved, accountSave bool) func() {
 	return func() {
-		if kind == "album" || accountSave {
+		// A Subsonic album is saved on this device, like a playlist.
+		if kind == "album" && model.ProviderOf(card.ID) != model.ProviderSubsonic || accountSave {
 			if !saved {
 				toastCall(e, protocol.MethodSetAlbumSaved, protocol.SetAlbumSavedParams{PlaylistID: card.ID, Saved: true}, i18n.T("Saved to your library."))
 				return

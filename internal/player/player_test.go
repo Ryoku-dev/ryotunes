@@ -37,7 +37,7 @@ func TestPlayerOptions(t *testing.T) {
 // queue change leaves another stale song in mpv's playlist.
 func TestPrefetchKeepsOneLookaheadEntry(t *testing.T) {
 	want := [][]string{{"playlist-clear"}, {"loadfile", "https://stream/next", "append", "-1"}}
-	if got := prefetchCommands("https://stream/next"); !reflect.DeepEqual(got, want) {
+	if got := prefetchCommands(model.Stream{URL: "https://stream/next"}); !reflect.DeepEqual(got, want) {
 		t.Fatalf("prefetch commands = %v, want %v", got, want)
 	}
 }
@@ -128,4 +128,20 @@ func optionMap(options []mpvOption) map[string]string {
 		out[option.name] = option.value
 	}
 	return out
+}
+
+func TestSeekingIsForcedForOneFileOnly(t *testing.T) {
+	got := loadCommand(model.Stream{URL: "u", ForceSeekable: true}, "replace", "start=5.000000")
+	want := []string{"loadfile", "u", "replace", "-1", "start=5.000000,force-seekable=yes"}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("command = %v", got)
+	}
+}
+
+func TestAHeardCachedFileStartsSmall(t *testing.T) {
+	got := loadCommand(model.Stream{URL: "u", CacheWhenHeard: true}, "append")
+	want := []string{"loadfile", "u", "append", "-1", "cache-secs=20"}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("command = %v", got)
+	}
 }

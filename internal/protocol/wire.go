@@ -67,6 +67,8 @@ const (
 	ErrorSpotify ErrorCode = "spotify"
 	// ErrorSoundCloud is a SoundCloud provider failure.
 	ErrorSoundCloud ErrorCode = "soundcloud"
+	// ErrorSubsonic is a Subsonic provider failure.
+	ErrorSubsonic ErrorCode = "subsonic"
 	// ErrorTidal is a TIDAL provider failure.
 	ErrorTidal ErrorCode = "tidal"
 )

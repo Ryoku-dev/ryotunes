@@ -96,25 +96,6 @@ func (sidebar *Sidebar) LibraryPlaylists(snapshot state.State) []model.BrowseIte
 	return sidebar.playlists
 }
 
-// sidebarLikedPlaylist is the provider's liked list the Liked songs leaf counts, or ""
-// for a provider that has none. A provider the snapshot has not named yet (the first
-// frame before the daemon answers) is not YouTube: asking for YouTube's VLLM then
-// fails on a signed-out account and toasts a load failure over a launch that is fine.
-func sidebarLikedPlaylist(provider model.Provider) string {
-	switch provider {
-	case model.ProviderYouTube:
-		return "VLLM"
-	case model.ProviderSpotify:
-		return "spotify:playlist:liked"
-	case model.ProviderTidal:
-		return model.TidalLikedPlaylistID
-	case model.ProviderLocal:
-		return model.LocalLikedPlaylistID
-	default:
-		return ""
-	}
-}
-
 func (sidebar *Sidebar) finishLoad(e *env.Env, request uint64, err error) {
 	if request != sidebar.request {
 		return
@@ -152,7 +133,7 @@ func (sidebar *Sidebar) refresh(e *env.Env, snapshot state.State) {
 	sidebar.loading = true
 	request := sidebar.request
 	pending := 1
-	likedID := sidebarLikedPlaylist(snapshot.Provider)
+	likedID := model.LikedPlaylistID(snapshot.Provider)
 	if likedID != "" {
 		pending++
 	}
@@ -187,14 +168,18 @@ func (sidebar *Sidebar) refresh(e *env.Env, snapshot state.State) {
 		sidebar.likedCount = 0
 		return
 	}
-	act.Call[model.PlaylistPage](e, protocol.MethodGetPlaylist, protocol.PlaylistParams{ID: likedID}, func(page model.PlaylistPage, err error) {
+	act.Call[model.PlaylistPage](e, protocol.MethodGetPlaylist, protocol.PlaylistParams{ID: likedID, CountOnly: true}, func(page model.PlaylistPage, err error) {
 		if request != sidebar.request {
 			return
 		}
 		if err == nil && !sidebar.likedCountFromLibrary {
 			// a first page with more to come is not the count: say none rather than a wrong one
 			sidebar.likedCount = likedCountUnknown
-			if page.Continuation == nil || strings.TrimSpace(*page.Continuation) == "" {
+			switch {
+			// Subsonic answers with the count alone; other services keep to what they list
+			case likedID == model.SubsonicLikedPlaylistID && page.Total != nil:
+				sidebar.likedCount = *page.Total
+			case page.Continuation == nil || strings.TrimSpace(*page.Continuation) == "":
 				sidebar.likedCount = len(page.Items)
 			}
 		}
@@ -276,7 +261,7 @@ func sidebarCollectionCount(caption *string) (int, bool) {
 }
 
 func (sidebar *Sidebar) collections(snapshot state.State) []sidebarCollection {
-	likedID := sidebarLikedPlaylist(snapshot.Provider)
+	likedID := model.LikedPlaylistID(snapshot.Provider)
 	likedRoute := env.Route{Kind: env.RouteLibrary, Params: "songs", Title: "Liked songs"}
 	if likedID != "" {
 		likedRoute = env.Route{Kind: env.RoutePlaylist, ID: likedID, Title: "Liked songs"}

@@ -81,20 +81,29 @@ func (p *page) layoutData(gtx layout.Context, e *env.Env) layout.Dimensions {
 
 // proxyRow is the proxy every YouTube request goes through.
 func (p *page) proxyRow(e *env.Env) layout.Widget {
-	return p.settingRow(e.Th, i18n.T("Proxy"), i18n.T("Route HTTP and HTTPS YouTube traffic through this proxy. Restart Ryotunes after saving."), func(gtx layout.Context) layout.Dimensions {
-		p.data.proxy.field.Mono = true
-		p.data.proxy.field.Placeholder = i18n.T("http://host:port (blank = none)")
-		p.data.saveProxy.Kind, p.data.saveProxy.Small, p.data.saveProxy.Label = kit.PlaqueQuiet, true, i18n.T("Save proxy")
-		if p.data.saveProxy.Clicked(gtx) {
-			p.write(e, model.SettingProxy, strings.TrimSpace(p.data.proxy.field.Text()), i18n.T("Proxy saved. Restart Ryotunes to use it."), nil)
+	return p.savedFieldRow(e, i18n.T("Proxy"), i18n.T("Route HTTP and HTTPS YouTube traffic through this proxy. Restart Ryotunes after saving."),
+		&p.data.proxy, &p.data.saveProxy, i18n.T("http://host:port (blank = none)"), i18n.T("Save proxy"),
+		model.SettingProxy, i18n.T("Proxy saved. Restart Ryotunes to use it."))
+}
+
+// savedFieldRow is a text setting written by its own button.
+func (p *page) savedFieldRow(e *env.Env, title, detail string, value *fieldValue, save *kit.Plaque, placeholder, button string, key model.SettingKey, saved string) layout.Widget {
+	return p.settingRow(e.Th, title, detail, func(gtx layout.Context) layout.Dimensions {
+		value.field.Mono = true
+		value.field.Placeholder = placeholder
+		save.Kind, save.Small, save.Label = kit.PlaqueQuiet, true, button
+		// only the Subsonic address saves on Enter for now; the rest keep their behaviour
+		enter := key == model.SettingSubsonicAltURL && entered(gtx, &value.field)
+		if save.Clicked(gtx) || enter {
+			p.write(e, key, strings.TrimSpace(value.field.Text()), saved, nil)
 		}
 		return layout.Flex{Axis: layout.Vertical, Alignment: layout.End}.Layout(gtx,
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-				look.EditKeys(gtx, &p.data.proxy.field.Editor)
-				return p.data.proxy.field.Layout(gtx, e.Th.Theme)
+				look.EditKeys(gtx, &value.field.Editor)
+				return value.field.Layout(gtx, e.Th.Theme)
 			}),
 			layout.Rigid(layout.Spacer{Height: unit.Dp(8)}.Layout),
-			layout.Rigid(func(gtx layout.Context) layout.Dimensions { return p.data.saveProxy.Layout(gtx, e.Th.Theme) }),
+			layout.Rigid(func(gtx layout.Context) layout.Dimensions { return save.Layout(gtx, e.Th.Theme) }),
 		)
 	})
 }

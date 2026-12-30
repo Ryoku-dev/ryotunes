@@ -251,3 +251,11 @@ func TestSpentRetryEarlyEOFStillWraps(t *testing.T) {
 		t.Fatalf("current=%d loads=%v, want the wrap to row 0", q.state.current, transport.loaded)
 	}
 }
+
+func TestLengthsAreReadFromTheirText(t *testing.T) {
+	for text, want := range map[string]float64{"2:05": 125, "1:00:01": 3601, "": 0, "x": 0} {
+		if got := seconds(&text); got != want {
+			t.Errorf("seconds(%q) = %v", text, got)
+		}
+	}
+}

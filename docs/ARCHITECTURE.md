@@ -21,7 +21,7 @@ ryotunes (Gio client, one process, two windows: main and "Ryotunes Mini")
    ▼
 ryotunesd (daemon)
    ├── player        libmpv through purego, audio only
-   ├── providers     youtube · spotify · soundcloud · tidal · local · radio
+   ├── providers     youtube · spotify · soundcloud · tidal · subsonic · local · radio
    ├── library       sqlite: settings, personal, device playlists, history, caches
    ├── downloads     yt-dlp workers, history, metadata and companions
    └── integrations  mpris · tray · discord · last.fm · listen together · self-update
@@ -110,6 +110,7 @@ internal/
     spotify/    go-librespot session, loopback stream server for mpv, web api browse
     soundcloud/ client_id discovery, api v2, stream transcodings, cookie sign-in
     tidal/      OAuth, api, playbackinfo manifests
+    subsonic/   Navidrome and other Subsonic servers, loopback audio and cover server
     local/      folder scan, tags, local playlists, watch
     radio/      radio-browser directory, live streams
   lyrics/       providers, lrc parsing, cache, romanize/
@@ -311,7 +312,8 @@ with `[Service]` and `Environment=RYOTUNES_SPOTIFY_HASH_REGISTRY=off`, then
 ### Ids on the wire
 
 Every track id tells its provider: `spotify:track:…` and `spotify:…` are
-Spotify, `sc:…` is SoundCloud, `tidal:…` is Tidal, `LOCAL…` is a local file,
+Spotify, `sc:…` is SoundCloud, `tidal:…` is Tidal, `subsonic:…` is a
+Subsonic server, `LOCAL…` is a local file,
 `RYOTUNES_RADIO:…` is a radio station, `RYOTUNES_*` are Ryotunes' own
 collections, and anything else is a YouTube id. `model.ProviderOf(id)` is
 the one function that decides.

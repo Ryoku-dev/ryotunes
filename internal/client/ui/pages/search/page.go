@@ -58,12 +58,24 @@ type cardState struct {
 	grid         widgets.Grid
 }
 
+// countState is a search's totals, for a source that counts them separately
+// from its results.
+type countState struct {
+	totals  model.SearchCounts
+	asked   bool
+	loading bool
+	loaded  bool
+	request uint64
+}
+
 type page struct {
+	counts         countState
 	query          string
 	scroll         look.Scroller
 	header         widgets.Header
 	provider       model.Provider
 	spotifyBlocked bool
+	subsonic       string // whose library the Subsonic results are
 	selected       int
 	filters        look.ChipRow
 	retry          kit.Plaque
@@ -134,6 +146,7 @@ func (p *page) invalidateResults() {
 	p.mixed = mixedState{request: p.mixed.request}
 	p.tracks.request++
 	p.tracks = trackState{request: p.tracks.request}
+	p.counts = countState{request: p.counts.request + 1}
 	for index := range p.cards {
 		p.cards[index].request++
 		request, grid := p.cards[index].request, p.cards[index].grid
@@ -147,6 +160,18 @@ func (p *page) Layout(gtx layout.Context, e *env.Env) layout.Dimensions {
 		p.provider = snapshot.Provider
 		p.invalidateResults()
 	}
+	// another server's or user's results cannot be played
+	account := ""
+	if server, name := snapshot.Subsonic.Server, snapshot.Subsonic.Name; snapshot.Provider == model.ProviderSubsonic && server != nil {
+		account = *server
+		if name != nil {
+			account += " " + *name
+		}
+	}
+	if p.subsonic != account {
+		p.subsonic = account
+		p.invalidateResults()
+	}
 	blocked := snapshot.Provider == model.ProviderSpotify && !snapshot.Spotify.SignedIn
 	if p.spotifyBlocked != blocked {
 		p.spotifyBlocked = blocked
@@ -155,6 +180,9 @@ func (p *page) Layout(gtx layout.Context, e *env.Env) layout.Dimensions {
 	p.handleControls(gtx, e, blocked)
 	if !blocked && p.query != "" && !p.selectedSettled() && !p.selectedLoading() {
 		p.loadSelected(e)
+	}
+	if !blocked {
+		p.loadCounts(e)
 	}
 	inset := look.ContentInset(e.Th.Class)
 	width := int(gtx.Metric.PxToDp(gtx.Constraints.Max.X - 2*gtx.Dp(inset)))
@@ -250,7 +278,8 @@ func (p *page) filtersLayout(e *env.Env) layout.Widget {
 }
 
 func (p *page) resultCounts() []int {
-	if !p.mixed.loaded {
+	// no numbers while counting: a page's length would read as the total
+	if !p.mixed.loaded || p.counts.loading {
 		return nil
 	}
 	result := p.mixed.result
@@ -262,6 +291,9 @@ func (p *page) resultCounts() []int {
 		if p.cards[index].loaded {
 			counts[index+2] = len(p.cards[index].items)
 		}
+	}
+	if p.counts.loaded {
+		counts[1], counts[2], counts[3] = p.counts.totals.Songs, p.counts.totals.Albums, p.counts.totals.Artists
 	}
 	return counts
 }

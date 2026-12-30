@@ -43,6 +43,9 @@ func (a *App) Snapshot() protocol.Snapshot {
 	if a.SoundCloud != nil {
 		out.SoundCloud = a.SoundCloud.Status()
 	}
+	if a.Subsonic != nil {
+		out.Subsonic = a.Subsonic.Status()
+	}
 	if a.Tidal != nil {
 		out.Tidal = a.Tidal.Status()
 	}

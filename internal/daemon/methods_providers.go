@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/ryoku-dev/ryotunes/internal/model"
 	"github.com/ryoku-dev/ryotunes/internal/protocol"
@@ -25,6 +26,10 @@ func init() {
 	register(protocol.MethodSoundCloudStatus, typed(soundCloudStatus))
 	register(protocol.MethodSoundCloudSignIn, typed(soundCloudSignIn))
 	register(protocol.MethodSoundCloudSignOut, typed(soundCloudSignOut))
+	register(protocol.MethodSubsonicStatus, typed(subsonicStatus))
+	register(protocol.MethodSubsonicFormats, typed(subsonicFormats))
+	register(protocol.MethodSubsonicSignIn, typed(subsonicSignIn))
+	register(protocol.MethodSubsonicSignOut, typed(subsonicSignOut))
 	register(protocol.MethodTidalStatus, typed(tidalStatus))
 	register(protocol.MethodTidalSignIn, typed(tidalSignIn))
 	register(protocol.MethodTidalHiResSignIn, typed(tidalHiResSignIn))
@@ -133,6 +138,41 @@ func soundCloudSignIn(ctx context.Context, a *App, _ protocol.Null) (protocol.Au
 func soundCloudSignOut(_ context.Context, a *App, _ protocol.Null) (protocol.SignedOutResult, error) {
 	return protocol.SignedOutResult{SignedIn: false}, providerError(model.ProviderSoundCloud, a.SoundCloud.SignOut())
 }
+func subsonicStatus(_ context.Context, a *App, _ protocol.Null) (model.SubsonicStatus, error) {
+	return a.Subsonic.Status(), nil
+}
+func subsonicFormats(ctx context.Context, a *App, _ protocol.Null) ([]string, error) {
+	return a.Subsonic.UnsupportedFormats(ctx), nil
+}
+func subsonicSignIn(ctx context.Context, a *App, p protocol.SubsonicSignInParams) (model.SubsonicStatus, error) {
+	if err := a.Subsonic.SignIn(ctx, p); err != nil {
+		// Here a refusal is about what was just typed, so say that.
+		return model.SubsonicStatus{}, coded(protocol.ErrorSubsonic, "%v", err)
+	}
+	// Another server's songs cannot play here, so they leave the queue. Signing
+	// back in to the same server keeps them.
+	here := a.Subsonic.TrackPrefix()
+	if _, err := a.Queue.RemoveIf(func(id string) bool {
+		return model.ProviderOf(id) == model.ProviderSubsonic && !strings.HasPrefix(id, here)
+	}); err != nil {
+		a.Log.Warn("subsonic: could not stop the old server's song", "error", err)
+	}
+	return a.Subsonic.Status(), nil
+}
+
+// forgetSubsonicAlternative puts the second address and its transcoding back to
+// their defaults. The window does the same on the same auth events.
+func (a *App) forgetSubsonicAlternative() {
+	for key, value := range map[model.SettingKey]string{model.SettingSubsonicAltURL: "", model.SettingSubsonicAltFormat: "raw", model.SettingSubsonicAltBitrate: "0"} {
+		if err := a.Store.SetSetting(string(key), value); err != nil {
+			a.Log.Warn("subsonic: could not forget the alternative address", "error", err)
+		}
+	}
+}
+
+func subsonicSignOut(_ context.Context, a *App, _ protocol.Null) (protocol.SignedOutResult, error) {
+	return protocol.SignedOutResult{SignedIn: false}, providerError(model.ProviderSubsonic, a.Subsonic.SignOut())
+}
 func tidalStatus(_ context.Context, a *App, _ protocol.Null) (model.TidalStatus, error) {
 	return a.Tidal.Status(), nil
 }
@@ -171,6 +211,11 @@ func providerError(id model.Provider, err error) error {
 			return coded(protocol.ErrorSoundCloud, "Sign in to SoundCloud")
 		}
 		return coded(protocol.ErrorSoundCloud, "%v", err)
+	case model.ProviderSubsonic:
+		if errors.Is(err, provider.ErrSignInRequired) {
+			return coded(protocol.ErrorSubsonic, "Sign in to Subsonic")
+		}
+		return coded(protocol.ErrorSubsonic, "%v", err)
 	case model.ProviderTidal:
 		if errors.Is(err, provider.ErrSignInRequired) {
 			return coded(protocol.ErrorTidal, "Sign in to TIDAL")

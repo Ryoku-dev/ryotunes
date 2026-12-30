@@ -22,10 +22,19 @@ type Choice struct {
 	size  image.Point
 	value int
 	ready bool
+	// Off marks the options, by index, that cannot be picked.
+	Off []bool
+	// Disabled fades the whole selector and stops it opening.
+	Disabled bool
 }
 
 // Layout draws the choice plaque and manages its overlay menu.
 func (choice *Choice) Layout(gtx layout.Context, theme *Theme, overlays *Overlays, options []string, selected int) layout.Dimensions {
+	ink, faint := theme.R.Fg, theme.R.Fg2
+	if choice.Disabled {
+		gtx = gtx.Disabled()
+		ink, faint = theme.R.Fg3, theme.R.Fg3
+	}
 	if selected >= 0 && selected < len(options) && !choice.ready {
 		choice.value = selected
 	}
@@ -36,7 +45,8 @@ func (choice *Choice) Layout(gtx layout.Context, theme *Theme, overlays *Overlay
 			anchor := overlays.AnchorOf(&choice.click.Clickable, choice.size)
 			items := make([]kit.MenuItem, len(options))
 			for index, option := range options {
-				items[index] = kit.MenuItem{Label: option, Checked: theme.Spec().Look.Layer && index == selected}
+				items[index] = kit.MenuItem{Label: option, Checked: theme.Spec().Look.Layer && index == selected,
+					Disabled: index < len(choice.Off) && choice.Off[index]}
 			}
 			content := func(gtx layout.Context) layout.Dimensions {
 				dimensions := choice.menu.Layout(gtx, theme.Theme, items)
@@ -65,9 +75,9 @@ func (choice *Choice) Layout(gtx layout.Context, theme *Theme, overlays *Overlay
 		return layout.Inset{Left: inset, Right: inset}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 			return choiceCenterY(gtx, func(gtx layout.Context) layout.Dimensions {
 				return layout.Flex{Axis: layout.Horizontal, Alignment: layout.Middle}.Layout(gtx,
-					layout.Flexed(1, kit.Text(theme.Theme, theme.T.Label, theme.R.Fg, label)),
+					layout.Flexed(1, kit.Text(theme.Theme, theme.T.Label, ink, label)),
 					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-						return DrawIcon(gtx, theme, choiceChevron, theme.R.Fg2, arrow)
+						return DrawIcon(gtx, theme, choiceChevron, faint, arrow)
 					}),
 				)
 			})
