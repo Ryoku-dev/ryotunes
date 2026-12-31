@@ -25,8 +25,7 @@ func statefulServer(t *testing.T) (*httptest.Server, func() []string) {
 	songs := []string{"x", "y", "a", "b", "z"}
 	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		method := strings.TrimSuffix(strings.TrimPrefix(r.URL.Path, "/rest/"), ".view")
-		// the unsigned "are you there" ping is a plain GET
-		if r.URL.RawQuery != "" || r.Method != http.MethodPost && method != "ping" {
+		if r.URL.RawQuery != "" || r.Method != http.MethodPost {
 			t.Errorf("%s put the token in the address", method)
 		}
 		if method == "stream" {

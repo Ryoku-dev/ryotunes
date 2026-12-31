@@ -265,7 +265,7 @@ func (p *Provider) serveMedia(w http.ResponseWriter, r *http.Request) {
 	// A server gone silent would leave the player waiting on a track request, so
 	// ask whether it is there first. With two addresses, address() has asked.
 	var resp *http.Response
-	if stream && p.settings().SubsonicAltURL == "" && !p.answers(r.Context(), server, aliveWait) {
+	if stream && p.settings().SubsonicAltURL == "" && !p.answers(r.Context(), server, s.values(), aliveWait) {
 		err = errors.New("the server does not answer")
 	} else {
 		resp, err = p.ask(ctx, r.Method, server, method, values, req)
@@ -421,7 +421,7 @@ func (p *Provider) watch(ctx context.Context, stall *time.Timer, cancel context.
 			return
 		case <-stall.C:
 		}
-		if act && !p.answers(ctx, server, routeWait) {
+		if act && !p.answers(ctx, server, nil, routeWait) {
 			cancel()
 			return
 		}

@@ -217,3 +217,42 @@ func TestASingleAddressThatDoesNotAnswerIsNotAskedForATrack(t *testing.T) {
 		t.Fatalf("silent server: status %d, %d requests", got, streams.Load())
 	}
 }
+
+func TestOnlyASingleAddressIsPingedWithTheSignIn(t *testing.T) {
+	for _, alternate := range []string{"", "https://127.0.0.1:1"} {
+		var signed, unsigned atomic.Int32
+		inner := fakeServer(t).Config.Handler
+		server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.URL.Path == "/rest/ping.view" {
+				if r.FormValue("t") != "" {
+					signed.Add(1)
+				} else {
+					unsigned.Add(1)
+				}
+			}
+			inner.ServeHTTP(w, r)
+		}))
+		t.Cleanup(server.Close)
+		p, err := New(Options{Transport: server.Client().Transport, Settings: func() model.Settings { return model.Settings{SubsonicAltURL: alternate} }})
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { p.Close() })
+		if err := signIn(t, p, server.URL, testPassword); err != nil {
+			t.Fatal(err)
+		}
+		signed.Store(0) // signing in pings too
+		unsigned.Store(0)
+		p.forgetRoute()
+		stream, err := p.Resolve(context.Background(), model.Track{VideoID: p.id(trackPrefix, "s1")}, model.QualityHigh)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if code, _ := get(t, stream.URL); code != http.StatusOK {
+			t.Fatalf("status %d", code)
+		}
+		if single := alternate == ""; single && (signed.Load() != 2 || unsigned.Load() != 0) || !single && (signed.Load() != 0 || unsigned.Load() == 0) {
+			t.Errorf("alternative %q: %d signed pings, %d unsigned", alternate, signed.Load(), unsigned.Load())
+		}
+	}
+}
