@@ -18,15 +18,14 @@ import (
 	baseprovider "github.com/ryoku-dev/ryotunes/internal/provider"
 )
 
-// statefulServer holds one playlist and offers form posts.
+// statefulServer holds one playlist and takes only form posts, without saying so.
 func statefulServer(t *testing.T) (*httptest.Server, func() []string) {
 	t.Helper()
 	var mu sync.Mutex
 	songs := []string{"x", "y", "a", "b", "z"}
 	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		method := strings.TrimSuffix(strings.TrimPrefix(r.URL.Path, "/rest/"), ".view")
-		// the unsigned "are you there" ping is a plain GET
-		if r.URL.RawQuery != "" || r.Method != http.MethodPost && method != "ping" {
+		if r.URL.RawQuery != "" || r.Method != http.MethodPost {
 			t.Errorf("%s put the token in the address", method)
 		}
 		if method == "stream" {
@@ -38,8 +37,6 @@ func statefulServer(t *testing.T) (*httptest.Server, func() []string) {
 		defer mu.Unlock()
 		body := ""
 		switch method {
-		case "getOpenSubsonicExtensions":
-			body = `,"openSubsonicExtensions":[{"name":"formPost","versions":[1]}]`
 		case "getPlaylist":
 			var rows []string
 			for _, id := range songs {

@@ -6,7 +6,9 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -28,12 +30,31 @@ func TestPingsKeepTheirConnection(t *testing.T) {
 	defer server.Close()
 	p := &Provider{http: server.Client()}
 	for range 5 {
-		if !p.answers(context.Background(), server.URL, time.Second) {
+		if !p.answers(context.Background(), server.URL, nil, time.Second) {
 			t.Fatal("no answer")
 		}
 	}
 	if n := opened.Load(); n != 1 {
 		t.Fatalf("%d connections for 5 pings", n)
+	}
+}
+
+func TestAPingOutlivesAConnectionTheServerDropped(t *testing.T) {
+	for name, signIn := range map[string]url.Values{"unsigned": nil, "signed": {"u": {"tester"}}} {
+		var asked sync.Map // connections that have carried a request
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if _, again := asked.LoadOrStore(r.RemoteAddr, true); again {
+				panic(http.ErrAbortHandler)
+			}
+			io.WriteString(w, `{"subsonic-response":{"status":"ok"}}`)
+		}))
+		defer server.Close()
+		p := &Provider{http: server.Client()}
+		for n := range 2 {
+			if !p.answers(context.Background(), server.URL, signIn, time.Second) {
+				t.Errorf("%s: no answer to ping %d", name, n+1)
+			}
+		}
 	}
 }
 

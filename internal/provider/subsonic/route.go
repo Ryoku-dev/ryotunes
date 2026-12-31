@@ -4,6 +4,8 @@ import (
 	"context"
 	"io"
 	"net/http"
+	"net/url"
+	"strings"
 	"time"
 )
 
@@ -43,7 +45,7 @@ func (p *Provider) address(ctx context.Context, s session) string {
 		return p.route.address
 	}
 	next := route{primary: s.Server, alternate: other, address: s.Server, at: time.Now()}
-	if !p.answers(context.WithoutCancel(ctx), s.Server, routeWait) {
+	if !p.answers(context.WithoutCancel(ctx), s.Server, nil, routeWait) {
 		next.address = other
 	}
 	p.route = next
@@ -64,16 +66,26 @@ func (p *Provider) onAlternate() bool {
 	return p.route.address != "" && p.route.address != p.route.primary && p.settings().SubsonicAltURL != ""
 }
 
-// answers reports whether a server is there to talk to: a ping without any
-// sign-in gets a reply that is not a server error, in time. A connection alone
-// proves too little, as a hung server or a proxy without one behind it accepts
-// those too.
-func (p *Provider) answers(ctx context.Context, address string, wait time.Duration) bool {
+// answers reports whether a server is there to talk to: a ping gets a reply
+// that is not a server error, in time. A connection alone proves too little, as
+// a hung server or a proxy without one behind it accepts those too. signIn is
+// nil while choosing between two addresses. With one it is sent, as servers log
+// a ping without it as a failed request.
+func (p *Provider) answers(ctx context.Context, address string, signIn url.Values, wait time.Duration) bool {
 	ctx, cancel := context.WithTimeout(ctx, wait)
 	defer cancel()
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, address+"/rest/ping.view", nil)
+	verb := http.MethodGet
+	if signIn != nil {
+		verb = http.MethodPost
+	}
+	req, err := http.NewRequestWithContext(ctx, verb, address+"/rest/ping.view", strings.NewReader(signIn.Encode()))
 	if err != nil {
 		return false
+	}
+	if signIn != nil {
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		// not sent: it lets net/http repeat the POST when an idle connection has died
+		req.Header["X-Idempotency-Key"] = nil
 	}
 	req.Header.Set("User-Agent", p.userAgent)
 	resp, err := p.http.Do(req)

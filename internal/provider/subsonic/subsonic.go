@@ -603,7 +603,7 @@ func (p *Provider) silent(ctx context.Context) error {
 		return nil
 	}
 	began := time.Now()
-	if p.answers(ctx, s.Server, aliveWait) || ctx.Err() != nil || time.Since(began) < aliveWait {
+	if p.answers(ctx, s.Server, s.values(), aliveWait) || ctx.Err() != nil || time.Since(began) < aliveWait {
 		return nil
 	}
 	return &baseprovider.HoldError{Message: "The Subsonic server is not answering. Press play to try again."}

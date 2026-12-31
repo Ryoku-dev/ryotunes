@@ -132,7 +132,7 @@ func (p *Provider) download(ctx context.Context, k *kept, s session, id, format,
 	stall := time.NewTimer(p.stallWait)
 	defer stall.Stop()
 	go p.watch(ctx, stall, cancel, server, true)
-	resp, err := p.ask(ctx, http.MethodGet, server, "stream", values, nil)
+	resp, err := p.ask(ctx, server, "stream", values, nil)
 	stall.Stop()
 	if err != nil {
 		p.forgetRoute()
