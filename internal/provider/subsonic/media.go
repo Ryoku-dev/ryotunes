@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"crypto/hmac"
 	"crypto/rand"
 	"crypto/sha256"
 	"crypto/subtle"
@@ -151,6 +152,23 @@ func (p *Provider) Rebase(address string) string {
 	return address
 }
 
+// PublicCover rewrites a cover address for places other programs can read,
+// such as the desktop media controls: it opens that one cover and nothing else.
+// An address this computer does not serve a cover at gives "".
+func (p *Provider) PublicCover(address string) string {
+	path, ok := strings.CutPrefix(p.Rebase(address), p.base+"/")
+	if !ok || !strings.HasPrefix(path, "subsonic-cover/") {
+		return ""
+	}
+	return strings.TrimSuffix(p.base, p.secret) + p.sign(path) + "/" + path
+}
+
+func (p *Provider) sign(path string) string {
+	mac := hmac.New(sha256.New, []byte(p.secret))
+	mac.Write([]byte(path))
+	return hex.EncodeToString(mac.Sum(nil))
+}
+
 // Close stops serving audio and covers.
 func (p *Provider) Close() error { return p.server.Close() }
 
@@ -178,7 +196,11 @@ func (p *Provider) serveMedia(w http.ResponseWriter, r *http.Request) {
 	// a download address ends in a fixed word: yt-dlp would otherwise take a
 	// file extension from a dot in the id
 	stream := (len(parts) == 4 || len(parts) == 5 && (parts[4] == "audio" || strings.HasPrefix(parts[4], "audio."))) && parts[1] == "stream"
-	if !cover && !stream || subtle.ConstantTimeCompare([]byte(parts[0]), []byte(p.secret)) != 1 {
+	key := p.secret
+	if cover && len(parts[0]) != len(key) {
+		key = p.sign(strings.Join(parts[1:], "/"))
+	}
+	if !cover && !stream || subtle.ConstantTimeCompare([]byte(parts[0]), []byte(key)) != 1 {
 		http.NotFound(w, r)
 		return
 	}

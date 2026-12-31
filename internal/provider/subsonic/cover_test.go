@@ -90,3 +90,41 @@ func TestCoverRelayIsBounded(t *testing.T) {
 		t.Errorf("another server's cover: %d", status)
 	}
 }
+
+// The address handed to the desktop opens its own cover and nothing else.
+func TestPublicCoverHoldsNoKey(t *testing.T) {
+	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/rest/getCoverArt.view" {
+			w.Header().Set("Content-Type", "image/png")
+			io.WriteString(w, "picture")
+			return
+		}
+		io.WriteString(w, `{"subsonic-response":{"status":"ok"}}`)
+	}))
+	t.Cleanup(server.Close)
+	p := newProvider(t, server, nil)
+	if err := signIn(t, p, server.URL, testPassword); err != nil {
+		t.Fatal(err)
+	}
+	public := p.PublicCover(*p.coverURL("c1"))
+	if public == "" || strings.Contains(public, p.secret) {
+		t.Fatalf("address %q", public)
+	}
+	if code, body := get(t, public); code != http.StatusOK || body != "picture" {
+		t.Fatalf("its own cover: %d %q", code, body)
+	}
+	key := strings.Split(public, "/")[3]
+	for _, address := range []string{
+		strings.Replace(public, "/c1", "/c2", 1),
+		strings.TrimSuffix(p.base, p.secret) + key + "/stream/" + serverKey(p.currentServer()) + "/s1",
+	} {
+		if code, _ := get(t, address); code != http.StatusNotFound {
+			t.Fatalf("%s: status %d", address, code)
+		}
+	}
+	for _, address := range []string{"", "https://example.com/a.png", p.streamURL("s1", false)} {
+		if got := p.PublicCover(address); got != "" {
+			t.Fatalf("%q gave %q", address, got)
+		}
+	}
+}

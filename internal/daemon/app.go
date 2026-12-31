@@ -399,6 +399,18 @@ func (a *App) scanLocal(_ context.Context, operation func() (model.LocalLibrary,
 	return library, nil
 }
 
+// publicArtwork keeps the Subsonic media key off the session bus.
+func (a *App) publicArtwork(playback model.PlaybackSnapshot) model.PlaybackSnapshot {
+	now := playback.Now
+	if now == nil || now.Thumbnail == nil || a.Subsonic == nil || model.ProviderOf(now.VideoID) != model.ProviderSubsonic {
+		return playback
+	}
+	public, cover := *now, a.Subsonic.PublicCover(*now.Thumbnail)
+	public.Thumbnail = &cover
+	playback.Now = &public
+	return playback
+}
+
 func (a *App) syncIntegrations(broadcastLT bool) {
 	if a.Queue == nil {
 		return
@@ -413,7 +425,7 @@ func (a *App) syncIntegrations(broadcastLT bool) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	if a.MPRIS != nil {
-		a.MPRIS.Update(playback, queueState)
+		a.MPRIS.Update(a.publicArtwork(playback), queueState)
 	}
 	if a.Tray != nil {
 		a.Tray.SetPlaying(playback.Now != nil && !playback.Paused)
