@@ -7,7 +7,6 @@ import (
 
 	"gioui.org/layout"
 	"gioui.org/op"
-	"gioui.org/op/paint"
 	"gioui.org/text"
 	"gioui.org/unit"
 
@@ -48,7 +47,7 @@ func navBar(gtx layout.Context, th *look.Theme, line image.Rectangle, alpha floa
 	}
 	tall := min(line.Dy(), gtx.Dp(16))
 	top := line.Min.Y + (line.Dy()-tall)/2
-	fade := paint.PushOpacity(gtx.Ops, min(alpha, 1))
+	fade := look.PushOpacity(gtx.Ops, min(alpha, 1))
 	look.FillPart(gtx, th, image.Rect(line.Min.X, top, line.Min.X+wide, top+tall), 0, float32(wide), th.R.Sel)
 	fade.Pop()
 }
@@ -83,7 +82,7 @@ func (sidebar *Sidebar) plainLine(gtx layout.Context, e *env.Env, row *treeRow, 
 			iconSize := gtx.Dp(unit.Dp(spec.Size.NavIcon))
 			centre := size.Y / 2
 			if m.labels > 0 {
-				opacity := paint.PushOpacity(gtx.Ops, m.labels)
+				opacity := look.PushOpacity(gtx.Ops, m.labels)
 				inset := gtx.Dp(unit.Dp(spec.Size.NavInset))
 				glyph(gtx, th, icon, ink, iconSize, inset+iconSize/2, centre, 0, 1)
 				partAt(row, "icon", "", inset, centre, iconSize, iconSize)
@@ -115,7 +114,7 @@ func (sidebar *Sidebar) plainLine(gtx layout.Context, e *env.Env, row *treeRow, 
 				opacity.Pop()
 			}
 			if m.tiles > 0 {
-				opacity := paint.PushOpacity(gtx.Ops, m.tiles)
+				opacity := look.PushOpacity(gtx.Ops, m.tiles)
 				glyph(gtx, th, icon, ink, iconSize, size.X/2, (mark.Min.Y+mark.Max.Y)/2, 0, 1)
 				partAt(row, "icon", "", (size.X-iconSize)/2, (mark.Min.Y+mark.Max.Y)/2, iconSize, iconSize)
 				if spec.Size.RailMarkWidth > 0 {
@@ -156,7 +155,7 @@ func (sidebar *Sidebar) plainLine(gtx layout.Context, e *env.Env, row *treeRow, 
 
 // plainEntry wraps a line in its folder's entrance.
 func plainEntry(gtx layout.Context, slide int, alpha float32, w func(gtx layout.Context)) {
-	opacity := paint.PushOpacity(gtx.Ops, alpha)
+	opacity := look.PushOpacity(gtx.Ops, alpha)
 	shift := op.Offset(image.Pt(slide, 0)).Push(gtx.Ops)
 	w(gtx)
 	shift.Pop()

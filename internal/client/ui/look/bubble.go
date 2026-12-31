@@ -5,7 +5,6 @@ import (
 
 	"gioui.org/layout"
 	"gioui.org/op"
-	"gioui.org/op/paint"
 	"gioui.org/text"
 
 	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/kit"
@@ -37,7 +36,7 @@ func bubble(gtx layout.Context, th *Theme, at image.Point, value string, alpha f
 	}
 	y := at.Y - gtx.Dp(8) - dimensions.Size.Y
 	overlay := op.Record(gtx.Ops)
-	opacity := paint.PushOpacity(gtx.Ops, alpha)
+	opacity := PushOpacity(gtx.Ops, alpha)
 	move := op.Offset(image.Pt(x, y)).Push(gtx.Ops)
 	FillPart(gtx, th, image.Rectangle{Max: dimensions.Size}, gtx.Dp(th.Cut.Tooltip), th.Spec().Corner.Tooltip, th.R.Paint(th.Spec().Paint.Tooltip))
 	content.Add(gtx.Ops)

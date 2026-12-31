@@ -9,7 +9,6 @@ import (
 	"gioui.org/layout"
 	"gioui.org/op"
 	"gioui.org/op/clip"
-	"gioui.org/op/paint"
 	"gioui.org/unit"
 	"gioui.org/widget"
 
@@ -255,7 +254,7 @@ func (sidebar *Sidebar) layoutTree(gtx layout.Context, e *env.Env, rail float32,
 	t.initialize()
 	size := gtx.Constraints.Max
 	m := treeMeasure(gtx, e.Th, size.X, rail)
-	collections := sidebar.collections(snapshot)
+	collections := sidebar.listedCollections(snapshot)
 	selection := treeSelected(e.Nav.Current(), collections)
 
 	sidebar.layoutHead(gtx, e, size.X, m)
@@ -336,7 +335,7 @@ func (sidebar *Sidebar) layoutHead(gtx layout.Context, e *env.Env, width int, m 
 		return
 	}
 	area := clip.Rect(image.Rect(left, 0, right, gtx.Dp(treeBodyTop))).Push(gtx.Ops)
-	opacity := paint.PushOpacity(gtx.Ops, m.labels)
+	opacity := look.PushOpacity(gtx.Ops, m.labels)
 	words.at(gtx, left, centre)
 	opacity.Pop()
 	area.Pop()
@@ -556,7 +555,7 @@ func (sidebar *Sidebar) layoutNumbered(gtx layout.Context, e *env.Env, row *tree
 			lit := max(row.sel, boolFloat(line.holds || (line.folder && line.open)))
 			centre := size.Y / 2
 			if m.labels > 0 {
-				opacity := paint.PushOpacity(gtx.Ops, m.labels)
+				opacity := look.PushOpacity(gtx.Ops, m.labels)
 				lean := row.lean(gtx)
 				x := gtx.Dp(treeInset) + gtx.Dp(6)
 				if line.folder {
@@ -629,7 +628,7 @@ func (sidebar *Sidebar) layoutNumbered(gtx layout.Context, e *env.Env, row *tree
 						shown = .6 * row.hover
 					}
 					if shown > 0 {
-						fade := paint.PushOpacity(gtx.Ops, shown)
+						fade := look.PushOpacity(gtx.Ops, shown)
 						count.at(gtx, tailX, centre)
 						fade.Pop()
 					}
@@ -659,7 +658,7 @@ func (sidebar *Sidebar) layoutNumbered(gtx layout.Context, e *env.Env, row *tree
 				opacity.Pop()
 			}
 			if m.tiles > 0 {
-				opacity := paint.PushOpacity(gtx.Ops, m.tiles)
+				opacity := look.PushOpacity(gtx.Ops, m.tiles)
 				icon := line.icon
 				if line.selected || (line.folder && line.open) {
 					icon = look.Filled(icon)
@@ -716,7 +715,7 @@ func (sidebar *Sidebar) leafFrame(gtx layout.Context, e *env.Env, row *treeRow, 
 		if holdsPage {
 			guide = th.R.GuideLit()
 		}
-		fade := paint.PushOpacity(gtx.Ops, m.labels)
+		fade := look.PushOpacity(gtx.Ops, m.labels)
 		guideX := gtx.Dp(treeGuide)
 		bottom := size.Y
 		if last {
@@ -729,10 +728,10 @@ func (sidebar *Sidebar) leafFrame(gtx layout.Context, e *env.Env, row *treeRow, 
 		}
 		fade.Pop()
 	}
-	opacity := paint.PushOpacity(gtx.Ops, alpha)
+	opacity := look.PushOpacity(gtx.Ops, alpha)
 	shift := op.Offset(image.Pt(slide, 0)).Push(gtx.Ops)
 	if m.labels > 0 {
-		fade := paint.PushOpacity(gtx.Ops, m.labels)
+		fade := look.PushOpacity(gtx.Ops, m.labels)
 		tick := th.R.Guide()
 		if selected {
 			tick = th.R.Sel
@@ -767,7 +766,7 @@ func (sidebar *Sidebar) layoutAddLeaf(gtx layout.Context, e *env.Env, m treeMetr
 				ink := palette.Mix(th.R.Fg2, th.R.Fg, t.add.hover)
 				part(&t.add, "row", "", image.Rectangle{Max: full})
 				if m.labels > 0 {
-					fade := paint.PushOpacity(gtx.Ops, m.labels)
+					fade := look.PushOpacity(gtx.Ops, m.labels)
 					size := gtx.Dp(17)
 					glyph(gtx, e.Th, look.Icon.Add, ink, size, x+size/2, centre, 0, t.add.wash.GlyphScale())
 					partAt(&t.add, "icon", "", x, centre, size, size)
@@ -778,7 +777,7 @@ func (sidebar *Sidebar) layoutAddLeaf(gtx layout.Context, e *env.Env, m treeMetr
 					fade.Pop()
 				}
 				if m.tiles > 0 {
-					fade := paint.PushOpacity(gtx.Ops, m.tiles)
+					fade := look.PushOpacity(gtx.Ops, m.tiles)
 					glyph(gtx, e.Th, look.Icon.Add, ink, gtx.Dp(20), full.X/2, centre, 0, t.add.wash.GlyphScale())
 					fade.Pop()
 				}
@@ -804,6 +803,7 @@ func (sidebar *Sidebar) layoutCollectionLeaf(gtx layout.Context, e *env.Env, m t
 		if folder {
 			// a folder line unfolds in place; it is not a destination
 			sidebar.expanded[item.card.ID] = !item.open
+			sidebarFolds++
 			gtx.Execute(op.InvalidateCmd{})
 		} else {
 			sidebar.navigated = true
@@ -836,7 +836,7 @@ func (sidebar *Sidebar) layoutCollectionLeaf(gtx layout.Context, e *env.Env, m t
 				if m.labels <= 0 {
 					return
 				}
-				fade := paint.PushOpacity(gtx.Ops, m.labels)
+				fade := look.PushOpacity(gtx.Ops, m.labels)
 				textX := x + cover + gtx.Dp(10)
 				textRight := width - gtx.Dp(treeTail)
 				if playing || folder {
@@ -1018,7 +1018,7 @@ func (sidebar *Sidebar) layoutFoot(gtx layout.Context, e *env.Env, m treeMetrics
 		name := i18n.Word(names[index])
 		section.row.click.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 			section.row.update(gtx, th, here)
-			fade := paint.PushOpacity(gtx.Ops, alpha)
+			fade := look.PushOpacity(gtx.Ops, alpha)
 			shift := op.Offset(image.Pt(slide, 0)).Push(gtx.Ops)
 			if m.plain {
 				spec := th.Spec()

@@ -367,8 +367,9 @@ func (q *Queue) enqueue(items []model.Track, from *model.QueueContext, next bool
 		return nil
 	}
 	at := manualBoundary(q.state.items, q.state.current, next)
-	q.state.items = slices.Insert(q.state.items, at, items...)
+	// before items grows: past the end, a new row would pass for the playing one
 	q.insertShuffleManualLocked(items, next)
+	q.state.items = slices.Insert(q.state.items, at, items...)
 	q.generation++
 	gen := q.generation
 	q.mu.Unlock()
@@ -447,6 +448,7 @@ func (q *Queue) RemoveFromQueue(index int) error {
 		q.mu.Unlock()
 		return errors.New("current queue item cannot be removed")
 	}
+	q.forgetShuffledLocked(q.state.items[index:index+1], index < q.state.current)
 	q.state.items = slices.Delete(q.state.items, index, index+1)
 	if index < q.state.current {
 		q.state.current--
@@ -478,20 +480,8 @@ func (q *Queue) trimAfter(index int, videoID string, stop bool) error {
 		q.mu.Unlock()
 		return errors.New("That queue row is no longer current or upcoming")
 	}
+	q.forgetShuffledLocked(q.state.items[index+1:], false)
 	q.state.items = slices.Delete(q.state.items, index+1, len(q.state.items))
-	if q.state.shuffleOrig != nil {
-		kept := make(map[string]int, len(q.state.items))
-		for _, item := range q.state.items {
-			kept[item.VideoID]++
-		}
-		q.state.shuffleOrig = slices.DeleteFunc(q.state.shuffleOrig, func(item model.Track) bool {
-			if kept[item.VideoID] == 0 {
-				return true
-			}
-			kept[item.VideoID]--
-			return false
-		})
-	}
 	q.state.stopAtEnd, q.state.refillPaused = stop, !stop
 	q.generation++
 	gen := q.generation
@@ -506,11 +496,15 @@ func (q *Queue) ClearQueued() {
 	q.mu.Lock()
 	start := min(max(q.state.current+1, 0), len(q.state.items))
 	prefix := cloneTracks(q.state.items[:start])
+	var cleared []model.Track
 	for _, item := range q.state.items[start:] {
 		if !item.Queued && !item.QueuedEnd {
 			prefix = append(prefix, item)
+		} else {
+			cleared = append(cleared, item)
 		}
 	}
+	q.forgetShuffledLocked(cleared, false)
 	q.state.items = prefix
 	q.generation++
 	gen := q.generation

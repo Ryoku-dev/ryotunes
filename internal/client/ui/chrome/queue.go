@@ -81,9 +81,90 @@ type queueRowState struct {
 	arrivalSet  bool
 	removal     anim.Tween
 	removing    bool
-	removeSent  bool
+	askedAt     time.Time
 	lastSeen    uint64
 	children    [7]layout.FlexChild
+}
+
+// removalStale is how long a removal may wait to be sent. Longer means the list
+// was not on screen, and its song may since be in another queue.
+const removalStale = 5 * time.Second
+
+// doom starts a row's fold; sendRemovals tells the daemon once it has closed.
+func (queue *Queue) doom(gtx layout.Context, e *env.Env, item *queueRowState) {
+	item.removing, item.askedAt = true, gtx.Now
+	item.removal.Duration = e.Th.Motion.HubUnfold
+	item.removal.Ease = e.Th.EaseClose
+	item.removal.Set(gtx, 1)
+	item.removal.Set(gtx, 0)
+	queue.doomed = append(queue.doomed, item)
+}
+
+// sendRemovals asks for one removal at a time. The daemon takes a position, and
+// each removal moves the ones below it, so the next is read only once the queue
+// without the last one is here.
+func (queue *Queue) sendRemovals(gtx layout.Context, e *env.Env) {
+	if queue.sent != nil {
+		if !queue.answered || !queue.failed && queue.builtFrom == queue.sentFrom {
+			return
+		}
+		queue.settle()
+	}
+	for len(queue.doomed) > 0 {
+		item := queue.doomed[0]
+		at := slices.IndexFunc(queue.entries, func(entry queueEntry) bool {
+			return entry.kind == queueTrack && queue.items[entry.key] == item
+		})
+		if at >= 0 && gtx.Now.Sub(item.askedAt) < removalStale {
+			if item.removal.Value(gtx) > 0.001 {
+				return
+			}
+			queue.doomed = queue.doomed[1:]
+			queue.sent, queue.sentFrom, queue.answered, queue.failed = item, queue.builtFrom, false, false
+			act.Call[protocol.Null](e, protocol.MethodRemoveFromQueue, protocol.IndexParams{Index: queue.entries[at].row.Index}, func(_ protocol.Null, err error) {
+				queue.answered, queue.failed = true, err != nil
+				if err != nil && e.Toast != nil {
+					e.Toast(err.Error(), env.ToastError)
+				}
+			})
+			return
+		}
+		item.removing = false
+		queue.doomed = queue.doomed[1:]
+	}
+}
+
+// settle ends the answered removal. Rows are told apart by song and copy
+// number, so the copies after a removed one take over the number before theirs.
+func (queue *Queue) settle() {
+	item := queue.sent
+	queue.sent = nil
+	item.removing = false
+	if queue.failed {
+		return
+	}
+	for key, state := range queue.items {
+		if state != item {
+			continue
+		}
+		delete(queue.items, key)
+		// a long queue has no state for copies never drawn, so there are gaps
+		var later []int
+		for other := range queue.items {
+			if other.videoID == key.videoID && other.occurrence > key.occurrence {
+				later = append(later, other.occurrence)
+			}
+		}
+		slices.Sort(later)
+		for _, occurrence := range later {
+			from := queueEntryKey{videoID: key.videoID, occurrence: occurrence}
+			moved := queue.items[from]
+			moved.lastSeen = queue.build
+			delete(queue.items, from)
+			queue.items[queueEntryKey{videoID: key.videoID, occurrence: occurrence - 1}] = moved
+		}
+		return
+	}
 }
 
 type queueDrag struct {
@@ -101,26 +182,31 @@ type queueContextArea struct{ tag struct{} }
 // smallest mono with a vein rule between them, the Hub's row wash and lean
 // on hover and press, and the selection wash on the row that plays.
 type Queue struct {
-	scroll        look.Scroller
-	clear         kit.Plaque
-	more          kit.IconPlaque
-	moreGlyph     widgets.PressGlyph
-	menu          kit.Menu
-	items         map[queueEntryKey]*queueRowState
-	seen          map[string]int
-	entries       []queueEntry
-	preview       []queueEntry
-	dragRow       *queueRowState
-	dragKey       queueEntryKey
-	dragOriginY   int
-	dragViewportY int
-	viewY         int
-	scrollAt      time.Time
-	build         uint64
-	builtFrom     uint64 // QueueGroups.Revision
-	builtSource   string
-	initialized   bool
-	menuTag       struct{}
+	scroll    look.Scroller
+	clear     kit.Plaque
+	more      kit.IconPlaque
+	moreGlyph widgets.PressGlyph
+	menu      kit.Menu
+	items     map[queueEntryKey]*queueRowState
+	// removals wait in doomed; sent is the one the daemon has not settled yet
+	doomed           []*queueRowState
+	sent             *queueRowState
+	sentFrom         uint64
+	answered, failed bool
+	seen             map[string]int
+	entries          []queueEntry
+	preview          []queueEntry
+	dragRow          *queueRowState
+	dragKey          queueEntryKey
+	dragOriginY      int
+	dragViewportY    int
+	viewY            int
+	scrollAt         time.Time
+	build            uint64
+	builtFrom        uint64 // QueueGroups.Revision
+	builtSource      string
+	initialized      bool
+	menuTag          struct{}
 	// lastQueueKey remembers the last collection the panel anchored for, so a
 	// track change can re-anchor without yanking a user who scrolled history.
 	lastQueueKey string
@@ -160,6 +246,7 @@ func (queue *Queue) LayoutList(gtx layout.Context, e *env.Env, rows layout.Inset
 		source = strings.TrimSpace(*snapshot.SourceName)
 	}
 	queue.buildEntries(gtx, e.Th, e.Th.Motion.Notch, groups, i18n.Name(source))
+	queue.sendRemovals(gtx, e)
 	queue.anchorToPlaying(snapshot)
 	if len(queue.entries) == 0 {
 		queue.dragRow = nil
@@ -696,10 +783,6 @@ func (queue *Queue) layoutRow(gtx layout.Context, e *env.Env, entry queueEntry) 
 	rowHeight := gtx.Dp(queueRowTall) + gap
 	if item.removing {
 		progress := item.removal.Value(gtx)
-		if progress <= 0.001 && !item.removeSent {
-			item.removeSent = true
-			callVoid(e, protocol.MethodRemoveFromQueue, protocol.IndexParams{Index: row.Index})
-		}
 		rowHeight = int(float32(rowHeight) * progress)
 		if rowHeight <= 0 {
 			return layout.Dimensions{}
@@ -744,7 +827,7 @@ func (queue *Queue) layoutRow(gtx layout.Context, e *env.Env, entry queueEntry) 
 	if item.drag.active {
 		alpha = .45
 	}
-	opacity := paint.PushOpacity(gtx.Ops, alpha)
+	opacity := look.PushOpacity(gtx.Ops, alpha)
 	lean := item.wash.Lean(gtx)
 	leanOffset := op.Offset(image.Pt(lean, 0)).Push(gtx.Ops)
 	dims := item.click.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
@@ -787,11 +870,7 @@ func (queue *Queue) layoutRow(gtx layout.Context, e *env.Env, entry queueEntry) 
 					item.remove.Small = true
 					dims := item.removeGlyph.Layout(gtx, e.Th, &item.remove, look.Icon.Remove)
 					if item.remove.Clicked(gtx) && !item.removing {
-						item.removing = true
-						item.removal.Duration = e.Th.Motion.HubUnfold
-						item.removal.Ease = e.Th.EaseClose
-						item.removal.Set(gtx, 1)
-						item.removal.Set(gtx, 0)
+						queue.doom(gtx, e, item)
 					}
 					return dims
 				}
@@ -849,7 +928,7 @@ func (queue *Queue) layoutLead(gtx layout.Context, e *env.Env, item *queueRowSta
 		grip = 1
 	}
 	if grip < 1 {
-		alpha := paint.PushOpacity(gtx.Ops, 1-grip)
+		alpha := look.PushOpacity(gtx.Ops, 1-grip)
 		numeral := gtx
 		numeral.Constraints.Min = image.Point{}
 		record := op.Record(gtx.Ops)
@@ -954,7 +1033,7 @@ func (drag *queueDrag) input(gtx layout.Context, size image.Point) {
 func drawQueueDragPreview(gtx layout.Context, e *env.Env, track model.Track, size, offset image.Point) {
 	record := op.Record(gtx.Ops)
 	move := op.Offset(offset).Push(gtx.Ops)
-	opacity := paint.PushOpacity(gtx.Ops, .94)
+	opacity := look.PushOpacity(gtx.Ops, .94)
 	look.FillPart(gtx, e.Th, image.Rectangle{Max: size}, gtx.Dp(queueRowCut), e.Th.Spec().Corner.Row, e.Th.Planes().Pane)
 	gtx = gtx.Disabled()
 	gtx.Constraints = layout.Exact(size)
@@ -988,8 +1067,6 @@ func (queue *Queue) saveAsPlaylist(e *env.Env, snapshot state.State) {
 			}
 			return
 		}
-		for _, track := range snapshot.Queue.Items {
-			act.AddToPlaylist(e, string(id), track)
-		}
+		act.AddAllToPlaylist(e, string(id), snapshot.Queue.Items)
 	})
 }

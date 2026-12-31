@@ -358,6 +358,14 @@ func (q *Queue) removeUnavailable(index int) {
 	if index < 0 || index >= len(q.state.items) {
 		return
 	}
+	if index != q.state.current {
+		q.forgetShuffledLocked(q.state.items[index:index+1], index < q.state.current)
+	} else if q.state.shuffleOrig != nil {
+		// the playing song itself is gone: its own entry goes
+		if at := q.shuffleCurrentLocked(); at >= 0 && at < len(q.state.shuffleOrig) && q.state.shuffleOrig[at].VideoID == q.state.items[index].VideoID {
+			q.state.shuffleOrig = slices.Delete(q.state.shuffleOrig, at, at+1)
+		}
+	}
 	q.state.items = append(q.state.items[:index], q.state.items[index+1:]...)
 	if index < q.state.current {
 		q.state.current--
@@ -452,6 +460,7 @@ func (q *Queue) prime(ctx context.Context, generation uint64) {
 			q.mu.Unlock()
 			return
 		}
+		q.forgetShuffledLocked(q.state.items[index:index+1], false)
 		q.state.items = append(q.state.items[:index], q.state.items[index+1:]...)
 		q.mu.Unlock()
 		q.changed()
@@ -649,8 +658,8 @@ func (q *Queue) fillContinuation(ctx context.Context, generation uint64, token s
 				}
 			}
 			at := manualBoundary(q.state.items, q.state.current, false)
-			q.state.items = slices.Insert(q.state.items, at, items...)
 			q.insertShuffleManualLocked(items, false)
+			q.state.items = slices.Insert(q.state.items, at, items...)
 		} else {
 			if q.state.shuffleOrig != nil {
 				q.state.shuffleOrig = append(q.state.shuffleOrig, cloneTracks(items)...)

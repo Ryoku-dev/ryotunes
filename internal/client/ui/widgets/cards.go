@@ -3,13 +3,14 @@ package widgets
 import (
 	"image"
 	"image/color"
+	"math"
+	"time"
 
 	"gioui.org/io/event"
 	"gioui.org/io/pointer"
 	"gioui.org/layout"
 	"gioui.org/op"
 	"gioui.org/op/clip"
-	"gioui.org/op/paint"
 	"gioui.org/unit"
 
 	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/kit"
@@ -149,6 +150,15 @@ func cardSize(e *env.Env) unit.Dp {
 	}
 }
 
+// CardRise is how far a card lifts above its box under the pointer. Whatever
+// clips a card has to leave that much room over it.
+func CardRise(gtx layout.Context, th *look.Theme) int {
+	if !th.Engraved() {
+		return 0
+	}
+	return int(math.Ceil(float64(th.Spec().Size.Lift * gtx.Metric.PxPerDp)))
+}
+
 func (c *Card) process(gtx layout.Context, e *env.Env, item model.BrowseItem) {
 	if c.play.Clicked(gtx) {
 		playBrowseItem(e, item)
@@ -184,7 +194,7 @@ func (c *Card) playPlate(gtx layout.Context, e *env.Env, reveal float32) layout.
 	hover, press := c.playWash.Update(gtx, e.Th, hot, c.play.Pressed() || c.PlayPreview == kit.StatePressed)
 	pixels := gtx.Dp(40)
 	gtx.Constraints = layout.Exact(image.Pt(pixels, pixels))
-	opacity := paint.PushOpacity(gtx.Ops, reveal)
+	opacity := look.PushOpacity(gtx.Ops, reveal)
 	dims := c.play.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 		return playPlateLayout(gtx, e.Th, pixels, hover, press, 20)
 	})
@@ -249,17 +259,25 @@ func (c *Card) Layout(gtx layout.Context, e *env.Env, item model.BrowseItem, wid
 		}
 		return layout.Dimensions{Size: size}
 	}
-	dims := c.click.Layout(cardGTX, func(gtx layout.Context) layout.Dimensions {
+	// the click clips what it wraps, so it reaches up by the lift
+	rise := CardRise(gtx, e.Th)
+	reach := op.Offset(image.Pt(0, -rise)).Push(gtx.Ops)
+	c.click.Layout(cardGTX, func(gtx layout.Context) layout.Dimensions {
+		defer op.Offset(image.Pt(0, rise)).Push(gtx.Ops).Pop()
 		if !e.Th.Engraved() {
-			return body(gtx)
+			body(gtx)
+		} else {
+			// Lithic's card lifts under the pointer, its edge lit where the pointer is
+			c.lift.Layout(gtx, e.Th.Theme, hot, pressed, color.NRGBA{}, func(gtx layout.Context, _ float32) layout.Dimensions {
+				return body(gtx)
+			})
 		}
-		// Lithic's card lifts under the pointer, its edge lit where the pointer is
-		return c.lift.Layout(gtx, e.Th.Theme, hot, pressed, color.NRGBA{}, func(gtx layout.Context, _ float32) layout.Dimensions {
-			return body(gtx)
-		})
+		return layout.Dimensions{Size: image.Pt(size.X, size.Y+rise)}
 	})
+	reach.Pop()
+	dims := layout.Dimensions{Size: size}
 	pass := pointer.PassOp{}.Push(gtx.Ops)
-	area := clip.Rect(image.Rectangle{Max: dims.Size}).Push(gtx.Ops)
+	area := clip.Rect(image.Rectangle{Min: image.Pt(0, -rise), Max: dims.Size}).Push(gtx.Ops)
 	event.Op(gtx.Ops, &c.contextTag)
 	area.Pop()
 	pass.Pop()
@@ -358,7 +376,10 @@ func (s *Shelf) Layout(gtx layout.Context, e *env.Env, title string, items []mod
 	steps := footprint > viewport
 	return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions { return s.header(gtx, e, title, more, steps) }),
-		layout.Rigid(layout.Spacer{Height: unit.Dp(13)}.Layout),
+		// the scroller clips, so the room for a card's lift is inside it
+		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+			return layout.Dimensions{Size: image.Pt(0, gtx.Dp(13)-CardRise(gtx, e.Th))}
+		}),
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 			scrollGTX := gtx
 			scrollGTX.Constraints.Min.X = viewport + 2*padding
@@ -372,7 +393,12 @@ func (s *Shelf) Layout(gtx layout.Context, e *env.Env, title string, items []mod
 				if index+1 < len(items) {
 					children = append(children, layout.Rigid(cardPlateGap))
 				}
-				return layout.Flex{Axis: layout.Horizontal}.Layout(gtx, children...)
+				rise := CardRise(gtx, e.Th)
+				down := op.Offset(image.Pt(0, rise)).Push(gtx.Ops)
+				card := layout.Flex{Axis: layout.Horizontal}.Layout(gtx, children...)
+				down.Pop()
+				card.Size.Y += rise
+				return card
 			})
 			offset.Pop()
 			dims.Size.X = viewport
@@ -383,19 +409,30 @@ func (s *Shelf) Layout(gtx layout.Context, e *env.Env, title string, items []mod
 
 // Grid is a retained wrapping card grid virtualised one row at a time.
 type Grid struct {
-	cards map[string]*Card
+	cards, older map[string]*Card
+	frame        time.Time
 }
 
-func (g *Grid) card(item model.BrowseItem) *Card {
-	if g.cards == nil {
-		g.cards = make(map[string]*Card)
+// gridCards is how many cards a generation holds, well over what a screen shows.
+const gridCards = 256
+
+// card is the item's click, hover and art state. A generation ends only between
+// frames, so a card drawn in the last one is still the same however many the
+// screen shows.
+func (g *Grid) card(item model.BrowseItem, frame time.Time) *Card {
+	if g.cards == nil || frame != g.frame && len(g.cards) >= gridCards {
+		g.older, g.cards = g.cards, make(map[string]*Card, gridCards)
 	}
+	g.frame = frame
 	key := browseKey(item)
-	card := g.cards[key]
+	if card := g.cards[key]; card != nil {
+		return card
+	}
+	card := g.older[key]
 	if card == nil {
 		card = new(Card)
-		g.cards[key] = card
 	}
+	g.cards[key] = card
 	return card
 }
 
@@ -406,12 +443,13 @@ func gridColumns(width, gap, minWidth int) int {
 	return max(1, (width+gap)/(minWidth+gap))
 }
 
-// Rows returns the number of virtual rows required at the supplied logical dp width.
-func (g *Grid) Rows(width int, count int) int {
+// Rows returns the number of virtual rows for a width in pixels, counting
+// columns as Row does.
+func (g *Grid) Rows(gtx layout.Context, width, count int) int {
 	if count <= 0 {
 		return 0
 	}
-	columns := gridColumns(width, 21, 160)
+	columns := gridColumns(width, gtx.Dp(21), gtx.Dp(160))
 	return (count + columns - 1) / columns
 }
 
@@ -432,7 +470,7 @@ func (g *Grid) Row(gtx layout.Context, e *env.Env, items []model.BrowseItem, row
 	for index := start; index < end; index++ {
 		item := items[index]
 		children = append(children, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-			return g.card(item).Layout(gtx, e, item, gtx.Metric.PxToDp(width))
+			return g.card(item, gtx.Now).Layout(gtx, e, item, gtx.Metric.PxToDp(width))
 		}))
 		if index+1 < end {
 			children = append(children, layout.Rigid(cardPlateGap))
@@ -518,7 +556,7 @@ func (q *QuickTile) Layout(gtx layout.Context, e *env.Env, item model.BrowseItem
 			children = append(children,
 				layout.Rigid(layout.Spacer{Width: unit.Dp(12)}.Layout),
 				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-					opacity := paint.PushOpacity(gtx.Ops, hover)
+					opacity := look.PushOpacity(gtx.Ops, hover)
 					playHover, playPress := q.playWash.Update(gtx, e.Th, q.play.Hovered(), q.play.Pressed())
 					dims := q.play.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 						pixels := gtx.Dp(32)

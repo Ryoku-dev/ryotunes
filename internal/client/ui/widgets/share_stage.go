@@ -141,7 +141,7 @@ func (c *liveCard) draw(gtx layout.Context, e *env.Env, rect image.Rectangle, ca
 	shape := clip.Outline{Path: look.PartPath(gtx, th, rect, gtx.Dp(th.Cut.Large), spec.Corner.Card)}.Op().Push(gtx.Ops)
 	c.lay(gtx, c.on, rect)
 	if fade := c.fade.Value(gtx); fade > .01 && c.sizes[1-c.on].X > 0 {
-		layer := paint.PushOpacity(gtx.Ops, min(fade, 1))
+		layer := look.PushOpacity(gtx.Ops, min(fade, 1))
 		c.lay(gtx, 1-c.on, rect)
 		layer.Pop()
 	}

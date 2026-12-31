@@ -34,3 +34,15 @@ func TestPlaylistOrigin(t *testing.T) {
 		t.Fatal(p.playlistItems)
 	}
 }
+
+// The skeleton is for liked songs not read yet, not for every reload of none.
+func TestOnlyTheFirstLoadOfLikedSongsShowsASkeleton(t *testing.T) {
+	p := Page{likedID: "LM", likedLoading: true}
+	if !p.firstLikedLoad() {
+		t.Fatal("no skeleton while the songs are first read")
+	}
+	p.likedAnswered = "LM"
+	if p.firstLikedLoad() {
+		t.Fatal("skeleton again on a reload of an empty list")
+	}
+}

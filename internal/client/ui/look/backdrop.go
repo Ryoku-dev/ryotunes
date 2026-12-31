@@ -138,7 +138,7 @@ func (layer *backdropLayer) paint(gtx layout.Context, bounds image.Rectangle, op
 	if !layer.toned || opacity <= 0 {
 		return
 	}
-	alpha := paint.PushOpacity(gtx.Ops, opacity)
+	alpha := PushOpacity(gtx.Ops, opacity)
 	offset := op.Offset(bounds.Min).Push(gtx.Ops)
 	widget.Image{Src: layer.op, Fit: widget.Cover, Position: layout.Center}.Layout(exactArtContext(gtx, bounds.Size()))
 	offset.Pop()

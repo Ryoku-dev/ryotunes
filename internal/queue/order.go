@@ -86,20 +86,80 @@ func (q *Queue) prepareManualLocked(items []model.Track, from *model.QueueContex
 
 func (q *Queue) removeUpcomingDuplicatesLocked(seen map[string]bool, prevent bool) {
 	// Radio suggestions move into the manual block even when manual repeats are allowed.
+	var removed []model.Track
 	for i := len(q.state.items) - 1; i > q.state.current; i-- {
 		item := q.state.items[i]
 		if !seen[item.VideoID] || !(item.Autoplay || prevent && (item.Queued || item.QueuedEnd)) {
 			continue
 		}
 		q.state.items = slices.Delete(q.state.items, i, i+1)
-		for j := len(q.state.shuffleOrig) - 1; j >= 0; j-- {
-			orig := q.state.shuffleOrig[j]
-			if orig.VideoID == item.VideoID && orig.Autoplay == item.Autoplay && orig.Queued == item.Queued && orig.QueuedEnd == item.QueuedEnd {
-				q.state.shuffleOrig = slices.Delete(q.state.shuffleOrig, j, j+1)
-				break
-			}
+		removed = append(removed, item)
+	}
+	// once for them all, and only rows after the playing one have left
+	q.forgetShuffledLocked(removed, false)
+}
+
+// forgetShuffledLocked takes rows about to leave the queue out of the unshuffled
+// order too, or turning shuffle off would bring them back. Call it while the
+// queue still holds them; past says they stand before the playing song. The
+// playing song's entry is never taken: a copy of it is not it. Of several
+// copies, one of the same kind goes first, from the side the row stood on.
+// One walk per pass: a clear can take most of a very long queue.
+func (q *Queue) forgetShuffledLocked(rows []model.Track, past bool) {
+	if q.state.shuffleOrig == nil || len(rows) == 0 {
+		return
+	}
+	orig := q.state.shuffleOrig
+	current := len(orig) // past the last row nothing plays, so nothing is protected
+	if q.state.current < len(q.state.items) {
+		current = q.shuffleCurrentLocked()
+	}
+	order := make([]int, 0, len(orig))
+	for i := current + 1; i < len(orig); i++ {
+		order = append(order, i)
+	}
+	ahead := len(order)
+	for i := min(current, len(orig)) - 1; i >= 0; i-- {
+		order = append(order, i)
+	}
+	if past {
+		order = append(order[ahead:], order[:ahead]...)
+	}
+	type kind struct {
+		id                          string
+		autoplay, queued, queuedEnd bool
+	}
+	of := func(item model.Track) kind { return kind{item.VideoID, item.Autoplay, item.Queued, item.QueuedEnd} }
+	wanted := make(map[kind]int, len(rows))
+	for _, row := range rows {
+		wanted[of(row)]++
+	}
+	taken := make([]bool, len(orig))
+	for _, i := range order {
+		if key := of(orig[i]); wanted[key] > 0 {
+			wanted[key]--
+			taken[i] = true
 		}
 	}
+	// a drag can change a row's kind without the unshuffled order knowing
+	left := make(map[string]int)
+	for key, count := range wanted {
+		left[key.id] += count
+	}
+	for _, i := range order {
+		if id := orig[i].VideoID; !taken[i] && left[id] > 0 {
+			left[id]--
+			taken[i] = true
+		}
+	}
+	kept := orig[:0]
+	for i, item := range orig {
+		if !taken[i] {
+			kept = append(kept, item)
+		}
+	}
+	clear(orig[len(kept):])
+	q.state.shuffleOrig = kept
 }
 
 func (q *Queue) insertShuffleManualLocked(items []model.Track, next bool) {
@@ -148,10 +208,18 @@ func (q *Queue) shuffleUpcomingLocked() {
 
 func (q *Queue) shuffleCurrentLocked() int {
 	orig := q.state.shuffleOrig
+	// a dropped local file can leave the playhead past the last row
+	if q.state.current < 0 || q.state.current >= len(q.state.items) {
+		return min(q.state.current, len(orig)-1)
+	}
 	playing := q.state.items[q.state.current]
 	index := slices.IndexFunc(orig, func(item model.Track) bool {
 		return item.VideoID == playing.VideoID && item.Autoplay == playing.Autoplay && item.Queued == playing.Queued && item.QueuedEnd == playing.QueuedEnd
 	})
+	if index < 0 {
+		// a drag changed its kind since shuffle was turned on
+		index = slices.IndexFunc(orig, func(item model.Track) bool { return item.VideoID == playing.VideoID })
+	}
 	if index < 0 {
 		return min(q.state.current, len(orig)-1)
 	}
@@ -162,7 +230,7 @@ func (q *Queue) unshuffleLocked() {
 	orig := q.state.shuffleOrig
 	index := q.shuffleCurrentLocked()
 	heard := make(map[string]struct{}, q.state.current+1)
-	for _, item := range q.state.items[:q.state.current+1] {
+	for _, item := range q.state.items[:min(q.state.current+1, len(q.state.items))] {
 		heard[item.VideoID] = struct{}{}
 	}
 	items := cloneTracks(orig)

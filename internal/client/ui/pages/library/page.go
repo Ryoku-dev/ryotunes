@@ -87,6 +87,8 @@ type Page struct {
 
 	loaded          bool
 	loading         bool
+	likedLoading    bool
+	likedAnswered   string // the liked list last read, so a reload of an empty one stays put
 	localLoaded     bool
 	localLoading    bool
 	rescanRequested bool
@@ -134,9 +136,18 @@ func (p *Page) FocusFilter(gtx layout.Context) {
 	p.filter.Focus(gtx)
 }
 
+// firstLikedLoad reports liked songs on their way that have not been read yet.
+func (p *Page) firstLikedLoad() bool {
+	return p.likedLoading && len(p.liked) == 0 && p.likedAnswered != p.likedID
+}
+
 // Refresh reloads all provider library collections.
 func (p *Page) Refresh(e *env.Env) {
 	state := e.Store.Snapshot()
+	if state.ChangedLibraryID == "" && state.LibraryRevision != p.libraryRev {
+		// perhaps another account or server, whose liked list has the same id
+		p.likedAnswered = ""
+	}
 	p.loaded = true
 	p.loading = true
 	p.listed = false
@@ -178,6 +189,7 @@ func (p *Page) Refresh(e *env.Env) {
 		}
 		p.finishRequest(err)
 	})
+	p.likedLoading = p.likedID != ""
 	if p.likedID == "" {
 		p.liked, p.likedTotal = nil, 0
 		p.rebuildPlaylists()
@@ -187,8 +199,10 @@ func (p *Page) Refresh(e *env.Env) {
 			if req != p.request {
 				return
 			}
+			p.likedLoading = false
 			if err == nil {
 				p.liked, p.likedTotal = page.Items, 0
+				p.likedAnswered = p.likedID
 				if p.likedID == model.SubsonicLikedPlaylistID && page.Total != nil {
 					p.likedTotal = *page.Total
 				}
@@ -626,7 +640,7 @@ func (p *Page) elementCount(gtx layout.Context, e *env.Env) int {
 		if len(p.filteredCards) == 0 {
 			return 3
 		}
-		return 2 + p.playlistsGrid.Rows(inner, len(p.filteredCards))
+		return 2 + p.playlistsGrid.Rows(gtx, inner, len(p.filteredCards))
 	case 1:
 		if len(p.filteredTracks) == 0 {
 			return 3
@@ -636,14 +650,14 @@ func (p *Page) elementCount(gtx layout.Context, e *env.Env) int {
 		if len(p.filteredCards) == 0 {
 			return 3
 		}
-		return 2 + p.albumsGrid.Rows(inner, len(p.filteredCards))
+		return 2 + p.albumsGrid.Rows(gtx, inner, len(p.filteredCards))
 	case 3:
 		if len(p.filteredCards) == 0 {
 			return 3
 		}
-		return 2 + p.artistsGrid.Rows(inner, len(p.filteredCards))
+		return 2 + p.artistsGrid.Rows(gtx, inner, len(p.filteredCards))
 	default:
-		return 2 + p.localElementCount(inner)
+		return 2 + p.localElementCount(gtx, inner)
 	}
 }
 
@@ -670,9 +684,10 @@ func (p *Page) layoutGridElement(gtx layout.Context, e *env.Env, grid *widgets.G
 		}
 		return widgets.EmptyState(e, look.Icon.Library, p.emptyTitle(e), body)(gtx)
 	}
-	bottom := unit.Dp(0)
+	// a card's click area reaches up by its lift, so rows must not touch
+	bottom := gtx.Metric.PxToDp(widgets.CardRise(gtx, e.Th))
 	inner := max(1, gtx.Constraints.Max.X-2*gtx.Dp(look.ContentInset(e.Th.Class)))
-	if index+1 == grid.Rows(inner, len(items)) {
+	if index+1 == grid.Rows(gtx, inner, len(items)) {
 		bottom = 34
 	}
 	return p.inset(e, 0, bottom, func(gtx layout.Context) layout.Dimensions { return grid.Row(gtx, e, items, index) })(gtx)
@@ -680,6 +695,9 @@ func (p *Page) layoutGridElement(gtx layout.Context, e *env.Env, grid *widgets.G
 
 func (p *Page) layoutTrackElement(gtx layout.Context, e *env.Env, items []model.Track, indices []int, sourceID, sourceName string, table *widgets.TrackTable, index int) layout.Dimensions {
 	if len(items) == 0 {
+		if p.selected == 1 && p.firstLikedLoad() {
+			return p.inset(e, 13, 34, widgets.Skeleton(e, widgets.LoadingTable))(gtx)
+		}
 		body := i18n.T("Like a song and it will appear here.")
 		if strings.TrimSpace(p.filter.Text()) != "" {
 			body = i18n.T("Clear the filter to see every song.")
@@ -713,7 +731,7 @@ func (p *Page) trackSource() []model.Track {
 	return p.liked
 }
 
-func (p *Page) localElementCount(inner int) int {
+func (p *Page) localElementCount(gtx layout.Context, inner int) int {
 	if p.localLoading && len(p.local.Folders)+len(p.local.Songs) == 0 || p.localError != "" && len(p.local.Folders)+len(p.local.Songs) == 0 {
 		return 1
 	}
@@ -728,7 +746,7 @@ func (p *Page) localElementCount(inner int) int {
 	}
 	count := 1 + folderRows + trackRows
 	if len(p.filteredCards) > 0 {
-		count += 1 + p.playlistsGrid.Rows(inner, len(p.filteredCards))
+		count += 1 + p.playlistsGrid.Rows(gtx, inner, len(p.filteredCards))
 	}
 	return count
 }
@@ -782,7 +800,7 @@ func (p *Page) layoutLocalElement(gtx layout.Context, e *env.Env, index int) lay
 		}
 		index--
 		inner := max(1, gtx.Constraints.Max.X-2*gtx.Dp(look.ContentInset(e.Th.Class)))
-		rows := p.playlistsGrid.Rows(inner, len(p.filteredCards))
+		rows := p.playlistsGrid.Rows(gtx, inner, len(p.filteredCards))
 		if index < rows {
 			return p.layoutGridElement(gtx, e, &p.playlistsGrid, p.filteredCards, index)
 		}

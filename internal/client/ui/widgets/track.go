@@ -649,7 +649,7 @@ func (t *TrackTable) titleCell(gtx layout.Context, e *env.Env, row *trackRow, tr
 				inline = append(inline,
 					layout.Rigid(layout.Spacer{Width: gap}.Layout),
 					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-						opacity := paint.PushOpacity(gtx.Ops, likeAlpha)
+						opacity := look.PushOpacity(gtx.Ops, likeAlpha)
 						dims := row.like.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 							likedInk := e.Th.Accent.Ink
 							return row.fill.Layout(gtx, e.Th, liked,

@@ -31,7 +31,7 @@ func TestGridRows(t *testing.T) {
 		{1_000, 11, 3},
 	}
 	for _, test := range cases {
-		if got := grid.Rows(test.width, test.count); got != test.want {
+		if got := grid.Rows(layout.Context{Metric: unit.Metric{PxPerDp: 1, PxPerSp: 1}}, test.width, test.count); got != test.want {
 			t.Errorf("Rows(%d, %d) = %d, want %d", test.width, test.count, got, test.want)
 		}
 	}

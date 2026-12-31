@@ -2,6 +2,7 @@ package look
 
 import (
 	"image"
+	"image/color"
 	"math"
 	"time"
 
@@ -45,15 +46,24 @@ func artRadius(gtx layout.Context, th *Theme, size image.Point) int {
 	return int(min(float32(gtx.Dp(unit.Dp(corner))), least*artRadiusShare) + .5)
 }
 
+func keptCut(b image.Rectangle, at [4]int) clip.PathSpec {
+	type key struct {
+		b  image.Rectangle
+		at [4]int
+	}
+	return Keep(key{b, at}, func(o *op.Ops) clip.PathSpec { return kit.CutPath(o, b, at[0], at[1], at[2], at[3]) })
+}
+
 func artPath(gtx layout.Context, th *Theme, size image.Point, shape Shape) clip.PathSpec {
 	bounds := image.Rectangle{Max: size}
 	round := !th.Engraved()
 	if shape.Octagon {
 		if round {
-			return clip.Ellipse(squareIn(bounds)).Path(gtx.Ops)
+			e := clip.Ellipse(squareIn(bounds))
+			return Keep(e, e.Path)
 		}
 		cut := int(math.Round(float64(min(size.X, size.Y)) * .293))
-		return kit.CutPath(gtx.Ops, bounds, cut, cut, cut, cut)
+		return keptCut(bounds, [4]int{cut, cut, cut, cut})
 	}
 	corners := shape.Corners
 	if corners == ([4]bool{}) {
@@ -75,9 +85,10 @@ func artPath(gtx layout.Context, th *Theme, size image.Point, shape Shape) clip.
 		}
 	}
 	if round {
-		return clip.RRect{Rect: bounds, NW: at[0], NE: at[1], SE: at[2], SW: at[3]}.Path(gtx.Ops)
+		rr := clip.RRect{Rect: bounds, NW: at[0], NE: at[1], SE: at[2], SW: at[3]}
+		return Keep(rr, rr.Path)
 	}
-	return kit.CutPath(gtx.Ops, bounds, at[0], at[1], at[2], at[3])
+	return keptCut(bounds, at)
 }
 
 // squareIn is the largest square centred in bounds.
@@ -99,7 +110,7 @@ func drawArtPlaceholder(gtx layout.Context, th *Theme, size image.Point, shape S
 	mask := clip.Outline{Path: path}.Op().Push(gtx.Ops)
 	if th.Engraved() {
 		paint.FillShape(gtx.Ops, th.R.Stone3, clip.Rect(bounds).Op())
-		kit.Hatch(gtx.Ops, path, bounds, max(1, gtx.Dp(8)), max(1, gtx.Dp(1)), palette.WithAlpha(th.R.Fg3, .45))
+		hatch(gtx.Ops, path, size, max(1, gtx.Dp(8)), max(1, gtx.Dp(1)), palette.WithAlpha(th.R.Fg3, .45))
 	} else {
 		paint.FillShape(gtx.Ops, th.R.Field, clip.Rect(bounds).Op())
 		icon, side := Icon.Album, min(size.X, size.Y)
@@ -113,6 +124,29 @@ func drawArtPlaceholder(gtx layout.Context, th *Theme, size image.Point, shape S
 	}
 	mask.Pop()
 	return layout.Dimensions{Size: size}
+}
+
+// hatch is kit.Hatch with every line in one kept path. The kit records each line
+// into the frame, so Gio outlined them all again for every uncovered plate.
+func hatch(ops *op.Ops, area clip.PathSpec, size image.Point, spacing, width int, ink color.NRGBA) {
+	if size.X <= 0 || size.Y <= 0 {
+		return
+	}
+	type key struct {
+		size    image.Point
+		spacing int
+	}
+	lines := Keep(key{size, spacing}, func(o *op.Ops) clip.PathSpec {
+		var path clip.Path
+		path.Begin(o)
+		for x := -size.Y; x <= size.X; x += spacing {
+			path.MoveTo(f32.Pt(float32(x), float32(size.Y)))
+			path.LineTo(f32.Pt(float32(x+size.Y), 0))
+		}
+		return path.End()
+	})
+	defer clip.Outline{Path: area}.Op().Push(ops).Pop()
+	paint.FillShape(ops, ink, clip.Stroke{Path: lines, Width: float32(width)}.Op())
 }
 
 // Art draws a centre-cropped cached cover, or a quiet plate while it is on its way.
@@ -191,7 +225,7 @@ func (a *ArtView) Layout(gtx layout.Context, th *Theme, cache *art.Cache, url st
 	var dimensions layout.Dimensions
 	if a.reveal && !th.Engraved() {
 		Art(gtx, th, cache, a.previous, size, shape)
-		incoming := paint.PushOpacity(gtx.Ops, progress)
+		incoming := PushOpacity(gtx.Ops, progress)
 		dimensions = Art(gtx, th, cache, a.current, size, shape)
 		incoming.Pop()
 	} else if a.reveal {
@@ -213,7 +247,7 @@ func (a *ArtView) Layout(gtx layout.Context, th *Theme, cache *art.Cache, url st
 		}
 	} else {
 		drawArtPlaceholder(gtx, th, size, shape)
-		incoming := paint.PushOpacity(gtx.Ops, progress)
+		incoming := PushOpacity(gtx.Ops, progress)
 		dimensions = Art(gtx, th, cache, a.current, size, shape)
 		incoming.Pop()
 	}

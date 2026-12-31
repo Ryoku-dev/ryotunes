@@ -18,7 +18,7 @@ import (
 
 // contentWidgets returns the selected tab's rows, and whether its only row is
 // a page state that owns its spacing.
-func (p *page) contentWidgets(e *env.Env, width int) ([]layout.Widget, bool) {
+func (p *page) contentWidgets(gtx layout.Context, e *env.Env, width int) ([]layout.Widget, bool) {
 	if p.query == "" {
 		return []layout.Widget{widgets.EmptyState(e, look.Icon.Search, i18n.T("Search Ryotunes"), i18n.T("Use the search field above for a song, album, artist, or playlist."))}, true
 	}
@@ -36,7 +36,7 @@ func (p *page) contentWidgets(e *env.Env, width int) ([]layout.Widget, bool) {
 	case 1:
 		return p.trackWidgets(e)
 	default:
-		return p.cardWidgets(e, p.selected-2, width)
+		return p.cardWidgets(gtx, e, p.selected-2, width)
 	}
 }
 
@@ -168,7 +168,7 @@ func (p *page) trackWidgets(e *env.Env) ([]layout.Widget, bool) {
 	return children, false
 }
 
-func (p *page) cardWidgets(e *env.Env, index, width int) ([]layout.Widget, bool) {
+func (p *page) cardWidgets(gtx layout.Context, e *env.Env, index, width int) ([]layout.Widget, bool) {
 	if index < 0 || index >= len(p.cards) {
 		return nil, false
 	}
@@ -181,7 +181,7 @@ func (p *page) cardWidgets(e *env.Env, index, width int) ([]layout.Widget, bool)
 	case len(state.items) == 0:
 		return []layout.Widget{noResults(e, p.query, p.provider)}, true
 	}
-	rows := state.grid.Rows(width, len(state.items))
+	rows := state.grid.Rows(gtx, width, len(state.items))
 	children := make([]layout.Widget, 0, rows+1)
 	for row := range rows {
 		row := row

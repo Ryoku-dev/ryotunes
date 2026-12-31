@@ -226,7 +226,23 @@ func (geometry *svgGeometry) add(operation svgOperation) {
 	}
 }
 
-func buildSVGPath(ops *op.Ops, data string, source f32.Point, size image.Point) (clip.PathSpec, svgGeometry, error) {
+func buildSVGPath(data string, source f32.Point, size image.Point) (clip.PathSpec, svgGeometry, error) {
+	geometry, err := cachedSVGPath(data)
+	if err != nil {
+		return clip.PathSpec{}, geometry, err
+	}
+	type key struct {
+		data   string
+		source f32.Point
+		size   image.Point
+	}
+	return Keep(key{data, source, size}, func(o *op.Ops) clip.PathSpec {
+		spec, _, _ := recordSVGPath(o, data, source, size)
+		return spec
+	}), geometry, nil
+}
+
+func recordSVGPath(ops *op.Ops, data string, source f32.Point, size image.Point) (clip.PathSpec, svgGeometry, error) {
 	geometry, err := cachedSVGPath(data)
 	if err != nil {
 		return clip.PathSpec{}, geometry, err

@@ -75,6 +75,33 @@ type Sidebar struct {
 	loadedSignedIn        bool
 	libraryRev            uint64
 	request               uint64
+
+	// listed is collections' last answer, listedFrom what it was made from
+	listed       []sidebarCollection
+	listedFrom   sidebarListKey
+	playlistsRev uint64
+}
+
+// sidebarListKey is everything the collections are made from; built tells a
+// made list from the zero value.
+type sidebarListKey struct {
+	built                      bool
+	provider                   model.Provider
+	personal, playlists, folds uint64
+}
+
+// sidebarFolds counts folders opened and closed. It is not a field: the docked
+// and drawer sidebars share which are open.
+var sidebarFolds uint64
+
+// listedCollections is collections, made again only when its sources change: it
+// is asked for on every frame and walks every playlist.
+func (sidebar *Sidebar) listedCollections(snapshot state.State) []sidebarCollection {
+	key := sidebarListKey{true, snapshot.Provider, snapshot.PersonalRevision, sidebar.playlistsRev, sidebarFolds}
+	if key != sidebar.listedFrom {
+		sidebar.listed, sidebar.listedFrom = sidebar.collections(snapshot), key
+	}
+	return sidebar.listed
 }
 
 // sidebarLoadFailed is the notice for a library that did not load.
@@ -127,6 +154,7 @@ func (sidebar *Sidebar) refresh(e *env.Env, snapshot state.State) {
 	if !signedIn {
 		// signed out there is no library to load, and Home already offers sign in
 		sidebar.playlists = sidebar.playlists[:0]
+		sidebar.playlistsRev++
 		sidebar.likedCount = 0
 		return
 	}
@@ -151,6 +179,7 @@ func (sidebar *Sidebar) refresh(e *env.Env, snapshot state.State) {
 		}
 		if err == nil {
 			sidebar.playlists = append(sidebar.playlists[:0], items...)
+			sidebar.playlistsRev++
 			for _, item := range items {
 				if !widgets.IsLikedCollection(item, snapshot.Provider) || !sameLikedCollection(item.ID, likedID) {
 					continue

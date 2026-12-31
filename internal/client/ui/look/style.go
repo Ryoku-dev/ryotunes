@@ -6,6 +6,7 @@ import (
 	"strconv"
 
 	"gioui.org/layout"
+	"gioui.org/op"
 	"gioui.org/op/clip"
 	"gioui.org/op/paint"
 	"gioui.org/unit"
@@ -137,11 +138,16 @@ func Ordinal(th *Theme, n, of int) string {
 // in dp); Lithic cuts the corners by cut pixels.
 func PartPath(gtx layout.Context, th *Theme, bounds image.Rectangle, cut int, corner float32) clip.PathSpec {
 	if th.Engraved() {
-		return kit.CutPath(gtx.Ops, bounds, cut, cut, cut, cut)
+		type key struct {
+			b   image.Rectangle
+			cut int
+		}
+		return Keep(key{bounds, cut}, func(o *op.Ops) clip.PathSpec { return kit.CutPath(o, bounds, cut, cut, cut, cut) })
 	}
 	scale := max(gtx.Metric.PxPerDp, 1)
 	radius := design.Part(corner*scale, float32(bounds.Dx()), float32(bounds.Dy()))
-	return clip.UniformRRect(bounds, int(radius+.5)).Path(gtx.Ops)
+	rr := clip.UniformRRect(bounds, int(radius+.5))
+	return Keep(rr, rr.Path)
 }
 
 // FillPart is kit.FillPart, with Lithic's cut given in pixels.

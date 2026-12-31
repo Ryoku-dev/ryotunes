@@ -971,7 +971,7 @@ func blit(gtx layout.Context, img paint.ImageOp, rect image.Rectangle, opacity f
 	}
 	if opacity < 1 {
 		// each opacity is a layer of its own on the GPU
-		defer paint.PushOpacity(gtx.Ops, opacity).Pop()
+		defer PushOpacity(gtx.Ops, opacity).Pop()
 	}
 	stack := op.Offset(rect.Min).Push(gtx.Ops)
 	cell := gtx

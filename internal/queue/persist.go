@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"slices"
 	"strconv"
 	"time"
 
@@ -61,6 +62,8 @@ func (q *Queue) restore() {
 	}
 	if len(items) != rows {
 		q.lastBlobFP = "" // the saved rows no longer match: write them before a place
+		// or turning shuffle off would bring the dropped rows back
+		q.state.shuffleOrig = slices.DeleteFunc(q.state.shuffleOrig, func(item model.Track) bool { return item.VideoID == "" })
 	}
 	if current < 0 {
 		q.state.items, q.state.current, q.state.playedFrom = items, 0, 0

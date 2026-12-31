@@ -267,7 +267,7 @@ func (d *dial) Layout(gtx layout.Context, th *look.Theme, s *shareSong) layout.D
 		fade := min(max(edge+.6, 0), 1)
 		stack := op.Affine(f32.AffineId().Scale(f32.Point{}, f32.Pt(scale, scale)).Offset(f32.Pt(x, middle.Y))).Push(gtx.Ops)
 		if fade < 1 {
-			layer := paint.PushOpacity(gtx.Ops, fade)
+			layer := look.PushOpacity(gtx.Ops, fade)
 			d.disc(gtx, th, s, item, disc, near)
 			layer.Pop()
 		} else {

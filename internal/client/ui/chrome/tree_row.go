@@ -200,7 +200,8 @@ func node(gtx layout.Context, d float32, cx, cy int, ink color.NRGBA, fill bool,
 	}
 	half := d / 2
 	box := image.Rect(int(float32(cx)-half+.5), int(float32(cy)-half+.5), int(float32(cx)+half+.5), int(float32(cy)+half+.5))
-	paint.FillShape(gtx.Ops, ink, clip.Ellipse(box).Op(gtx.Ops))
+	dot := clip.Ellipse(box)
+	paint.FillShape(gtx.Ops, ink, clip.Outline{Path: look.Keep(dot, dot.Path)}.Op())
 	if fill {
 		return
 	}
@@ -208,7 +209,8 @@ func node(gtx layout.Context, d float32, cx, cy int, ink color.NRGBA, fill bool,
 	if inner.Empty() {
 		return
 	}
-	paint.FillShape(gtx.Ops, rest, clip.Ellipse(inner).Op(gtx.Ops))
+	hole := clip.Ellipse(inner)
+	paint.FillShape(gtx.Ops, rest, clip.Outline{Path: look.Keep(hole, hole.Path)}.Op())
 }
 
 // lerp moves from a to b by t, rounded.

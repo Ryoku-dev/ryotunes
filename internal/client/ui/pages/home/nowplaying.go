@@ -122,7 +122,7 @@ func (card *nowPlayingCard) Layout(gtx layout.Context, e *env.Env) layout.Dimens
 	}
 
 	area := clip.Rect(image.Rect(0, 0, full.Size.X, visibleHeight)).Push(gtx.Ops)
-	opacity := paint.PushOpacity(gtx.Ops, min(max(revealProgress, 0), 1))
+	opacity := look.PushOpacity(gtx.Ops, min(max(revealProgress, 0), 1))
 	rise := int(math.Round(float64(float32(gtx.Dp(8)) * (1 - revealProgress))))
 	offset := op.Offset(image.Pt(0, rise)).Push(gtx.Ops)
 	call.Add(gtx.Ops)

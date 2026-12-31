@@ -557,31 +557,30 @@ func (l *Lightfall) bloom(buf []float64, s *lightfallScene, bufs *lightfallBufs)
 	}
 }
 
-// blur1D is the shader's five-tap gaussian along one axis.
+// blur1D is the shader's five-tap gaussian along one axis. A tap that would
+// leave the field reads the centre instead. It runs for every pixel of every
+// level, so it walks the axis itself and works no position out by dividing.
 func blur1D(src, dst []float64, w, h int, horizontal bool) {
-	line := func(base int64, off int) int64 {
-		if horizontal {
-			c := int64(off)
-			if base/3%int64(w)+c < 0 || base/3%int64(w)+c >= int64(w) {
-				return base
-			}
-			return base + c*3
-		}
-		r := base/3/int64(w) + int64(off)
-		if r < 0 || r >= int64(h) {
-			return base
-		}
-		return base + int64(off)*int64(w)*3
+	length, lines, step, stride := w, h, 3, w*3
+	if !horizontal {
+		length, lines, step, stride = h, w, w*3, 3
 	}
-	for y := range h {
-		for x := range w {
-			base := int64((y*w + x) * 3)
+	for line := range lines {
+		for at := range length {
+			base := line*stride + at*step
+			tap := func(off int) int {
+				if n := at + off; n < 0 || n >= length {
+					return base
+				}
+				return base + off*step
+			}
+			p1, m1, p3, m3, p5, m5 := tap(1), tap(-1), tap(3), tap(-3), tap(5), tap(-5)
 			for ch := range 3 {
-				v := src[base+int64(ch)] * .181862
-				v += (src[line(base, 1)+int64(ch)] + src[line(base, -1)+int64(ch)]) * .284316
-				v += (src[line(base, 3)+int64(ch)] + src[line(base, -3)+int64(ch)]) * .106598
-				v += (src[line(base, 5)+int64(ch)] + src[line(base, -5)+int64(ch)]) * .018156
-				dst[base+int64(ch)] = v
+				v := src[base+ch] * .181862
+				v += (src[p1+ch] + src[m1+ch]) * .284316
+				v += (src[p3+ch] + src[m3+ch]) * .106598
+				v += (src[p5+ch] + src[m5+ch]) * .018156
+				dst[base+ch] = v
 			}
 		}
 	}

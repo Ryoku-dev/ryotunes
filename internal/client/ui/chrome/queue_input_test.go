@@ -350,3 +350,74 @@ func TestQueueDragScrollsToOffscreenSections(t *testing.T) {
 		t.Fatal("cancel retained preview")
 	}
 }
+
+// Removals are sent one at a time, each with the position the song has by then,
+// whether or not its row is still on screen, and no removed row's state sticks
+// to the next copy of the song.
+func TestRemovalsAreSentOneAtATimeByCurrentPosition(t *testing.T) {
+	h := newPlayerHarness(t)
+	items := []model.QueueItem{{VideoID: "now"}, {VideoID: "a"}, {VideoID: "b"}, {VideoID: "a"}}
+	store := state.New(protocol.Snapshot{Queue: model.QueueSnapshot{Items: items}})
+	e := &env.Env{Th: h.theme, Overlays: new(look.Overlays), Store: store}
+	var queue Queue
+	now := time.Unix(100, 0)
+	draw := func(gtx layout.Context) {
+		gtx.Constraints = layout.Exact(image.Pt(340, 600))
+		gtx.Now = now
+		queue.Layout(gtx, e)
+	}
+	h.frame(draw)
+	first, second := queue.items[queueEntryKey{videoID: "a"}], queue.items[queueEntryKey{videoID: "b"}]
+	for _, row := range []*queueRowState{first, second} {
+		h.frame(func(gtx layout.Context) {
+			gtx.Now = now
+			queue.doom(gtx, e, row)
+		})
+	}
+	now = now.Add(time.Second)
+	h.frame(draw) // folded away: the first is sent, the second waits
+	if queue.sent != first || len(queue.doomed) != 1 {
+		t.Fatalf("sent the first = %v, %d waiting", queue.sent == first, len(queue.doomed))
+	}
+	raw, _ := json.Marshal(model.QueueSnapshot{Items: []model.QueueItem{{VideoID: "now"}, {VideoID: "b"}, {VideoID: "a"}}})
+	if err := store.Apply(protocol.EventQueueChanged, raw); err != nil {
+		t.Fatal(err)
+	}
+	queue.answered = true
+	h.frame(draw)
+	if queue.sent != second {
+		t.Fatal("the second removal was not sent once the first had landed")
+	}
+	if row := queue.items[queueEntryKey{videoID: "a"}]; row == nil || row.removing {
+		t.Fatal("the remaining copy is still marked as removed")
+	}
+	// refused: the row comes back
+	queue.answered, queue.failed = true, true
+	h.frame(draw)
+	if queue.sent != nil || second.removing {
+		t.Fatal("a refused removal stayed hidden")
+	}
+	// asked while the list is then left unseen: dropped, not sent to a later queue
+	h.frame(func(gtx layout.Context) {
+		gtx.Now = now
+		queue.doom(gtx, e, second)
+	})
+	now = now.Add(time.Minute)
+	h.frame(draw)
+	if queue.sent != nil || second.removing {
+		t.Fatal("a stale removal was sent")
+	}
+}
+
+// Copies of a song that were never drawn leave gaps in the row states.
+func TestSettlingARemovalMovesLaterCopiesAcrossGaps(t *testing.T) {
+	removed, waiting := &queueRowState{}, &queueRowState{removing: true}
+	queue := Queue{sent: removed, items: map[queueEntryKey]*queueRowState{
+		{videoID: "a"}:                removed,
+		{videoID: "a", occurrence: 3}: waiting,
+	}}
+	queue.settle()
+	if len(queue.items) != 1 || queue.items[queueEntryKey{videoID: "a", occurrence: 2}] != waiting {
+		t.Fatalf("items = %v", queue.items)
+	}
+}
