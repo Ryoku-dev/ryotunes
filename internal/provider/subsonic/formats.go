@@ -94,7 +94,7 @@ func (p *Provider) ignores(ctx context.Context, format string) bool {
 	if now, err := p.current(); err != nil || now.Salt != s.Salt {
 		return false
 	}
-	resp, err := p.ask(ctx, http.MethodGet, server, "stream", values, http.Header{})
+	resp, err := p.ask(ctx, server, "stream", values, http.Header{})
 	if err != nil {
 		return false
 	}

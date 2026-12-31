@@ -22,9 +22,9 @@ func TestCoverRelayIsBounded(t *testing.T) {
 			io.WriteString(w, `{"subsonic-response":{"status":"ok"}}`)
 			return
 		}
-		id := r.URL.Query().Get("id")
+		id := r.FormValue("id")
 		mu.Lock()
-		sizes[id] = r.URL.Query().Get("size")
+		sizes[id] = r.FormValue("size")
 		running++
 		peak = max(peak, running)
 		mu.Unlock()

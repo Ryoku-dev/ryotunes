@@ -39,7 +39,7 @@ func fakeServer(t *testing.T) *httptest.Server {
 	}
 	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		method := strings.TrimSuffix(strings.TrimPrefix(r.URL.Path, "/rest/"), ".view")
-		if r.Method == http.MethodPost && r.URL.RawQuery != "" {
+		if r.URL.RawQuery != "" {
 			t.Errorf("%s put parameters in the address", method)
 		}
 		if r.FormValue("p") != "" {

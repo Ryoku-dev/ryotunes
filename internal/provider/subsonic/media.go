@@ -268,7 +268,7 @@ func (p *Provider) serveMedia(w http.ResponseWriter, r *http.Request) {
 	if stream && p.settings().SubsonicAltURL == "" && !p.answers(r.Context(), server, s.values(), aliveWait) {
 		err = errors.New("the server does not answer")
 	} else {
-		resp, err = p.ask(ctx, r.Method, server, method, values, req)
+		resp, err = p.ask(ctx, server, method, values, req)
 	}
 	stall.Stop()
 	if err != nil {
@@ -387,17 +387,11 @@ func refused(resp *http.Response) bool {
 	return strings.Contains(kind, "json") || strings.Contains(kind, "/xml") || strings.HasPrefix(kind, "text/")
 }
 
-// ask sends one media request. A form keeps the token out of the access logs; a
-// server without it takes the token in the address.
-func (p *Provider) ask(ctx context.Context, verb, server, method string, values url.Values, header http.Header) (*http.Response, error) {
-	address := server + "/rest/" + method + ".view"
-	var body io.Reader
-	if p.supports(ctx, "formPost") {
-		verb, body = http.MethodPost, strings.NewReader(values.Encode())
-	} else {
-		address += "?" + values.Encode()
-	}
-	req, err := http.NewRequestWithContext(ctx, verb, address, body)
+// ask sends one media request. It is always a form, which keeps the token out of
+// the access logs, whether or not the server lists the formPost extension:
+// Airsonic-Advanced does not, and takes one all the same.
+func (p *Provider) ask(ctx context.Context, server, method string, values url.Values, header http.Header) (*http.Response, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, server+"/rest/"+method+".view", strings.NewReader(values.Encode()))
 	if err != nil {
 		return nil, err
 	}
@@ -405,9 +399,9 @@ func (p *Provider) ask(ctx context.Context, verb, server, method string, values 
 		req.Header = header.Clone()
 	}
 	req.Header.Set("User-Agent", p.userAgent)
-	if body != nil {
-		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	}
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	// not sent: it lets net/http repeat the POST when an idle connection has died
+	req.Header["X-Idempotency-Key"] = nil
 	return p.media.Do(req)
 }
 

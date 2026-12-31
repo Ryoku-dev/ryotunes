@@ -18,7 +18,7 @@ import (
 	baseprovider "github.com/ryoku-dev/ryotunes/internal/provider"
 )
 
-// statefulServer holds one playlist and offers form posts.
+// statefulServer holds one playlist and takes only form posts, without saying so.
 func statefulServer(t *testing.T) (*httptest.Server, func() []string) {
 	t.Helper()
 	var mu sync.Mutex
@@ -37,8 +37,6 @@ func statefulServer(t *testing.T) (*httptest.Server, func() []string) {
 		defer mu.Unlock()
 		body := ""
 		switch method {
-		case "getOpenSubsonicExtensions":
-			body = `,"openSubsonicExtensions":[{"name":"formPost","versions":[1]}]`
 		case "getPlaylist":
 			var rows []string
 			for _, id := range songs {
