@@ -43,9 +43,24 @@ func (h queueHooks) OnPlayed(ctx context.Context, track model.Track) {
 		h.app.Log.Warn("recording played track", "error", err)
 	}
 	h.app.syncIntegrations(false)
+	h.scrobble(ctx, track.VideoID, true)
+}
+
+// scrobble reports a play to the Subsonic server the song came from, unless
+// Watch history is off.
+func (h queueHooks) scrobble(ctx context.Context, trackID string, played bool) {
+	if model.ProviderOf(trackID) != model.ProviderSubsonic || h.app.Subsonic == nil || !h.app.Store.Settings().EnableHistory {
+		return
+	}
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	if err := h.app.Subsonic.Scrobble(ctx, trackID, played); err != nil && ctx.Err() == nil {
+		h.app.Log.Info("Subsonic scrobble failed", "error", err)
+	}
 }
 
 func (h queueHooks) OnPlaybackStart(ctx context.Context, track model.Track, playlistID string) {
+	h.scrobble(ctx, track.VideoID, false)
 	if model.ProviderOf(track.VideoID) != model.ProviderYouTube || h.app.YouTube == nil {
 		return
 	}

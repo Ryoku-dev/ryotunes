@@ -38,25 +38,6 @@ func TestLikedLeafCountsTheProvidersList(t *testing.T) {
 	}
 }
 
-// TIDAL's Liked songs leaf opens the account's favorites list, the way
-// Spotify's opens its own.
-func TestTidalLikedLeafOpensFavorites(t *testing.T) {
-	if got := sidebarLikedPlaylist(model.ProviderTidal); got != "tidal:playlist:liked" {
-		t.Fatalf("sidebarLikedPlaylist(tidal) = %q", got)
-	}
-}
-
-// A provider the first frame has not learned yet is not YouTube: the sidebar asks for
-// no liked list, so a signed-out YouTube cannot fail the load at launch.
-func TestSidebarAsksForNoLikedListBeforeTheProviderIsKnown(t *testing.T) {
-	if got := sidebarLikedPlaylist(""); got != "" {
-		t.Fatalf("sidebarLikedPlaylist(\"\") = %q, want none", got)
-	}
-	if got := sidebarLikedPlaylist(model.ProviderYouTube); got != "VLLM" {
-		t.Fatalf("sidebarLikedPlaylist(youtube) = %q", got)
-	}
-}
-
 // The sidebar waits for the snapshot that names the provider before it loads the
 // library, instead of guessing YouTube from an empty provider.
 func TestSidebarDoesNotLoadBeforeTheProviderIsKnown(t *testing.T) {

@@ -3,6 +3,7 @@ package netx
 
 import (
 	"fmt"
+	"net"
 	"net/http"
 	"net/url"
 	"strings"
@@ -23,6 +24,9 @@ var (
 func newTransport() *http.Transport {
 	base := http.DefaultTransport.(*http.Transport).Clone()
 	base.Proxy = func(request *http.Request) (*url.URL, error) {
+		if host := request.URL.Hostname(); host == "localhost" || net.ParseIP(host).IsLoopback() {
+			return nil, nil // a proxy elsewhere would be handed what was meant to stay here
+		}
 		if configured := proxy.Load(); configured != nil {
 			return configured.url, nil
 		}

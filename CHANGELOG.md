@@ -5,6 +5,9 @@
 - Ryotunes opens with a locale named without its encoding, such as `en_IN`. It quit at start, with `xkb_compose_table_new_from_locale failed`.
 - Spatial, a new place reached from Sound, places the music around you on a circular 2D stage: left or right, in front or behind, nearer or farther. Depth lowers the level, rolls off the air and adds early reflections. Split bands places low, mid and high frequencies apart. Factory placements include behind and split ones, and you can save your own.
 - Your Spotify playlist folders show as folders, nested and in your order. They unfold in the side bar and open from the Library. Creating and moving folders still happens in Spotify.
+- Music from Navidrome and other Subsonic servers: sign in under Settings, Account, then browse, search, play, like, edit playlists, download and start a radio, with an optional second address and transcoding. Settings warns when an address is plain HTTP.
+- A long queue no longer takes gigabytes of memory, and Play all works on lists of more than about 14,000 songs.
+- A download is no longer skipped because another artist has a song of the same name, a download folder with $ or % in its name works, and Retry no longer downloads a song twice.
 - Ryotunes no longer freezes for good when the desktop or a media key tool sets its volume, shuffle or repeat. It stopped answering, and had to be killed when it was asked to quit.
 - Starting Ryotunes no longer says your playlists did not load when they are fine.
 - TIDAL greets you by the name you set there, not by your e-mail address.

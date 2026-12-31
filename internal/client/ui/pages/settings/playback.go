@@ -22,7 +22,7 @@ var (
 
 func (p *page) layoutPlayback(gtx layout.Context, e *env.Env, snapshot state.State) layout.Dimensions {
 	historyDetail := i18n.T("Sign in to YouTube Music to register watch history.")
-	if snapshot.Auth.SignedIn {
+	if snapshot.Auth.SignedIn || snapshot.Subsonic.SignedIn {
 		historyDetail = i18n.T("Register what you play so recommendations and listening history can improve.")
 	}
 	quality := p.value(snapshot.Settings, model.SettingQuality)

@@ -27,6 +27,12 @@ var rendererSettingKeys = []model.SettingKey{
 	model.SettingDisabledStreamClients,
 	model.SettingUIScale,
 	model.SettingDiscordPresenceName,
+	model.SettingSubsonicAllowHTTP,
+	model.SettingSubsonicAltURL,
+	model.SettingSubsonicFormat,
+	model.SettingSubsonicBitrate,
+	model.SettingSubsonicAltFormat,
+	model.SettingSubsonicAltBitrate,
 }
 
 // Setting returns one persisted setting without applying a default.
@@ -68,6 +74,12 @@ func (s *Store) Settings() model.Settings {
 	out.LyricsPrefetch = s.boolSetting(model.SettingLyricsPrefetch, out.LyricsPrefetch)
 	out.LyricsRomanize = s.boolSetting(model.SettingLyricsRomanize, out.LyricsRomanize)
 	out.LowResourceMode = s.boolSetting(model.SettingLowResourceMode, out.LowResourceMode)
+	out.SubsonicAllowHTTP = s.boolSetting(model.SettingSubsonicAllowHTTP, out.SubsonicAllowHTTP)
+	out.SubsonicAltURL = s.stringSetting(model.SettingSubsonicAltURL, out.SubsonicAltURL)
+	out.SubsonicFormat = s.stringSetting(model.SettingSubsonicFormat, out.SubsonicFormat)
+	out.SubsonicAltFormat = s.stringSetting(model.SettingSubsonicAltFormat, out.SubsonicAltFormat)
+	out.SubsonicBitrate, _ = strconv.Atoi(s.stringSetting(model.SettingSubsonicBitrate, "0"))
+	out.SubsonicAltBitrate, _ = strconv.Atoi(s.stringSetting(model.SettingSubsonicAltBitrate, "0"))
 	if value, ok := s.validSetting(model.SettingDisabledStreamClients); ok {
 		for _, name := range strings.Split(value, ",") {
 			if name != "" {
@@ -115,9 +127,16 @@ func (s *Store) validSetting(key model.SettingKey) (string, bool) {
 	return value, true
 }
 
+func (s *Store) stringSetting(key model.SettingKey, fallback string) string {
+	if value, ok := s.validSetting(key); ok {
+		return value
+	}
+	return fallback
+}
+
 func normalizeSetting(key, value string) string {
 	switch key {
-	case string(model.SettingProxy), string(model.SettingDiscordPresenceName):
+	case string(model.SettingProxy), string(model.SettingDiscordPresenceName), string(model.SettingSubsonicAltURL):
 		return strings.TrimSpace(value)
 	case string(model.SettingDisabledStreamClients):
 		seen := make(map[string]struct{})

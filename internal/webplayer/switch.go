@@ -78,6 +78,26 @@ func (s *Switch) Prefetch(stream model.Stream) bool {
 	return active == s.route(stream) && active.Prefetch(stream)
 }
 
+// cacher is the part of a player that buffers ahead.
+type cacher interface {
+	CacheAll()
+	ResumePrefetch()
+}
+
+// CacheAll passes on to the player in use, where it buffers at all.
+func (s *Switch) CacheAll() {
+	if c, ok := s.now().(cacher); ok {
+		c.CacheAll()
+	}
+}
+
+// ResumePrefetch passes on likewise.
+func (s *Switch) ResumePrefetch() {
+	if c, ok := s.now().(cacher); ok {
+		c.ResumePrefetch()
+	}
+}
+
 // SetVolume keeps both players at the same volume.
 func (s *Switch) SetVolume(percent int) error {
 	_ = s.web.SetVolume(percent)

@@ -624,6 +624,8 @@ func providerLabel(id string) string {
 		return "Spotify"
 	case model.ProviderTidal:
 		return "TIDAL"
+	case model.ProviderSubsonic:
+		return "Subsonic"
 	default:
 		return "YouTube Music"
 	}

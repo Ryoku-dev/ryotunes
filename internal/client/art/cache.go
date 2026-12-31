@@ -2,6 +2,7 @@
 package art
 
 import (
+	"bytes"
 	"container/list"
 	"context"
 	"encoding/json"
@@ -787,11 +788,28 @@ func (c *Cache) loadSource(ctx context.Context, rawURL string) (image.Image, err
 		reader = response.Body
 	}
 	defer reader.Close()
-	img, _, err := image.Decode(io.LimitReader(reader, maxSourceBytes+1))
+	img, err := decodeBounded(io.LimitReader(reader, maxSourceBytes+1))
 	if err != nil {
 		return nil, err
 	}
 	return img, nil
+}
+
+// maxSourcePixels bounds the memory one cover can take: a few hundred
+// kilobytes of PNG can declare gigabytes of pixels.
+const maxSourcePixels = 50 << 20
+
+func decodeBounded(r io.Reader) (image.Image, error) {
+	var head bytes.Buffer
+	config, _, err := image.DecodeConfig(io.TeeReader(r, &head))
+	if err != nil {
+		return nil, err
+	}
+	if config.Width <= 0 || config.Height <= 0 || config.Width > maxSourcePixels/config.Height {
+		return nil, errors.New("cover is too large to show")
+	}
+	img, _, err := image.Decode(io.MultiReader(&head, r))
+	return img, err
 }
 
 // isLocalArtwork reports a cover made only from local files. It loads on a

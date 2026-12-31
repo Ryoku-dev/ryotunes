@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode/utf8"
@@ -45,6 +46,18 @@ const (
 	SettingUIScale SettingKey = "ui_scale"
 	// SettingDiscordPresenceName is the Discord activity title.
 	SettingDiscordPresenceName SettingKey = "discord_presence_name"
+	// SettingSubsonicAllowHTTP permits a Subsonic server over plain http.
+	SettingSubsonicAllowHTTP SettingKey = "subsonic_allow_http"
+	// SettingSubsonicAltURL is a second address for the signed-in server.
+	SettingSubsonicAltURL SettingKey = "subsonic_alt_url"
+	// SettingSubsonicFormat is the stream format asked of the main address.
+	SettingSubsonicFormat SettingKey = "subsonic_format"
+	// SettingSubsonicBitrate is its bit rate ceiling in kbit/s, 0 for none.
+	SettingSubsonicBitrate SettingKey = "subsonic_bitrate"
+	// SettingSubsonicAltFormat is SettingSubsonicFormat for the second address.
+	SettingSubsonicAltFormat SettingKey = "subsonic_alt_format"
+	// SettingSubsonicAltBitrate is SettingSubsonicBitrate for the second address.
+	SettingSubsonicAltBitrate SettingKey = "subsonic_alt_bitrate"
 )
 
 // Settings is the daemon's typed view of every renderer-visible setting.
@@ -65,6 +78,12 @@ type Settings struct {
 	DisabledStreamClients []StreamClient `json:"disabled_stream_clients"`
 	UIScale               int            `json:"ui_scale"`
 	DiscordPresenceName   string         `json:"discord_presence_name"`
+	SubsonicAllowHTTP     bool           `json:"subsonic_allow_http"`
+	SubsonicAltURL        string         `json:"subsonic_alt_url"`
+	SubsonicFormat        string         `json:"subsonic_format"`
+	SubsonicBitrate       int            `json:"subsonic_bitrate"`
+	SubsonicAltFormat     string         `json:"subsonic_alt_format"`
+	SubsonicAltBitrate    int            `json:"subsonic_alt_bitrate"`
 }
 
 // SettingsSnapshot preserves the legacy string-to-string settings wire.
@@ -120,6 +139,8 @@ func DefaultSettings() Settings {
 		Autoplay:            true,
 		UIScale:             100,
 		DiscordPresenceName: "Ryotunes",
+		SubsonicFormat:      "raw",
+		SubsonicAltFormat:   "raw",
 	}
 }
 
@@ -141,7 +162,7 @@ func ValidateSetting(key, value string) error {
 			return settingError("Unknown audio quality.")
 		}
 	case "enable_history", "discord_rpc", "close_to_tray", "autostart", "autoplay",
-		"prevent_duplicates", "lyrics_boidu", "lyrics_prefetch", "lyrics_romanize", "low_resource_mode":
+		"prevent_duplicates", "lyrics_boidu", "lyrics_prefetch", "lyrics_romanize", "low_resource_mode", "subsonic_allow_http":
 		if value != "true" && value != "false" {
 			return settingError(fmt.Sprintf("%s must be true or false.", key))
 		}
@@ -175,6 +196,16 @@ func ValidateSetting(key, value string) error {
 				return settingError("Discord presence title must be between 2 and 128 characters.")
 			}
 		}
+	case "subsonic_alt_url":
+		return validateServerAddress(value)
+	case "subsonic_format", "subsonic_alt_format":
+		if !slices.Contains([]string{"raw", "mp3", "opus", "aac"}, value) {
+			return settingError("Unknown stream format.")
+		}
+	case "subsonic_bitrate", "subsonic_alt_bitrate":
+		if !slices.Contains([]string{"0", "320", "256", "192", "128", "96"}, value) {
+			return settingError("Unknown bit rate.")
+		}
 	default:
 		return settingError(fmt.Sprintf("unknown setting: %s", key))
 	}
@@ -204,6 +235,24 @@ func validateProxy(value string) error {
 	}
 	if parsed.RawQuery != "" || parsed.Fragment != "" || (parsed.Path != "" && parsed.Path != "/") {
 		return settingError("Proxy URL must contain only scheme, host and port.")
+	}
+	return nil
+}
+
+// validateServerAddress checks the shape only; whether plain http may be used
+// is decided when it is.
+func validateServerAddress(value string) error {
+	raw := strings.TrimSpace(value)
+	if raw == "" {
+		return nil
+	}
+	if !strings.Contains(raw, "://") {
+		raw = "https://" + raw
+	}
+	parsed, err := url.Parse(raw)
+	if err != nil || len(raw) > 2048 || parsed.Scheme != "http" && parsed.Scheme != "https" || parsed.Hostname() == "" ||
+		parsed.User != nil || parsed.RawQuery != "" || parsed.Fragment != "" {
+		return settingError("Enter a valid server address.")
 	}
 	return nil
 }

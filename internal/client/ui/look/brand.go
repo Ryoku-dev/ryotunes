@@ -15,6 +15,7 @@ var (
 	spotifyFill    = color.NRGBA{R: 0x1d, G: 0xb9, B: 0x54, A: 0xff}
 	soundCloudFill = color.NRGBA{R: 0xff, G: 0x55, B: 0x00, A: 0xff}
 	tidalFill      = color.NRGBA{R: 0x4f, G: 0xc3, B: 0xdc, A: 0xff}
+	subsonicFill   = color.NRGBA{R: 0x3b, G: 0x82, B: 0xf6, A: 0xff}
 )
 
 // BrandFill returns a provider's identity fill.
@@ -28,6 +29,8 @@ func BrandFill(provider model.Provider, roles palette.Roles) color.NRGBA {
 		return soundCloudFill
 	case model.ProviderTidal:
 		return tidalFill
+	case model.ProviderSubsonic:
+		return subsonicFill
 	default:
 		return roles.Lapis
 	}

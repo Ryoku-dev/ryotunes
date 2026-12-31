@@ -139,6 +139,13 @@ type SearchAll struct {
 	Continuation *string      `json:"continuation,omitempty"`
 }
 
+// SearchCounts is how many results a search matches in all.
+type SearchCounts struct {
+	Songs   int `json:"songs"`
+	Albums  int `json:"albums"`
+	Artists int `json:"artists"`
+}
+
 // CardsPage is a page of album, artist, or playlist cards.
 type CardsPage struct {
 	Items        []BrowseItem `json:"items"`

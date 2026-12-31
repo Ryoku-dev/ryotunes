@@ -38,6 +38,7 @@ type Snapshot struct {
 	Spotify    model.SpotifyStatus    `json:"spotify"`
 	SoundCloud model.SoundCloudStatus `json:"soundcloud"`
 	Tidal      model.TidalStatus      `json:"tidal"`
+	Subsonic   model.SubsonicStatus   `json:"subsonic"`
 	Downloads  model.DownloadSnapshot `json:"downloads"`
 	Personal   model.Personal         `json:"personal"`
 	LT         model.LTState          `json:"lt"`
@@ -215,6 +216,13 @@ type TidalCredentialsParams struct {
 	PKCERedirect *string `json:"pkceRedirect,omitempty"`
 }
 
+// SubsonicSignInParams names a Subsonic-compatible server and its account.
+type SubsonicSignInParams struct {
+	URL      string `json:"url"`
+	Username string `json:"username"`
+	Password string `json:"password"`
+}
+
 // TidalHiResParams carries the address of the page a hi-res sign-in ended on.
 type TidalHiResParams struct {
 	Address string `json:"address"`
@@ -230,6 +238,9 @@ type PlaylistParams struct {
 	ID   string              `json:"id"`
 	Sort *model.PlaylistSort `json:"sort,omitempty"`
 	Desc *bool               `json:"desc,omitempty"`
+	// CountOnly asks for Total without the songs, where the daemon can tell it
+	// without building them; elsewhere the whole page comes as before.
+	CountOnly bool `json:"countOnly,omitempty"`
 }
 
 // IDParams carries a provider entity ID.

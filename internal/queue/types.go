@@ -41,6 +41,12 @@ type Hooks interface {
 	HealIdentity() bool
 }
 
+// cacher is a transport that can be told to buffer the rest of a file.
+type cacher interface {
+	CacheAll()
+	ResumePrefetch()
+}
+
 // Transport is the player surface used by the queue.
 type Transport interface {
 	Load(ctx context.Context, stream model.Stream, startAt float64, paused bool) error
@@ -71,6 +77,7 @@ type primedLookahead struct {
 	generation uint64
 	videoID    string
 	loudness   *float64
+	stream     model.Stream
 }
 
 // Ratings knows the rating of a track whose provider sent none, such as the
@@ -118,6 +125,9 @@ type savedQueue struct {
 	Radio        bool             `json:"radio"`
 	StopAtEnd    bool             `json:"stopAtEnd,omitempty"`
 	RefillPaused bool             `json:"refillPaused,omitempty"`
+	// Fingerprint is what queue_index names these rows by. It is stored because
+	// cover addresses inside them are rewritten when the media port changes.
+	Fingerprint string `json:"fingerprint,omitempty"`
 }
 
 type savedIndex struct {

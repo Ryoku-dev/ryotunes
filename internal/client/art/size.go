@@ -14,10 +14,17 @@ import (
 
 const highResolutionFrom = 256
 
+// subsonicCoverMax is the largest cover asked of a Subsonic server.
+const subsonicCoverMax = 600
+
 // highResolutionSource returns the URL to fetch for a cover displayed at
 // size pixels. It only rewrites http(s) provider links it knows; anything
 // else (local files, collages' own links, unknown hosts) passes through.
 func highResolutionSource(rawURL string, size int) string {
+	// A Subsonic server resizes to order, so ask for what is drawn.
+	if strings.HasPrefix(rawURL, "http://127.0.0.1:") && strings.Contains(rawURL, "/subsonic-cover/") {
+		return rawURL + "?size=" + strconv.Itoa(min(size, subsonicCoverMax))
+	}
 	if size < highResolutionFrom || strings.HasPrefix(rawURL, "file://") || strings.HasPrefix(rawURL, "/") {
 		return rawURL
 	}

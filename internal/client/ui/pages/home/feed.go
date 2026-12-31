@@ -20,7 +20,7 @@ func (p *page) fetchAll(e *env.Env) {
 	p.request++
 	request := p.request
 	snapshot := e.Store.Snapshot()
-	if snapshot.Provider == model.ProviderTidal && !snapshot.Tidal.SignedIn {
+	if snapshot.Provider == model.ProviderTidal && !snapshot.Tidal.SignedIn || snapshot.Provider == model.ProviderSubsonic && !snapshot.Subsonic.SignedIn {
 		p.loading = false
 		p.loaded = true
 		p.pendingChip = -1

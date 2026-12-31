@@ -50,14 +50,22 @@ type Queue struct {
 	pendingSeekID    string
 	playedRecorded   bool
 	retriedTrackID   string
+	heard            float64 // seconds listened to of the open song
+	heardAt          float64 // position they were last counted from, -1 none
+	caching          bool    // the player was told to buffer all of it
 	primed           *primedLookahead
+	// ending is set in the last endingWithin seconds of a song.
+	ending           bool
 	inSpotifyPlayer  bool // the current song plays in Spotify's own player
 	primeEpoch       uint64
 	lastBotBlock     time.Time
 	lastPositionSave time.Time
 	lastBlobFP       string
-	generation       uint64
-	pendingStart     *playbackStart
+	// persistMu keeps a save's snapshot and its writes together, so a slow save
+	// of an older queue cannot land on top of a newer one.
+	persistMu    sync.Mutex
+	generation   uint64
+	pendingStart *playbackStart
 	// silent is set from the moment a song is opened until it can be heard, and
 	// loadingShown is what the last playback state said about it.
 	silent       bool
@@ -287,6 +295,7 @@ func (q *Queue) PlayPlaylist(ctx context.Context, items []model.Track, start *in
 	items = slices.Insert(items, index+1, manual...)
 	q.generation++
 	gen := q.generation
+	q.lastBlobFP = "" // saved below, but a move may get there first
 	q.state = state{items: items, current: index, playedFrom: index, repeat: q.state.repeat, sourceID: cloneString(sourceID), sourceName: cloneString(sourceName)}
 	if sourceID != nil {
 		q.state.radioSeed = *sourceID
@@ -683,7 +692,69 @@ func (q *Queue) Stop() error {
 		q.loading = nil
 	}
 	q.mu.Unlock()
+	for _, p := range q.registry.All() {
+		if p, ok := p.(provider.Fetcher); ok {
+			p.Forget()
+		}
+	}
+	q.persistPosition(true)
 	return q.player.Stop()
+}
+
+// RemoveIf drops every row whose id matches. The song playing keeps playing if
+// its row stays; if not, playback stops on the next row that does. It reports
+// whether anything was dropped.
+func (q *Queue) RemoveIf(match func(id string) bool) (bool, error) {
+	gone := func(item model.Track) bool { return match(item.VideoID) }
+	q.mu.Lock()
+	if !slices.ContainsFunc(q.state.items, gone) {
+		q.mu.Unlock()
+		return false, nil
+	}
+	items := q.state.items
+	kept := make([]model.Track, 0, len(items))
+	current, playedFrom, lost := 0, 0, false
+	for i, item := range items {
+		if i == q.state.current {
+			current, lost = len(kept), gone(item)
+		}
+		if gone(item) {
+			continue
+		}
+		if i <= q.state.playedFrom {
+			playedFrom = len(kept)
+		}
+		kept = append(kept, item)
+	}
+	current = clampIndex(min(current, len(kept)-1), len(kept))
+	q.state.items, q.state.current, q.state.playedFrom = kept, current, min(playedFrom, current)
+	if q.state.shuffleOrig != nil {
+		q.state.shuffleOrig = slices.DeleteFunc(q.state.shuffleOrig, gone)
+	}
+	if len(kept) == 0 {
+		q.state, lost = state{repeat: q.state.repeat}, true
+	}
+	// whatever is loading, filling or priming for the old rows is now stale
+	q.generation++
+	gen := q.generation
+	q.lastBlobFP = ""
+	if lost {
+		q.primed, q.pendingStart, q.pendingSeek, q.pendingSeekID = nil, nil, 0, ""
+		q.position, q.duration, q.playing, q.streamClient, q.stopAfterCurrent = 0, 0, false, "", false
+	}
+	now := q.nowPlayingLocked()
+	q.mu.Unlock()
+	if !lost {
+		q.changed()
+		q.reprime(gen)
+		return true, nil
+	}
+	err := q.Stop()
+	q.bus.Emit(protocol.EventNowPlaying, now)
+	q.bus.Emit(protocol.EventPlaybackState, protocol.PlaybackStatePaused)
+	q.bus.Emit(protocol.EventPosition, protocol.PositionEvent{})
+	q.changed()
+	return true, err
 }
 
 // Seek seeks to a finite non-negative position.
@@ -697,6 +768,7 @@ func (q *Queue) Seek(position float64) error {
 	q.mu.Lock()
 	q.position = position
 	q.mu.Unlock()
+	q.persistPosition(true)
 	q.bus.Emit(protocol.EventPosition, protocol.PositionEvent{Position: position})
 	return nil
 }

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"math"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -77,6 +78,7 @@ type State struct {
 	Spotify    SpotifyState
 	SoundCloud SoundCloudState
 	Tidal      TidalState
+	Subsonic   model.SubsonicStatus
 	AuthFlows  map[model.Provider]AuthFlow
 	Downloads  model.DownloadSnapshot
 	Personal   Personal
@@ -120,6 +122,13 @@ type QueueGroups struct {
 	UpNextManual []QueueRow
 	NextIn       []QueueRow // collection rows still ahead (Autoplay == false)
 	Recommended  []QueueRow // autoplay rows (Autoplay == true)
+	// Revision changes when the rows do; 0 is a value built by hand.
+	Revision uint64
+}
+
+type queueGroupsKey struct {
+	first                      *model.Track
+	count, current, playedFrom int
 }
 
 // Store holds one synchronized client state and invalidation subscriptions.
@@ -127,6 +136,8 @@ type Store struct {
 	mu                       sync.RWMutex
 	state                    State
 	snapshot                 State
+	groups                   QueueGroups
+	groupsKey                queueGroupsKey
 	mainWindowOpenedFloating bool
 
 	subscribers          map[uint64]func()
@@ -140,6 +151,7 @@ type Store struct {
 	spotifyEventSeen     bool
 	soundCloudEventSeen  bool
 	tidalEventSeen       bool
+	subsonicEventSeen    bool
 	lastNowID            string
 	pendingPersonal      []json.RawMessage
 	lastOpenedAuthURL    map[model.Provider]string
@@ -320,7 +332,7 @@ func (s *Store) applyRatingLocked(id string, rating model.Rating) {
 			continue
 		}
 		if items == nil {
-			items = cloneTracks(s.state.Queue.Items)
+			items = slices.Clone(s.state.Queue.Items)
 		}
 		value := rating
 		items[i].Rating = &value
@@ -349,10 +361,19 @@ func (s *Store) playingRatingLocked() model.Rating {
 
 // QueueGroups returns the Queue panel's row groups, including every song
 // before the playhead so the list can scroll back through history.
+// The groups are kept until the rows or the playhead change: the panel asks on
+// every frame. Callers only read them.
 func (s *Store) QueueGroups() QueueGroups {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	queue := s.snapshot.Queue
+	key := queueGroupsKey{count: len(queue.Items), current: queue.CurrentIndex, playedFrom: queue.PlayedFrom}
+	if len(queue.Items) != 0 {
+		key.first = &queue.Items[0]
+	}
+	if s.groups.Revision != 0 && key == s.groupsKey {
+		return s.groups
+	}
 	groups := QueueGroups{
 		Earlier:      []QueueRow{},
 		UpNextManual: []QueueRow{},
@@ -386,6 +407,8 @@ func (s *Store) QueueGroups() QueueGroups {
 			groups.NextIn = append(groups.NextIn, row)
 		}
 	}
+	groups.Revision = s.groups.Revision + 1
+	s.groups, s.groupsKey = groups, key
 	return groups
 }
 
@@ -399,6 +422,11 @@ func (s *Store) PositionAt(now time.Time) float64 {
 // SetSeekDrag holds or releases the client seek thumb.
 func (s *Store) SetSeekDrag(position *float64) {
 	s.mu.Lock()
+	// widgets say "not held" while drawing, so no news must not redraw
+	if old := s.state.SeekDrag; position == nil && old == nil || position != nil && old != nil && *position == *old {
+		s.mu.Unlock()
+		return
+	}
 	if position == nil {
 		s.state.SeekDrag = nil
 	} else {
@@ -413,6 +441,10 @@ func (s *Store) SetSeekDrag(position *float64) {
 // SetVolumeDragging suppresses stale volume echoes while the slider is held.
 func (s *Store) SetVolumeDragging(dragging bool) {
 	s.mu.Lock()
+	if s.state.VolumeDragging == dragging {
+		s.mu.Unlock()
+		return
+	}
 	s.state.VolumeDragging = dragging
 	s.publishLocked()
 	s.mu.Unlock()
@@ -557,6 +589,9 @@ func (s *Store) applySnapshotLocked(snapshot protocol.Snapshot, now time.Time) {
 	if !s.soundCloudEventSeen {
 		s.state.SoundCloud = SoundCloudState{SoundCloudStatus: snapshot.SoundCloud}
 	}
+	if !s.subsonicEventSeen {
+		s.state.Subsonic = snapshot.Subsonic
+	}
 	if !s.tidalEventSeen {
 		s.state.Tidal = TidalState{TidalStatus: snapshot.Tidal}
 	}
@@ -576,6 +611,7 @@ func (s *Store) applySnapshotLocked(snapshot protocol.Snapshot, now time.Time) {
 	s.spotifyEventSeen = false
 	s.soundCloudEventSeen = false
 	s.tidalEventSeen = false
+	s.subsonicEventSeen = false
 }
 
 func (s *Store) applyLocked(name string, data json.RawMessage, now time.Time) error {
@@ -635,16 +671,20 @@ func (s *Store) applyLocked(name string, data json.RawMessage, now time.Time) er
 			s.markPersonalDirtyLocked()
 		}
 	case protocol.EventQueueChanged:
-		if err := decode(data, &s.state.Queue); err != nil {
+		// into a new value: decoding over the old one would reuse its rows,
+		// which the published snapshot still reads
+		var queue model.QueueSnapshot
+		if err := decode(data, &queue); err != nil {
 			return err
 		}
+		s.state.Queue = queue
 	case protocol.EventQueueIndex:
 		var event model.QueueIndex
 		if err := decode(data, &event); err != nil {
 			return err
 		}
 		if event.Current != nil && event.CurrentIndex >= 0 && event.CurrentIndex < len(s.state.Queue.Items) {
-			items := cloneTracks(s.state.Queue.Items)
+			items := slices.Clone(s.state.Queue.Items)
 			items[event.CurrentIndex] = cloneTrack(*event.Current)
 			s.state.Queue.Items = items
 		}
@@ -730,6 +770,27 @@ func (s *Store) applyLocked(name string, data json.RawMessage, now time.Time) er
 		}
 		s.reduceSoundCloudLocked(event)
 		s.soundCloudEventSeen = true
+	case protocol.EventSubsonicAuth:
+		var event model.SubsonicAuthEvent
+		if err := decode(data, &event); err != nil {
+			return err
+		}
+		before := s.state.Subsonic
+		s.state.Subsonic = model.SubsonicStatus{SignedIn: event.State == "signed_in", Name: event.Name, Server: event.Server}
+		// the likes recorded so far were another account's
+		s.ratings = make(map[string]model.Rating)
+		// and pages showing its library reload
+		s.state.LibraryRevision++
+		s.state.ChangedLibraryID = ""
+		// as the daemon does: the second address belongs to the server it was typed for
+		if event.State != "signed_in" || before.Server != nil && event.Server != nil && *before.Server != *event.Server {
+			settings := cloneSettings(s.state.Settings)
+			delete(settings, string(model.SettingSubsonicAltURL))
+			delete(settings, string(model.SettingSubsonicAltFormat))
+			delete(settings, string(model.SettingSubsonicAltBitrate))
+			s.state.Settings = settings
+		}
+		s.subsonicEventSeen = true
 	case protocol.EventTidalAuth:
 		var event model.TidalAuthEvent
 		if err := decode(data, &event); err != nil {
@@ -1019,8 +1080,15 @@ func decode(raw json.RawMessage, target any) error {
 	return json.Unmarshal(raw, target)
 }
 
+// publishLocked shares the queue rows, which callers must not edit, rather than
+// copying them: a long queue is
+// tens of megabytes, and every writer replaces the slice instead of editing it.
 func (s *Store) publishLocked() {
-	s.snapshot = cloneState(s.state)
+	state := s.state
+	items := state.Queue.Items
+	state.Queue.Items = nil
+	s.snapshot = cloneState(state)
+	s.snapshot.Queue.Items = items
 }
 
 func (s *Store) setAuthFlowLocked(provider model.Provider, flow AuthFlow) {
@@ -1042,6 +1110,8 @@ func cloneState(state State) State {
 	state.Spotify = cloneSpotifyState(state.Spotify)
 	state.SoundCloud = cloneSoundCloudState(state.SoundCloud)
 	state.Tidal = cloneTidalState(state.Tidal)
+	state.Subsonic.Name = clonePtr(state.Subsonic.Name)
+	state.Subsonic.Server = clonePtr(state.Subsonic.Server)
 	state.AuthFlows = cloneAuthFlows(state.AuthFlows)
 	state.Downloads = cloneDownloads(state.Downloads)
 	state.Personal = clonePersonal(state.Personal)

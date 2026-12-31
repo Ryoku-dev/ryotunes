@@ -38,7 +38,10 @@ func (q *Queue) restore() {
 		repeat: saved.Repeat, radioSeed: saved.RadioSeed, sourceID: cloneString(saved.SourceID),
 		sourceName: cloneString(saved.SourceName), radio: saved.Radio, stopAtEnd: saved.StopAtEnd, refillPaused: saved.RefillPaused,
 	}
-	fp := fingerprint(saved)
+	fp := saved.Fingerprint
+	if fp == "" {
+		fp = fingerprint(saved)
+	}
 	q.lastBlobFP = fp
 	if rawIndex, ok := q.persist.Get(queueIndexKey); ok {
 		var index savedIndex
@@ -50,10 +53,14 @@ func (q *Queue) restore() {
 			}
 		}
 	}
+	rows := len(q.state.items)
 	items, current, playedFrom := dropUnplayable(q.state.items, q.state.current, q.state.playedFrom)
 	if len(items) == 0 {
 		q.state = state{repeat: q.state.repeat}
 		return
+	}
+	if len(items) != rows {
+		q.lastBlobFP = "" // the saved rows no longer match: write them before a place
 	}
 	if current < 0 {
 		q.state.items, q.state.current, q.state.playedFrom = items, 0, 0
@@ -103,6 +110,13 @@ func (q *Queue) persistState() {
 	if q.persist == nil {
 		return
 	}
+	q.persistMu.Lock()
+	defer q.persistMu.Unlock()
+	q.persistStateLocked()
+}
+
+// persistStateLocked is persistState with persistMu held.
+func (q *Queue) persistStateLocked() {
 	q.mu.Lock()
 	saved := savedQueue{
 		Items: cloneTracks(q.state.items), Current: q.state.current, PlayedFrom: q.state.playedFrom,
@@ -111,8 +125,8 @@ func (q *Queue) persistState() {
 	}
 	fp := fingerprint(saved)
 	writeBlob := fp != q.lastBlobFP
-	q.lastBlobFP = fp
-	index := savedIndex{Fingerprint: fp, Current: q.state.current, PlayedFrom: q.state.playedFrom, Repeat: q.state.repeat}
+	q.lastBlobFP, saved.Fingerprint = fp, fp
+	index := q.savedIndexLocked()
 	q.mu.Unlock()
 	if writeBlob {
 		if raw, err := json.Marshal(saved); err == nil {
@@ -121,6 +135,32 @@ func (q *Queue) persistState() {
 			}
 		}
 	}
+	q.writeIndex(index)
+}
+
+// persistMove saves a move to another row. The rows did not change, so they are
+// neither copied, hashed nor written: every edit of them calls persistState.
+func (q *Queue) persistMove() {
+	if q.persist == nil {
+		return
+	}
+	q.persistMu.Lock()
+	defer q.persistMu.Unlock()
+	q.mu.Lock()
+	saved, index := q.lastBlobFP != "", q.savedIndexLocked()
+	q.mu.Unlock()
+	if !saved {
+		q.persistStateLocked()
+		return
+	}
+	q.writeIndex(index)
+}
+
+func (q *Queue) savedIndexLocked() savedIndex {
+	return savedIndex{Fingerprint: q.lastBlobFP, Current: q.state.current, PlayedFrom: q.state.playedFrom, Repeat: q.state.repeat}
+}
+
+func (q *Queue) writeIndex(index savedIndex) {
 	if raw, err := json.Marshal(index); err == nil {
 		if err := q.persist.Set(queueIndexKey, string(raw)); err != nil {
 			q.log.Warn("persisting queue index", "error", err)
@@ -144,12 +184,16 @@ func fingerprint(saved savedQueue) string {
 	return hex.EncodeToString(sum[:])
 }
 
+// positionSaveEvery is how much of a song a crash can lose. Pause, stop, seek, a
+// track change and quitting save at once.
+const positionSaveEvery = 30 * time.Second
+
 func (q *Queue) persistPosition(force bool) {
 	if q.persist == nil {
 		return
 	}
 	q.mu.Lock()
-	if !force && q.now().Sub(q.lastPositionSave) < 5*time.Second {
+	if !force && q.now().Sub(q.lastPositionSave) < positionSaveEvery {
 		q.mu.Unlock()
 		return
 	}
@@ -175,9 +219,15 @@ func (q *Queue) snapshotLocked() model.QueueSnapshot {
 // ratedLocked fills in the rating of a track whose provider sent none (YouTube's
 // queue and radio answers never say whether a song is liked) from what the daemon
 // knows of the account's likes. It stays nil while that isn't known.
+//
+// A Subsonic row's own rating is only as good as the account that listed it, and
+// the same server's songs keep their ids for another account, so what is known
+// now wins.
 func (q *Queue) ratedLocked(track model.Track) model.Track {
-	if track.Rating == nil && q.ratings != nil {
-		track.Rating = q.ratings.Rating(track.VideoID)
+	if q.ratings != nil && (track.Rating == nil || model.ProviderOf(track.VideoID) == model.ProviderSubsonic) {
+		if known := q.ratings.Rating(track.VideoID); known != nil {
+			track.Rating = known
+		}
 	}
 	return track
 }

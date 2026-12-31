@@ -118,28 +118,47 @@ func recommendationPersonalIndex(personal Personal, provider model.Provider) rec
 func recommendationPool(feed model.Feed, provider model.Provider, picked map[string]struct{}) []recommendationCandidate {
 	pool := make([]recommendationCandidate, 0, min(recommendationPoolMax, 64))
 	seen := make(map[string]struct{})
-	for _, section := range feed.Sections {
-		for _, item := range section.Items {
-			if len(pool) == recommendationPoolMax {
-				return pool
-			}
-			if !usableRecommendation(item) {
-				continue
-			}
-			if _, exists := seen[item.ID]; exists {
-				continue
-			}
-			seen[item.ID] = struct{}{}
-			if model.ProviderOf(item.ID) != provider {
-				continue
-			}
-			if _, exists := picked[item.ID]; exists {
-				continue
-			}
-			pool = append(pool, recommendationCandidate{item: item, rank: len(pool)})
+	for _, item := range feedItems(feed, provider) {
+		if len(pool) == recommendationPoolMax {
+			break
 		}
+		if !usableRecommendation(item) {
+			continue
+		}
+		if _, exists := seen[item.ID]; exists {
+			continue
+		}
+		seen[item.ID] = struct{}{}
+		if model.ProviderOf(item.ID) != provider {
+			continue
+		}
+		if _, exists := picked[item.ID]; exists {
+			continue
+		}
+		pool = append(pool, recommendationCandidate{item: item, rank: len(pool)})
 	}
 	return pool
+}
+
+// feedItems lists the feed shelf by shelf. Subsonic's shelves are plain lists,
+// the first being what was added last, so they are taken in turn instead.
+func feedItems(feed model.Feed, provider model.Provider) []model.BrowseItem {
+	var out []model.BrowseItem
+	if provider != model.ProviderSubsonic {
+		for _, section := range feed.Sections {
+			out = append(out, section.Items...)
+		}
+		return out
+	}
+	for i, more := 0, true; more; i++ {
+		more = false
+		for _, section := range feed.Sections {
+			if i < len(section.Items) {
+				out, more = append(out, section.Items[i]), true
+			}
+		}
+	}
+	return out
 }
 
 func usableRecommendation(item model.BrowseItem) bool {

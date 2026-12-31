@@ -15,7 +15,8 @@ import (
 const Version = 1
 
 // MaxLineSize is the largest accepted NDJSON object, including its newline.
-const MaxLineSize = 8 << 20
+// "Play all" sends every song of a list, about 600 bytes each.
+const MaxLineSize = 64 << 20
 
 // MaxReplySize is the largest daemon reply a client reads. A local library is one
 // reply, and tens of thousands of songs pass MaxLineSize (#74).
@@ -66,6 +67,8 @@ const (
 	ErrorSpotify ErrorCode = "spotify"
 	// ErrorSoundCloud is a SoundCloud provider failure.
 	ErrorSoundCloud ErrorCode = "soundcloud"
+	// ErrorSubsonic is a Subsonic provider failure.
+	ErrorSubsonic ErrorCode = "subsonic"
 	// ErrorTidal is a TIDAL provider failure.
 	ErrorTidal ErrorCode = "tidal"
 )

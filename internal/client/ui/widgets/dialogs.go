@@ -88,7 +88,7 @@ func pickerPlaylists(items []model.BrowseItem) []model.BrowseItem {
 		if model.IsRyotunesOwn(item.ID) && !strings.HasPrefix(item.ID, model.LocalPlaylistPrefix) {
 			continue
 		}
-		if model.ProviderOf(item.ID) == model.ProviderSpotify && !item.Editable {
+		if source := model.ProviderOf(item.ID); (source == model.ProviderSpotify || source == model.ProviderSubsonic) && !item.Editable {
 			continue
 		}
 		if strings.EqualFold(item.Kind, "playlist") || strings.HasPrefix(item.ID, model.LocalPlaylistPrefix) {

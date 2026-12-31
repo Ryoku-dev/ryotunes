@@ -12,11 +12,11 @@ import (
 
 type folderIndex struct {
 	stems map[string]string
-	keys  map[string]string
+	keys  map[string][]string
 }
 
 func buildFolderIndex(root string) folderIndex {
-	index := folderIndex{stems: make(map[string]string), keys: make(map[string]string)}
+	index := folderIndex{stems: make(map[string]string), keys: make(map[string][]string)}
 	files := 0
 	_ = filepath.WalkDir(root, func(path string, entry os.DirEntry, walkErr error) error {
 		if walkErr != nil {
@@ -55,9 +55,7 @@ func buildFolderIndex(root string) folderIndex {
 		index.stems[stem] = path
 		key := normalizeFileKey(stripIDTag(stem))
 		if key != "" {
-			if _, exists := index.keys[key]; !exists {
-				index.keys[key] = path
-			}
+			index.keys[key] = append(index.keys[key], path)
 		}
 		return nil
 	})
@@ -78,9 +76,24 @@ func (index folderIndex) find(settings model.DownloadSettings, entry model.Downl
 			return path, true
 		}
 	}
+	// A server library often holds a live and a studio take under one name, and
+	// its downloads always carry the id: the name alone proves nothing.
+	if model.ProviderOf(entry.VideoID) == model.ProviderSubsonic {
+		return "", false
+	}
 	key := normalizeFileKey(stripIDTag(stem))
-	path, ok := index.keys[key]
-	return path, ok && key != ""
+	if key == "" {
+		return "", false
+	}
+	// Organised by artist, the name is the title alone: it only counts in that
+	// artist's folder.
+	artist := sanitizeComponent(primaryArtist(entry.Artists)) // as finalPath names it
+	for _, path := range index.keys[key] {
+		if !settings.OrganizeByArtist || strings.TrimSpace(entry.Artists) == "" || filepath.Base(filepath.Dir(path)) == artist {
+			return path, true
+		}
+	}
+	return "", false
 }
 
 func stripIDTag(stem string) string {

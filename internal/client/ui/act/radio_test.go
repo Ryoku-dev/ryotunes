@@ -16,6 +16,7 @@ func TestCanStartRadioSeeds(t *testing.T) {
 		{model.ProviderSpotify, "track", true},
 		{model.ProviderSpotify, "album", false},
 		{model.ProviderYouTube, "artist", true},
+		{model.ProviderSubsonic, "album", true},
 		{model.ProviderSoundCloud, "artist", false},
 	} {
 		if got := CanStartRadio(test.provider, test.kind); got != test.want {

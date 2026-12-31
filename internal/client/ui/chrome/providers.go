@@ -2,6 +2,7 @@ package chrome
 
 import (
 	"image"
+	"slices"
 
 	"gioui.org/f32"
 	"gioui.org/layout"
@@ -21,11 +22,15 @@ import (
 	"github.com/ryoku-dev/ryotunes/internal/protocol"
 )
 
+// switcherSlots is how many sources the switcher shows while it can.
+const switcherSlots = 4
+
 var topProviders = [...]model.Provider{
 	model.ProviderYouTube,
 	model.ProviderSpotify,
 	model.ProviderSoundCloud,
 	model.ProviderTidal,
+	model.ProviderSubsonic,
 }
 
 type providerCell struct {
@@ -58,6 +63,34 @@ func providerIndex(provider model.Provider) int {
 	return -1
 }
 
+// dropOrder is which signed-out source makes room for Subsonic first: those
+// that play nothing without an account go before those that do.
+var dropOrder = []model.Provider{
+	model.ProviderTidal,
+	model.ProviderSpotify,
+	model.ProviderSoundCloud,
+	model.ProviderYouTube,
+}
+
+// shownProviders lists the switcher's sources. Subsonic appears only once it is
+// signed in or chosen, in the place of a source that is neither. With all of
+// the others signed in there is no place to give up, so it is added.
+func shownProviders(snapshot state.State, active model.Provider) []model.Provider {
+	shown := slices.Clone(topProviders[:])
+	if !snapshot.Subsonic.SignedIn && active != model.ProviderSubsonic {
+		return slices.DeleteFunc(shown, func(p model.Provider) bool { return p == model.ProviderSubsonic })
+	}
+	for _, drop := range dropOrder {
+		if len(shown) > switcherSlots && drop != active && !providerSignedIn(snapshot, drop) {
+			shown = slices.DeleteFunc(shown, func(p model.Provider) bool { return p == drop })
+		}
+	}
+	return shown
+}
+
+// switcherWidth is 40 per cell, with 4 between cells and at each end.
+func switcherWidth(cells int) unit.Dp { return unit.Dp(44*cells + 4) }
+
 func providerSignedIn(snapshot state.State, provider model.Provider) bool {
 	switch provider {
 	case model.ProviderYouTube:
@@ -68,6 +101,8 @@ func providerSignedIn(snapshot state.State, provider model.Provider) bool {
 		return snapshot.SoundCloud.SignedIn
 	case model.ProviderTidal:
 		return snapshot.Tidal.SignedIn
+	case model.ProviderSubsonic:
+		return snapshot.Subsonic.SignedIn
 	default:
 		return true
 	}
@@ -176,6 +211,7 @@ func providerGlyphCell(gtx layout.Context, e *env.Env, cell *providerCell, provi
 }
 
 func (switcher *providerSwitcher) handleExpanded(gtx layout.Context, e *env.Env, snapshot state.State) {
+	// cells follow their provider, not their position
 	for index := range switcher.cells {
 		if switcher.cells[index].click.Clicked(gtx) {
 			switcher.choose(gtx, e, snapshot, topProviders[index])
@@ -188,7 +224,8 @@ func (switcher *providerSwitcher) layoutExpanded(gtx layout.Context, e *env.Env)
 	snapshot := e.Store.Snapshot()
 	active := switcher.active(gtx, e, snapshot)
 
-	width, height := gtx.Dp(180), gtx.Dp(40)
+	shown := shownProviders(snapshot, active)
+	width, height := gtx.Dp(switcherWidth(len(shown))), gtx.Dp(40)
 	size := image.Pt(width, height)
 	gtx.Constraints = layout.Exact(size)
 	area := clip.Rect(image.Rectangle{Max: size}).Push(gtx.Ops)
@@ -198,7 +235,7 @@ func (switcher *providerSwitcher) layoutExpanded(gtx layout.Context, e *env.Env)
 	}
 
 	cellWidth, cellHeight, gap := gtx.Dp(40), gtx.Dp(32), gtx.Dp(4)
-	activeIndex := providerIndex(active)
+	activeIndex := slices.Index(shown, active)
 	if activeIndex >= 0 {
 		switcher.plate.Duration = e.Th.Motion.Move
 		switcher.plate.Ease = e.Th.Ease
@@ -209,10 +246,10 @@ func (switcher *providerSwitcher) layoutExpanded(gtx layout.Context, e *env.Env)
 		look.FillPart(gtx, e.Th, plateRect, gtx.Dp(e.Th.PlateCut()), e.Th.Spec().Corner.IconButton, palette.Mix(e.Th.Planes().Side, e.Th.Src.Fill, .22))
 	}
 
-	for index, provider := range topProviders {
+	for index, provider := range shown {
 		x := gtx.Dp(4) + index*(cellWidth+gap)
 		offset := op.Offset(image.Pt(x, gtx.Dp(4))).Push(gtx.Ops)
-		cell := &switcher.cells[index]
+		cell := &switcher.cells[providerIndex(provider)]
 		cell.tip.Layout(gtx, e.Th, e.Overlays, providerTip(snapshot, provider), func(gtx layout.Context) layout.Dimensions {
 			return providerGlyphCell(gtx, e, cell, provider, provider == active, image.Pt(cellWidth, cellHeight))
 		})
@@ -224,8 +261,9 @@ func (switcher *providerSwitcher) layoutExpanded(gtx layout.Context, e *env.Env)
 }
 
 func (switcher *providerSwitcher) openCompactMenu(gtx layout.Context, e *env.Env, anchor image.Rectangle, snapshot state.State) {
-	items := make([]kit.MenuItem, len(topProviders))
-	for index, provider := range topProviders {
+	shown := shownProviders(snapshot, switcher.display)
+	items := make([]kit.MenuItem, len(shown))
+	for index, provider := range shown {
 		label := look.ProviderName(provider)
 		if providerSignedIn(snapshot, provider) {
 			label += i18n.T(" · Signed in")
@@ -236,8 +274,8 @@ func (switcher *providerSwitcher) openCompactMenu(gtx layout.Context, e *env.Env
 	}
 	content := func(gtx layout.Context) layout.Dimensions {
 		dimensions := switcher.menu.Layout(gtx, e.Th.Theme, items)
-		if index, ok := switcher.menu.Clicked(gtx); ok && index >= 0 && index < len(topProviders) {
-			switcher.choose(gtx, e, e.Store.Snapshot(), topProviders[index])
+		if index, ok := switcher.menu.Clicked(gtx); ok && index >= 0 && index < len(shown) {
+			switcher.choose(gtx, e, e.Store.Snapshot(), shown[index])
 			e.Overlays.Close(&switcher.menuTag)
 			gtx.Execute(op.InvalidateCmd{})
 		}

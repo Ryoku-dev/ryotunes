@@ -152,12 +152,27 @@ func (playing *NowPlaying) layoutMasthead(gtx layout.Context, e *env.Env, provid
 
 func (playing *NowPlaying) layoutBody(gtx layout.Context, e *env.Env, rating model.Rating) layout.Dimensions {
 	track := trackFromPlayback(e.Store.Snapshot().Playback.Now, e.Store.CurrentTrack())
-	wide := gtx.Constraints.Max.X >= gtx.Dp(900)
-	band, inset := int(float32(gtx.Constraints.Max.Y)*.14+.5), unit.Dp(21)
-	band = min(max(band, gtx.Dp(56)), gtx.Dp(96))
+	if gtx.Constraints.Max.X >= gtx.Dp(900) {
+		return playing.layoutWide(gtx, e, track, rating)
+	}
+	return playing.layoutOverVisualizer(gtx, e, false, func(gtx layout.Context) layout.Dimensions {
+		return playing.layoutNarrow(gtx, e, track, rating)
+	})
+}
+
+// nowBand is the visualizer's height in a space this tall.
+func nowBand(gtx layout.Context, height int, wide bool) int {
+	share, low, high := float32(.14), unit.Dp(56), unit.Dp(96)
 	if wide {
-		band = int(float32(gtx.Constraints.Max.Y)*.2 + .5)
-		band = min(max(band, gtx.Dp(88)), gtx.Dp(144))
+		share, low, high = .2, 88, 144
+	}
+	return min(max(int(float32(height)*share+.5), gtx.Dp(low)), gtx.Dp(high))
+}
+
+// layoutOverVisualizer lays content out above the visualizer's band.
+func (playing *NowPlaying) layoutOverVisualizer(gtx layout.Context, e *env.Env, wide bool, content layout.Widget) layout.Dimensions {
+	band, inset := nowBand(gtx, gtx.Constraints.Max.Y, wide), unit.Dp(21)
+	if wide {
 		inset = nowMastheadX
 	}
 	alpha := float32(.75)
@@ -165,12 +180,7 @@ func (playing *NowPlaying) layoutBody(gtx layout.Context, e *env.Env, rating mod
 		alpha = .85
 	}
 	return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
-		layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
-			if wide {
-				return playing.layoutWide(gtx, e, track, rating)
-			}
-			return playing.layoutNarrow(gtx, e, track, rating)
-		}),
+		layout.Flexed(1, content),
 		layout.Rigid(layout.Spacer{Height: 21}.Layout),
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 			gtx.Constraints.Min.Y, gtx.Constraints.Max.Y = band, band
@@ -185,25 +195,48 @@ func (playing *NowPlaying) layoutBody(gtx layout.Context, e *env.Env, rating mod
 	)
 }
 
+// layoutWide stands the cover and its words beside the stage. The stage runs
+// the sheet's full height; the visualizer, when on, sits under the cover only.
 func (playing *NowPlaying) layoutWide(gtx layout.Context, e *env.Env, track model.Track, rating model.Rating) layout.Dimensions {
 	width, height := gtx.Constraints.Max.X, gtx.Constraints.Max.Y
 	leftWidth := int(float32(width) * .42)
-	artSide := nowPlayingWideArtSide(gtx, e, track, leftWidth, height)
+	above := height
+	if e.Fx.Visualizer {
+		above -= nowBand(gtx, height, true) + gtx.Dp(21+8)
+	}
+	artSide := nowPlayingWideArtSide(gtx, e, track, leftWidth, above)
 	if artSide < gtx.Dp(120) {
-		return playing.layoutNarrow(gtx, e, track, rating)
+		return playing.layoutOverVisualizer(gtx, e, true, func(gtx layout.Context) layout.Dimensions {
+			return playing.layoutNarrow(gtx, e, track, rating)
+		})
 	}
 	rightWidth := max(0, width-leftWidth)
+	// centred in the column's height, not held to its top
+	details := func(gtx layout.Context) layout.Dimensions {
+		size := gtx.Constraints.Max
+		gtx.Constraints.Min = image.Pt(size.X, 0)
+		record := op.Record(gtx.Ops)
+		dims := playing.layoutDetails(gtx, e, track, rating, leftWidth, size.Y, true, artSide)
+		call := record.Stop()
+		offset := op.Offset(image.Pt(0, max(0, (size.Y-dims.Size.Y)/2))).Push(gtx.Ops)
+		call.Add(gtx.Ops)
+		offset.Pop()
+		return layout.Dimensions{Size: size}
+	}
 	return layout.Flex{Axis: layout.Horizontal}.Layout(gtx,
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 			gtx.Constraints.Min.X = leftWidth
 			gtx.Constraints.Max.X = leftWidth
-			return playing.layoutDetails(gtx, e, track, rating, leftWidth, height, true, artSide)
+			if !e.Fx.Visualizer {
+				return details(gtx)
+			}
+			return playing.layoutOverVisualizer(gtx, e, true, details)
 		}),
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 			gtx.Constraints.Min.X = rightWidth
 			gtx.Constraints.Max.X = rightWidth
 			column := layout.Inset{Right: nowMastheadX, Left: 13}
-			return layout.Inset{Top: 13}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+			return layout.Inset{Top: 13, Bottom: 8}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 				return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 						return column.Layout(gtx, playing.layoutTabs(e))

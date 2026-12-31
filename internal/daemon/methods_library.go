@@ -3,6 +3,7 @@ package daemon
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/url"
@@ -53,11 +54,18 @@ func isSmartPlaylist(id string) bool {
 	return id == model.OnRepeatPlaylistID || id == model.RecentlyPlayedPlaylistID || id == model.RediscoverPlaylistID
 }
 
+// playlistLister gives a library's playlists without reading the rest of it.
+type playlistLister interface {
+	PlaylistCards(ctx context.Context) ([]model.BrowseItem, error)
+}
+
 func getLibrary(ctx context.Context, a *App, _ protocol.Null) ([]model.BrowseItem, error) {
 	pr := selectedProvider(a)
 	var library model.Library
 	var onlineErr error
-	if pr.ID() != model.ProviderSoundCloud {
+	if lister, ok := pr.(playlistLister); ok {
+		library.Playlists, onlineErr = lister.PlaylistCards(ctx)
+	} else if pr.ID() != model.ProviderSoundCloud {
 		library, onlineErr = pr.Library(ctx)
 	}
 	if pr.ID() == model.ProviderLocal {
@@ -89,8 +97,8 @@ func getLibrary(ctx context.Context, a *App, _ protocol.Null) ([]model.BrowseIte
 	}
 	if pr.ID() != model.ProviderYouTube {
 		playlists := library.Playlists
-		if pr.ID() == model.ProviderSpotify {
-			// A cover set here overrides Spotify's own; copy the cached cards
+		if pr.ID() == model.ProviderSpotify || pr.ID() == model.ProviderSubsonic {
+			// A cover set here overrides the service's own; copy the cached cards
 			// before stamping so the provider's library is not changed.
 			playlists = append([]model.BrowseItem(nil), library.Playlists...)
 			for i := range playlists {
@@ -225,6 +233,15 @@ func listeningStats(_ context.Context, a *App, p protocol.ListeningStatsParams) 
 func listeningDays(_ context.Context, a *App, p protocol.ListeningDaysParams) (model.ListeningDays, error) {
 	return a.Store.ListeningDays(p.Days)
 }
+
+// subsonicChanged tells the client to read a server playlist again.
+func (a *App) subsonicChanged(id string, err error) {
+	// a song or list that is gone means the page shown is out of date too
+	if (err == nil || errors.Is(err, provider.ErrNotFound)) && model.ProviderOf(id) == model.ProviderSubsonic {
+		a.Bus.Emit(protocol.EventLibraryChanged, protocol.LibraryChangedEvent{ID: id})
+	}
+}
+
 func createPlaylist(ctx context.Context, a *App, p protocol.CreatePlaylistParams) (protocol.PlaylistIDResult, error) {
 	title := strings.TrimSpace(p.Title)
 	if title == "" {
@@ -246,10 +263,14 @@ func createPlaylist(ctx context.Context, a *App, p protocol.CreatePlaylistParams
 	if pr.ID() == model.ProviderSpotify && !a.Spotify.Status().SignedIn {
 		ok = false
 	}
+	if pr.ID() == model.ProviderSubsonic && !a.Subsonic.Status().SignedIn {
+		ok = false
+	}
 	if !ok {
 		editor = a.Local
 	}
 	id, err := editor.CreatePlaylist(ctx, title)
+	a.subsonicChanged(id, err)
 	return protocol.PlaylistIDResult(id), providerError(pr.ID(), err)
 }
 func editPlaylistDetails(ctx context.Context, a *App, p protocol.EditPlaylistDetailsParams) (protocol.Null, error) {
@@ -258,7 +279,9 @@ func editPlaylistDetails(ctx context.Context, a *App, p protocol.EditPlaylistDet
 	if !ok {
 		return protocol.Null{}, provider.ErrUnsupported
 	}
-	return protocol.Null{}, providerError(pr.ID(), editor.EditPlaylist(ctx, p.PlaylistID, p.Name, p.Description, p.Public))
+	err := editor.EditPlaylist(ctx, p.PlaylistID, p.Name, p.Description, p.Public)
+	a.subsonicChanged(p.PlaylistID, err)
+	return protocol.Null{}, providerError(pr.ID(), err)
 }
 func deletePlaylist(ctx context.Context, a *App, p protocol.PlaylistIDParams) (protocol.Null, error) {
 	if isSmartPlaylist(p.PlaylistID) {
@@ -272,7 +295,9 @@ func deletePlaylist(ctx context.Context, a *App, p protocol.PlaylistIDParams) (p
 	if !ok {
 		return protocol.Null{}, provider.ErrUnsupported
 	}
-	return protocol.Null{}, providerError(pr.ID(), editor.DeletePlaylist(ctx, p.PlaylistID))
+	err := editor.DeletePlaylist(ctx, p.PlaylistID)
+	a.subsonicChanged(p.PlaylistID, err)
+	return protocol.Null{}, providerError(pr.ID(), err)
 }
 func addToPlaylist(ctx context.Context, a *App, p protocol.PlaylistTrackParams) (*bool, error) {
 	if _, ok := radio.UUIDFromID(p.VideoID); ok {
@@ -281,12 +306,17 @@ func addToPlaylist(ctx context.Context, a *App, p protocol.PlaylistTrackParams) 
 	if model.ProviderOf(p.PlaylistID) == model.ProviderSpotify && model.ProviderOf(p.VideoID) != model.ProviderSpotify {
 		return nil, coded(protocol.ErrorSpotify, "Not a Spotify track.")
 	}
+	if model.ProviderOf(p.PlaylistID) == model.ProviderSubsonic && model.ProviderOf(p.VideoID) != model.ProviderSubsonic {
+		return nil, coded(protocol.ErrorSubsonic, "Not a Subsonic track.")
+	}
 	pr := providerForID(a, p.PlaylistID)
 	editor, ok := pr.(provider.PlaylistEditor)
 	if !ok {
 		return nil, provider.ErrUnsupported
 	}
-	return nil, providerError(pr.ID(), editor.AddToPlaylist(ctx, p.PlaylistID, p.VideoID))
+	err := editor.AddToPlaylist(ctx, p.PlaylistID, p.VideoID)
+	a.subsonicChanged(p.PlaylistID, err)
+	return nil, providerError(pr.ID(), err)
 }
 func addToLocalPlaylist(ctx context.Context, a *App, p protocol.AddToLocalPlaylistParams) (bool, error) {
 	if !strings.HasPrefix(p.PlaylistID, model.LocalPlaylistPrefix) {
@@ -318,6 +348,7 @@ func removeFromPlaylist(ctx context.Context, a *App, p protocol.RemoveFromPlayli
 		setID = *p.SetVideoID
 	}
 	err := editor.RemoveFromPlaylist(ctx, p.PlaylistID, p.VideoID, setID)
+	a.subsonicChanged(p.PlaylistID, err)
 	if err == nil && strings.HasPrefix(p.PlaylistID, model.LocalPlaylistPrefix) {
 		a.Bus.Emit(protocol.EventLibraryChanged, protocol.LibraryChangedEvent{ID: p.PlaylistID})
 	}

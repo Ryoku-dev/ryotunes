@@ -1,10 +1,14 @@
 package settings
 
 import (
+	"net"
+	"net/url"
+	"slices"
 	"strings"
 
 	"gioui.org/layout"
 	"gioui.org/unit"
+	"gioui.org/widget"
 
 	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/kit"
 	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/palette"
@@ -24,11 +28,84 @@ func (p *page) layoutAccount(gtx layout.Context, e *env.Env, snapshot state.Stat
 		p.spotifyRow(e, snapshot),
 		p.soundCloudRow(e, snapshot),
 		p.tidalRow(e, snapshot),
+		p.subsonicRow(e, snapshot),
 		func(gtx layout.Context) layout.Dimensions {
+			if !p.accounts.more.fold.Open {
+				p.accounts.formatsFor = ""
+			}
 			return p.accounts.more.layout(gtx, e.Th, i18n.T("More options"), func(gtx layout.Context) layout.Dimensions {
-				return p.foldRows(gtx, p.tidalHiResRow(e, snapshot), p.tidalCredentialsRow(e))
+				c := &p.accounts
+				formats, formatLabels := []string{"raw", "mp3", "opus", "aac"}, []string{i18n.T("Original"), "MP3", "Opus", "AAC"}
+				rates, rateLabels := []string{"0", "320", "256", "192", "128", "96"}, []string{i18n.T("No limit"), "320 kbps", "256 kbps", "192 kbps", "128 kbps", "96 kbps"}
+				if c.more.fold.Open { // not while the fold is closing
+					p.loadSubsonicFormats(e, snapshot, formats)
+				}
+				// Original files have no bit rate to choose.
+				c.subsonicBitrate.Disabled = p.value(snapshot.Settings, model.SettingSubsonicFormat) == "raw"
+				c.subsonicAltBitrate.Disabled = p.value(snapshot.Settings, model.SettingSubsonicAltFormat) == "raw"
+				return p.foldRows(gtx,
+					p.subsonicAltRow(e, snapshot),
+					p.choiceSettingRow(e, &c.subsonicFormat, snapshot.Settings, model.SettingSubsonicFormat,
+						i18n.T("Subsonic format"), i18n.T("What the server sends from its main address."), formats, formatLabels),
+					p.choiceSettingRow(e, &c.subsonicBitrate, snapshot.Settings, model.SettingSubsonicBitrate,
+						i18n.T("Subsonic bit rate"), i18n.T("The most to use when the format is not Original."), rates, rateLabels),
+					p.choiceSettingRow(e, &c.subsonicAltFormat, snapshot.Settings, model.SettingSubsonicAltFormat,
+						i18n.T("Alternative address format"), i18n.T("What the server sends from its alternative address."), formats, formatLabels),
+					p.choiceSettingRow(e, &c.subsonicAltBitrate, snapshot.Settings, model.SettingSubsonicAltBitrate,
+						i18n.T("Alternative address bit rate"), i18n.T("The most to use when the format is not Original."), rates, rateLabels),
+					p.toggleSettingRow(e, &p.accounts.subsonicAllowHTTP, snapshot.Settings, model.SettingSubsonicAllowHTTP,
+						i18n.T("Allow HTTP for Subsonic"), i18n.T("Others on the network can read your sign-in and what you play. Use only on a network you trust.")),
+					p.tidalHiResRow(e, snapshot), p.tidalCredentialsRow(e))
 			})
 		})
+}
+
+// loadSubsonicFormats greys out the formats this server does not transcode to.
+// It is asked when the options are opened, so a failed check is tried again.
+func (p *page) loadSubsonicFormats(e *env.Env, snapshot state.State, formats []string) {
+	c := &p.accounts
+	account := ""
+	if status := snapshot.Subsonic; status.SignedIn && status.Server != nil && status.Name != nil {
+		account = *status.Name + " " + *status.Server
+	}
+	if account == c.formatsFor {
+		return
+	}
+	c.formatsFor = account
+	c.subsonicFormat.Off, c.subsonicAltFormat.Off = nil, nil
+	if account == "" {
+		return
+	}
+	act.Call[[]string](e, protocol.MethodSubsonicFormats, protocol.Null{}, func(unsupported []string, err error) {
+		if err != nil || c.formatsFor != account {
+			return
+		}
+		off := make([]bool, len(formats))
+		for index, format := range formats {
+			off[index] = slices.Contains(unsupported, format)
+		}
+		c.subsonicFormat.Off, c.subsonicAltFormat.Off = off, off
+	})
+}
+
+// subsonicAltRow is the second address of the same Subsonic server.
+func (p *page) subsonicAltRow(e *env.Env, snapshot state.State) layout.Widget {
+	c := &p.accounts
+	c.subsonicAlt.sync(p.value(snapshot.Settings, model.SettingSubsonicAltURL))
+	return p.savedFieldRow(e, i18n.T("Alternative Subsonic address"), i18n.T("Used when the main address can't be reached. It must be the same server: your sign-in is sent there."),
+		&c.subsonicAlt, &c.subsonicSaveAlt, "https://music.example.com", i18n.T("Save address"),
+		model.SettingSubsonicAltURL, i18n.T("Alternative address saved."))
+}
+
+// choiceSettingRow picks one of a daemon setting's values.
+func (p *page) choiceSettingRow(e *env.Env, choice *look.Choice, settings model.SettingsSnapshot, key model.SettingKey, title, detail string, values, labels []string) layout.Widget {
+	return p.settingRow(e.Th, title, detail, func(gtx layout.Context) layout.Dimensions {
+		dims := choice.Layout(gtx, e.Th, e.Overlays, labels, indexOf(values, p.value(settings, key), 0))
+		if picked, ok := choice.Changed(); ok {
+			p.write(e, key, values[picked], "", nil)
+		}
+		return dims
+	})
 }
 
 func (p *page) youtubeRow(e *env.Env, snapshot state.State) layout.Widget {
@@ -198,6 +275,132 @@ func (p *page) tidalRow(e *env.Env, snapshot state.State) layout.Widget {
 				act.SignIn(e, model.ProviderTidal)
 			})
 		})
+	})
+}
+
+// plainHTTP reports whether any of the addresses is written as http:// and
+// leaves this computer. One without a scheme is read as HTTPS.
+func plainHTTP(addresses ...string) bool {
+	return slices.ContainsFunc(addresses, func(address string) bool {
+		u, err := url.Parse(strings.TrimSpace(address))
+		if err != nil || u.Scheme != "http" {
+			return false
+		}
+		ip := net.ParseIP(u.Hostname())
+		return !strings.EqualFold(u.Hostname(), "localhost") && (ip == nil || !ip.IsLoopback())
+	})
+}
+
+// entered reports that Enter was pressed in field. A field that does not take it
+// as a submit puts a line break in its text, which shows as a space.
+func entered(gtx layout.Context, field *kit.TextField) bool {
+	field.Submit = true
+	pressed := false
+	for {
+		event, ok := field.Update(gtx)
+		if !ok {
+			return pressed
+		}
+		if _, ok := event.(widget.SubmitEvent); ok {
+			pressed = true
+		}
+	}
+}
+
+// subsonicRow signs in to Navidrome or another Subsonic-compatible server.
+func (p *page) subsonicRow(e *env.Env, snapshot state.State) layout.Widget {
+	c := &p.accounts
+	signedIn := snapshot.Subsonic.SignedIn
+	tone, claim, detail := palette.Idle, i18n.T("Not signed in"), i18n.T("Navidrome and other Subsonic servers.")
+	switch {
+	case signedIn:
+		tone, claim, detail = palette.Alive, i18n.T("Connected"), valueOr(snapshot.Subsonic.Name, "Subsonic")+" · "+valueOr(snapshot.Subsonic.Server, "")
+	case c.subsonicPending:
+		tone, claim = palette.Becoming, i18n.T("Waiting")
+	}
+	server := ""
+	if signedIn {
+		server = valueOr(snapshot.Subsonic.Server, "")
+	}
+	if plainHTTP(server, p.value(snapshot.Settings, model.SettingSubsonicAltURL)) {
+		detail += " · " + i18n.T("Plain HTTP: your sign-in and what you play are not encrypted.")
+		if signedIn {
+			tone = palette.Attention
+		}
+	}
+	return p.settingRow(e.Th, "Subsonic", detail, func(gtx layout.Context) layout.Dimensions {
+		if signedIn {
+			return accountControl(gtx, e, tone, claim, func(gtx layout.Context) layout.Dimensions {
+				return providerButton(gtx, e, &c.subsonicSignOut, kit.PlaqueQuiet, i18n.T("Sign out"), func() {
+					confirmSignOut(e, "Subsonic", func() { callProviderSignOut(e, protocol.MethodSubsonicSignOut) })
+				})
+			})
+		}
+		// The form stays folded until asked for, so the row matches the other services.
+		if !c.subsonicOpen {
+			return accountControl(gtx, e, tone, claim, func(gtx layout.Context) layout.Dimensions {
+				return providerButton(gtx, e, &c.subsonicExpand, kit.PlaqueQuiet, i18n.T("Sign in"), func() {
+					c.subsonicOpen = true
+				})
+			})
+		}
+		c.subsonicURL.field.Label, c.subsonicURL.field.Placeholder = i18n.T("Server address"), "https://music.example.com"
+		c.subsonicUser.field.Label, c.subsonicUser.field.Placeholder = i18n.T("Username"), i18n.T("Username")
+		c.subsonicPassword.field.Label, c.subsonicPassword.field.Placeholder = i18n.T("Password"), i18n.T("Password")
+		c.subsonicPassword.field.Secret = true
+		field := func(value *fieldValue) layout.FlexChild {
+			return layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+				if entered(gtx, &value.field) {
+					p.signInSubsonic(e)
+				}
+				return layout.Inset{Bottom: 8}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+					look.EditKeys(gtx, &value.field.Editor)
+					return value.field.Layout(gtx, e.Th.Theme)
+				})
+			})
+		}
+		return layout.Flex{Axis: layout.Vertical, Alignment: layout.End}.Layout(gtx,
+			field(&c.subsonicURL), field(&c.subsonicUser), field(&c.subsonicPassword),
+			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+				return accountControl(gtx, e, tone, claim, func(gtx layout.Context) layout.Dimensions {
+					if c.subsonicPending {
+						gtx = gtx.Disabled()
+					}
+					return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+						layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+							return providerButton(gtx, e, &c.subsonicCancel, kit.PlaqueQuiet, i18n.T("Cancel"), func() {
+								c.subsonicOpen = false
+								c.subsonicPassword.field.Editor.SetText("")
+							})
+						}),
+						layout.Rigid(layout.Spacer{Width: unit.Dp(8)}.Layout),
+						layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+							return providerButton(gtx, e, &c.subsonicSignIn, kit.PlaqueQuiet, i18n.T("Sign in"), func() {
+								p.signInSubsonic(e)
+							})
+						}),
+					)
+				})
+			}),
+		)
+	})
+}
+
+func (p *page) signInSubsonic(e *env.Env) {
+	c := &p.accounts
+	if c.subsonicPending {
+		return
+	}
+	c.subsonicPending = true
+	params := protocol.SubsonicSignInParams{URL: c.subsonicURL.field.Text(), Username: c.subsonicUser.field.Text(), Password: c.subsonicPassword.field.Text()}
+	act.Call[model.SubsonicStatus](e, protocol.MethodSubsonicSignIn, params, func(_ model.SubsonicStatus, err error) {
+		c.subsonicPending = false
+		if err != nil {
+			toastError(e, err, i18n.T("Could not sign in to Subsonic"))
+			return
+		}
+		c.subsonicPassword.field.Editor.SetText("")
+		c.subsonicOpen = false
 	})
 }
 

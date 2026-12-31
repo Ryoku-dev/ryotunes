@@ -32,6 +32,12 @@ type Searcher interface {
 	Match(ctx context.Context, spotifyID, title, artists string) (string, error)
 }
 
+// SubsonicResolver gives the address on this computer that serves a Subsonic
+// track's file.
+type SubsonicResolver interface {
+	DownloadURL(ctx context.Context, trackID string) (string, error)
+}
+
 // SoundCloudResolver resolves an internal SoundCloud track id to its public permalink.
 type SoundCloudResolver interface {
 	// Permalink returns the public HTTPS SoundCloud track URL.
@@ -54,6 +60,8 @@ type Options struct {
 	Searcher Searcher
 	// SoundCloud resolves internal SoundCloud ids.
 	SoundCloud SoundCloudResolver
+	// Subsonic serves tracks of a Subsonic server.
+	Subsonic SubsonicResolver
 	// Lyrics resolves companion and embedded lyrics.
 	Lyrics LyricsSource
 	// HTTPClient fetches trusted artwork and iTunes metadata.
@@ -91,6 +99,7 @@ type Manager struct {
 	sink       bus.Sink
 	searcher   Searcher
 	soundCloud SoundCloudResolver
+	subsonic   SubsonicResolver
 	lyrics     LyricsSource
 	http       *http.Client
 	log        *slog.Logger
@@ -127,7 +136,7 @@ func New(options Options) (*Manager, error) {
 	manager := &Manager{
 		dataDir: options.DataDir, settings: state.Settings, jobs: state.Jobs,
 		running: make(map[string]*attempt), progressAt: make(map[string]time.Time), sink: options.Sink, searcher: options.Searcher,
-		soundCloud: options.SoundCloud, lyrics: options.Lyrics, http: options.HTTPClient,
+		soundCloud: options.SoundCloud, subsonic: options.Subsonic, lyrics: options.Lyrics, http: options.HTTPClient,
 		log: options.Log, cookies: options.Cookies, ytdlp: options.YTDLP, ffmpeg: options.FFmpeg,
 	}
 	recovered := false
@@ -144,6 +153,18 @@ func New(options Options) (*Manager, error) {
 		if job.Warnings == nil {
 			job.Warnings = []string{}
 		}
+		// A saved Subsonic cover is an address on this computer, whose port
+		// may have changed since.
+		if local, ok := options.Subsonic.(interface{ Rebase(string) string }); ok {
+			if next := local.Rebase(job.Thumbnail); next != job.Thumbnail {
+				job.Thumbnail, recovered = next, true
+			}
+		}
+	}
+	// nothing is running yet, so what a job staged was left by a daemon that
+	// was killed
+	for _, job := range manager.jobs {
+		removeStaging(job)
 	}
 	manager.pruneLocked()
 	if recovered {
@@ -377,6 +398,8 @@ func sourceOf(id string) (string, error) {
 		return "SoundCloud", nil
 	case spotifyPattern.MatchString(id):
 		return "YouTube match for Spotify", nil
+	case subsonicPattern.MatchString(id):
+		return subsonicSource, nil
 	case strings.HasPrefix(id, "LOCAL"):
 		return "", errors.New("This track is already a local file on your computer.")
 	case strings.HasPrefix(id, "RYOTUNES_RADIO:"):
@@ -496,6 +519,10 @@ func (m *Manager) Retry(id string) (model.DownloadEntry, error) {
 	if old.Status != model.DownloadStatusFailed && old.Status != model.DownloadStatusCancelled {
 		m.mu.Unlock()
 		return model.DownloadEntry{}, ErrRetryState
+	}
+	if existing, ok := m.existingJobLocked(old.VideoID); ok {
+		m.mu.Unlock()
+		return existing, nil
 	}
 	fresh := old
 	fresh.ID = newJobID()

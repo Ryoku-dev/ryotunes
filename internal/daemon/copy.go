@@ -29,6 +29,8 @@ func userMessageMapping(err error) (string, bool) {
 			return "Sign in to Spotify", false
 		case strings.Contains(message, "soundcloud"):
 			return "Sign in to SoundCloud", false
+		case strings.Contains(message, "subsonic"):
+			return "Sign in to Subsonic", false
 		case strings.Contains(message, "tidal"):
 			return "Sign in to TIDAL", false
 		default:

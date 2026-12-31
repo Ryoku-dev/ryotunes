@@ -4,9 +4,11 @@ import (
 	"bufio"
 	"context"
 	"encoding/binary"
+	"errors"
 	"fmt"
 	"io"
 	"math"
+	"net/http"
 	"net/url"
 	"os"
 	"os/exec"
@@ -81,7 +83,17 @@ func OpenSound(stream Stream, changed func()) (*Sound, error) {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	s := &Sound{path: file.Name(), cancel: cancel, ended: make(chan struct{})}
-	cmd := exec.CommandContext(ctx, "ffmpeg", append(stream.input(), "-t", soundLimit, "-vn", "-ac", "2", "-ar", strconv.Itoa(audioRate), "-f", audioFormat, "-")...)
+	input, body, err := stream.source(ctx)
+	if err != nil {
+		cancel()
+		_ = file.Close()
+		_ = os.Remove(s.path)
+		return nil, fmt.Errorf("read the song: %w", err)
+	}
+	cmd := exec.CommandContext(ctx, "ffmpeg", append(input, "-t", soundLimit, "-vn", "-ac", "2", "-ar", strconv.Itoa(audioRate), "-f", audioFormat, "-")...)
+	if body != nil {
+		cmd.Stdin = body
+	}
 	cmd.SysProcAttr = &syscall.SysProcAttr{Pdeathsig: syscall.SIGKILL}
 	var stderr strings.Builder
 	cmd.Stderr = &stderr
@@ -97,6 +109,9 @@ func OpenSound(stream Stream, changed func()) (*Sound, error) {
 	}
 	go func() {
 		err := s.fill(file, out, changed)
+		if body != nil {
+			defer body.Close()
+		}
 		if waitErr := cmd.Wait(); err == nil && waitErr != nil {
 			err = fmt.Errorf("read the song: %s", strings.TrimSpace(stderr.String()+" "+waitErr.Error()))
 		}
@@ -136,6 +151,31 @@ func (stream Stream) input() []string {
 		source = u.Path
 	}
 	return append(args, "-i", source)
+}
+
+// source is how ffmpeg gets the song. An address on this computer holds the
+// relay's secret, and every user can read a command line, so that song is
+// fetched here and piped in. The caller's context ends the fetch.
+func (stream Stream) source(ctx context.Context) ([]string, io.ReadCloser, error) {
+	u, err := url.Parse(stream.URL)
+	if err != nil || u.Scheme != "http" || u.Hostname() != "127.0.0.1" {
+		return stream.input(), nil, nil
+	}
+	request, err := http.NewRequestWithContext(ctx, http.MethodGet, stream.URL, nil)
+	if err != nil {
+		return nil, nil, err
+	}
+	// no proxy for this computer
+	response, err := (&http.Client{Transport: &http.Transport{DisableKeepAlives: true}}).Do(request)
+	if err != nil {
+		return nil, nil, errors.New("the song could not be fetched")
+	}
+	if response.StatusCode != http.StatusOK {
+		_ = response.Body.Close()
+		return nil, nil, errors.New("the song could not be fetched")
+	}
+	return []string{"-hide_banner", "-loglevel", "error", // an M4A keeps its index at the end, so ffmpeg has to be able to seek back
+		"-protocol_whitelist", "cache,pipe", "-read_ahead_limit", "-1", "-i", "cache:pipe:0"}, response.Body, nil
 }
 
 // fill copies the decoded song to the file, taking its level as it goes.
