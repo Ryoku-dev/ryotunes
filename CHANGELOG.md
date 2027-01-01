@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Enter in the Subsonic sign-in form moves from the server address to the username to the password, and signs in from there. It used to send the form half filled in.
+- A / typed in a text field stays there instead of jumping to the search, and a space typed in one no longer pauses the music.
 - Songs removed or cleared while the queue is shuffled no longer come back when shuffle is turned off.
 - Removing two queued songs in quick succession no longer removes the wrong one, and a removal is no longer left waiting when its row scrolls away.
 - Albums, playlists and artists in the Library, search and lists all show on scaled displays. Some were left off the end.

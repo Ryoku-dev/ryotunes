@@ -59,6 +59,35 @@ func TestEnterSubmitsAFieldWithoutTypingIntoIt(t *testing.T) {
 	}
 }
 
+// Enter walks the Subsonic form and signs in only from the password.
+func TestEnterWalksTheSubsonicForm(t *testing.T) {
+	h := newHarness(t, image.Pt(900, 900))
+	h.page.th = h.env.Th
+	c := &h.page.accounts
+	c.subsonicOpen = true
+	draw := func() {
+		h.page.rowSection, h.page.rowCursor, h.page.slabStart = 0, 0, 0
+		h.frame(func(gtx layout.Context) layout.Dimensions {
+			gtx.Constraints.Min = image.Point{}
+			return h.page.subsonicRow(h.env, state.State{})(gtx)
+		})
+	}
+	draw()
+	fields := []*kit.TextField{&c.subsonicURL.field, &c.subsonicUser.field, &c.subsonicPassword.field}
+	h.router.Source().Execute(key.FocusCmd{Tag: &fields[0].Editor})
+	draw()
+	for at, field := range fields {
+		if !h.router.Source().Focused(&field.Editor) || c.subsonicPending {
+			t.Fatalf("before Enter %d: focused = %v, signing in = %v", at+1, h.router.Source().Focused(&field.Editor), c.subsonicPending)
+		}
+		h.router.Queue(key.Event{Name: key.NameReturn, State: key.Press})
+		draw()
+	}
+	if !c.subsonicPending {
+		t.Fatal("Enter on the password did not sign in")
+	}
+}
+
 func TestPlainHTTPAddressesAreNoticed(t *testing.T) {
 	for _, test := range []struct {
 		server, alt string

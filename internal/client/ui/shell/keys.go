@@ -13,8 +13,6 @@ import (
 
 var globalKeyFilters = []event.Filter{
 	key.Filter{Name: "K", Required: key.ModShortcut},
-	key.Filter{Name: "/"},
-	key.Filter{Name: key.NameSpace},
 	key.Filter{Name: key.NameLeftArrow, Required: key.ModShortcut},
 	key.Filter{Name: key.NameRightArrow, Required: key.ModShortcut},
 	key.Filter{Name: key.NameLeftArrow, Required: key.ModAlt},
@@ -27,6 +25,12 @@ var globalKeyFilters = []event.Filter{
 	key.Filter{Name: "Q", Required: key.ModShortcut},
 	key.Filter{Name: "F11"},
 	key.Filter{Name: key.NameEscape},
+}
+
+// typedKeyFilters are the shortcuts that are also plain typing.
+var typedKeyFilters = []event.Filter{
+	key.Filter{Name: "/"},
+	key.Filter{Name: key.NameSpace},
 }
 
 // shareKeyFilters are the keys the window keeps while the share screen has
@@ -53,12 +57,6 @@ func (s *uiShell) handleKeys(gtx layout.Context, e *env.Env) {
 		switch {
 		case pressed.Name == "K" && pressed.Modifiers == key.ModShortcut:
 			e.Nav.FocusSearch()
-		case pressed.Name == "/" && pressed.Modifiers == 0:
-			e.Nav.FocusSearch()
-		case pressed.Name == key.NameSpace && pressed.Modifiers == 0:
-			if !s.topBar.SearchFocused(gtx) && s.confirmReq == nil {
-				s.callNull(e, protocol.MethodTogglePause)
-			}
 		case pressed.Name == key.NameLeftArrow && pressed.Modifiers == key.ModShortcut:
 			s.callNull(e, protocol.MethodPrevTrack)
 		case pressed.Name == key.NameRightArrow && pressed.Modifiers == key.ModShortcut:
@@ -87,6 +85,32 @@ func (s *uiShell) handleKeys(gtx layout.Context, e *env.Env) {
 			s.toggleFullscreen()
 		case pressed.Name == key.NameEscape:
 			s.escape(gtx, e)
+		}
+	}
+}
+
+// handleTypedKeys runs after the page and the dialogs, so a focused text field or button
+// takes its key first.
+func (s *uiShell) handleTypedKeys(gtx layout.Context, e *env.Env) {
+	if sharing, _ := s.itemMenu.Sharing(); sharing {
+		return
+	}
+	for {
+		raw, ok := gtx.Event(typedKeyFilters...)
+		if !ok {
+			return
+		}
+		pressed, ok := raw.(key.Event)
+		if !ok || pressed.State != key.Press {
+			continue
+		}
+		switch pressed.Name {
+		case "/":
+			e.Nav.FocusSearch()
+		case key.NameSpace:
+			if !s.topBar.SearchFocused(gtx) && s.confirmReq == nil {
+				s.callNull(e, protocol.MethodTogglePause)
+			}
 		}
 	}
 }

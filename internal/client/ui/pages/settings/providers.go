@@ -348,10 +348,15 @@ func (p *page) subsonicRow(e *env.Env, snapshot state.State) layout.Widget {
 		c.subsonicUser.field.Label, c.subsonicUser.field.Placeholder = i18n.T("Username"), i18n.T("Username")
 		c.subsonicPassword.field.Label, c.subsonicPassword.field.Placeholder = i18n.T("Password"), i18n.T("Password")
 		c.subsonicPassword.field.Secret = true
-		field := func(value *fieldValue) layout.FlexChild {
+		// Enter moves to the next field, and signs in from the last.
+		field := func(value, next *fieldValue) layout.FlexChild {
 			return layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 				if entered(gtx, &value.field) {
-					p.signInSubsonic(e)
+					if next != nil {
+						next.field.Focus(gtx)
+					} else {
+						p.signInSubsonic(e)
+					}
 				}
 				return layout.Inset{Bottom: 8}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 					look.EditKeys(gtx, &value.field.Editor)
@@ -360,7 +365,7 @@ func (p *page) subsonicRow(e *env.Env, snapshot state.State) layout.Widget {
 			})
 		}
 		return layout.Flex{Axis: layout.Vertical, Alignment: layout.End}.Layout(gtx,
-			field(&c.subsonicURL), field(&c.subsonicUser), field(&c.subsonicPassword),
+			field(&c.subsonicURL, &c.subsonicUser), field(&c.subsonicUser, &c.subsonicPassword), field(&c.subsonicPassword, nil),
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 				return accountControl(gtx, e, tone, claim, func(gtx layout.Context) layout.Dimensions {
 					if c.subsonicPending {
