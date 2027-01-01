@@ -12,17 +12,27 @@ import (
 // Ctrl+Delete take the word before or after the caret, with Shift the rest of the line.
 // Gio 0.10 reads Ctrl as its shortcut modifier on Linux and drops these keys, so call
 // this before the editors lay out, while the keys are still queued.
+//
+// It also keeps a plain / and Space from the window's shortcuts while an editor has the
+// keyboard. The character itself arrives as an edit, so there is nothing else to do.
 func EditKeys(gtx layout.Context, editors ...*widget.Editor) {
 	for _, editor := range editors {
 		for {
 			raw, ok := gtx.Event(
 				key.Filter{Focus: editor, Name: key.NameDeleteBackward, Required: key.ModCtrl, Optional: key.ModShift},
 				key.Filter{Focus: editor, Name: key.NameDeleteForward, Required: key.ModCtrl, Optional: key.ModShift},
+				key.Filter{Focus: editor, Name: "/"},
+				key.Filter{Focus: editor, Name: key.NameSpace},
 			)
 			if !ok {
 				break
 			}
-			if pressed, ok := raw.(key.Event); ok && pressed.State == key.Press && !editor.ReadOnly {
+			pressed, ok := raw.(key.Event)
+			if !ok || pressed.State != key.Press || editor.ReadOnly {
+				continue
+			}
+			switch pressed.Name {
+			case key.NameDeleteBackward, key.NameDeleteForward:
 				editDelete(editor, pressed.Name == key.NameDeleteForward, pressed.Modifiers.Contain(key.ModShift))
 			}
 		}

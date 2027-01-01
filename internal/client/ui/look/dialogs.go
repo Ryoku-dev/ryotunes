@@ -130,6 +130,7 @@ func (c *Confirm) Layout(gtx layout.Context, th *theme.Theme, title, body, actio
 					c.field.Label = i18n.Tf("Type %s to confirm", typeToConfirm)
 					c.field.Placeholder = typeToConfirm
 					c.field.Preview = c.Preview
+					EditKeys(gtx, &c.field.Editor)
 					return c.field.Layout(gtx, th)
 				}),
 			)

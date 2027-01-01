@@ -306,6 +306,7 @@ func (s *uiShell) frameMain(frame gioapp.FrameEvent, operations *op.Ops) {
 	}
 	s.handleKeys(gtx, e)
 	s.layoutOverlays(gtx, e)
+	s.handleTypedKeys(gtx, e)
 	s.runtime.themeFrameEnd(gtx)
 }
 
@@ -324,6 +325,7 @@ func (s *uiShell) frameMini(frame gioapp.FrameEvent, operations *op.Ops) {
 	}
 	s.handleKeys(gtx, e)
 	s.layoutOverlays(gtx, e)
+	s.handleTypedKeys(gtx, e)
 	s.runtime.themeFrameEnd(gtx)
 }
 
